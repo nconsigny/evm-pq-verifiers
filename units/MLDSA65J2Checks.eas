@@ -1,0 +1,58 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The comparisons of src/MLDSA65J2.eas run alone (lib/MLDSAJTwo.eas, lib/MLDSAJCore.eas): the junctions against
+;;; what was computed, and c~' against c~. The input is, after as many bytes as a signature has, which are not
+;;; read as a lane whatever they are: the junctions, 600 bytes, as the verifier is given them; the four states
+;;; after the second wave, 25 words; the lanes of mu and of w1Encode(w1'), 832 bytes, as the verifier has them at
+;;; XL; and the two words of the lanes of c~. The output is one word, zero if nothing differs: what the verifier
+;;; compares with zero. units/test_mldsa_j.py changes every bit of the input, one at a time.
+
+#pragma target "cancun"
+
+#include "../src/lib/MLDSAJHashKeccak1y.eas"
+#include "../src/lib/MLDSAKCore.eas"
+#include "../src/lib/MLDSAJCore.eas"
+#include "../src/lib/MLDSAJTwo.eas"
+#include "../src/lib/MLDSAJMessage.eas"
+#include "../src/lib/MLDSAKernels2.eas"
+#include "../src/lib/MLDSA65KZ.eas"
+
+#define K = 6                   ; the rows of the matrix
+#define L = 5                   ; its columns
+#define TAU = 49                ; the coefficients of c that are not zero
+#define BETA = 196              ; TAU times eta
+#define ZBITS = 20              ; GAMMA1 is 2^19
+#define OMEGA = 55              ; the most hints
+#define CT = 48                 ; the bytes of c~
+#define W1ROW = 128             ; 128 bytes a row: w1 is below 16, 4 bits a coefficient
+#define PREFIX = 2              ; the bytes of M' before the message: 0, and the length of the context, 0
+#define SQ_BYTES = 136          ; the bytes of a block of SHAKE256's output
+
+#define SIG_AT = 0              ; the junctions are after as many bytes as a signature has
+
+    push 800                    ; [800]
+    push J_MSG                  ; [J_MSG, 800]
+    push KECCAK_A               ; [KECCAK_A, J_MSG, 800]
+    calldatacopy                ; []
+    push X_BYTES                ; [X_BYTES]
+    push J_MSG + 800            ; [from, X_BYTES]
+    push XL                     ; [XL, from, X_BYTES]
+    calldatacopy                ; []
+    push 64                     ; [64]
+    push J_MSG + 800 + X_BYTES  ; [from, 64]
+    push J_C                    ; [J_C, from, 64]
+    calldatacopy                ; []
+    push JLane(2)               ; [M2]
+    push JLane(1)               ; [M1, M2]
+    push JLane(0)               ; [M0, M1, M2]
+    push 0                      ; [differ, M0, M1, M2]
+    %JChecks                    ; [differ, M0, M1, M2]
+    swap3                       ; [M2, M0, M1, differ]
+    pop                         ; [M0, M1, differ]
+    pop                         ; [M1, differ]
+    pop                         ; [differ]
+    %JChallenge                 ; [differ]
+    push 0                      ; [0, differ]
+    mstore                      ; []
+    push 32                     ; [32]
+    push 0                      ; [0, 32]
+    return                      ; []

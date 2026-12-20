@@ -1,0 +1,79 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA-65.Verify_internal on an expanded public key, with kernels and with junctions: the EVM verifier, in
+;;; geas (github.com/fjl/geas). It is MLDSA65J2.eas with PREFIX = 0, and nothing else differs: the input is xpk
+;;; || sig || junctions || M', and M' is the message as Algorithm 8 of FIPS 204 takes it, already formatted by
+;;; whoever calls. The answer is the word 1 if ML-DSA.Verify_internal accepts sig for M' under the key and the
+;;; junctions are those of that key, signature and M' (ref/mldsa_junctions.py, with no prefix); the word 0 if
+;;; not. MLDSA65J2.eas says what the junctions are and why nothing is assumed, and the rest.
+;;;
+;;; What this program does not do. It does not format M': for ML-DSA.Verify (Algorithm 3) M' is 0x00, the length
+;;; of the context, the context and the message; for HashML-DSA.Verify (Algorithm 5) it is 0x01, the length of
+;;; the context, the context, the identifier of the hash function and the hash of the message. It computes no
+;;; hash of the message, checks no form of M' and no length of a context: any bytes are an M', and the answer is
+;;; of those bytes. Whoever calls it formats M' as the standard says, and what was verified is what it formatted.
+;;; NIST's ACVP cases of signature verification that have a message are run on it, each formatted by the test
+;;; (units/test_mldsa_acvp.py; ref/mldsa_acvp.py is the formatting).
+;;;
+;;; The gas is that of MLDSA65J2.eas for an M' two bytes longer than its message. This file is the parameters of
+;;; the set.
+
+#pragma target "cancun"
+
+#include "lib/MLDSAJHashKeccak1y.eas"
+#include "lib/MLDSAKCore.eas"
+#include "lib/MLDSAJCore.eas"
+#include "lib/MLDSAJTwo.eas"
+#include "lib/MLDSAJMessage.eas"
+#include "lib/MLDSAKernels2.eas"
+#include "lib/MLDSAKeyCalldata.eas"
+#include "lib/MLDSA65KZ.eas"
+
+#define K = 6          ; the rows of the matrix
+#define L = 5          ; its columns
+#define TAU = 49       ; the coefficients of c that are not zero
+#define BETA = 196     ; TAU times eta
+#define ZBITS = 20     ; GAMMA1 is 2^19
+#define OMEGA = 55     ; the most hints
+#define CT = 48        ; the bytes of c~
+#define W1ROW = 128    ; 128 bytes a row: w1 is below 16, 4 bits a coefficient
+#define PREFIX = 0     ; the bytes of M' before the message: none, the input has M'
+#define SQ_BYTES = 136 ; the bytes of a block of SHAKE256's output
+
+;;; The kernels: each at the address that tools/kernels.py computes from its code (src/MLDSAForward2.hex,
+;;; src/MLDSA65Matrix2.hex), and checks here.
+
+#define FORWARD = 0x378b1a8cb95120513d57b6ebe8a6bea4651b6ef3
+#define MATRIX = 0x01261f7ec80d117c4b0cd666eb2c2234d0746eb6
+
+;;; The polynomials of z; their transforms and that of c; the rows.
+
+#define %ZPolys {      ; [bad]
+    %ZPoly(0)          ; [bad]
+    %ZPoly(1)          ; [bad]
+    %ZPoly(2)          ; [bad]
+    %ZPoly(3)          ; [bad]
+    %ZPoly(4)          ; [bad]
+}
+
+#define %Forwards {    ; [ok]
+    %Forward(0)        ; [ok]
+    %Forward(1)        ; [ok]
+    %Forward(2)        ; [ok]
+    %Forward(3)        ; [ok]
+    %Forward(4)        ; [ok]
+    %Forward(5)        ; [ok]
+}
+
+#define %Rows {        ; [ok]
+    %Row(0)            ; [ok]
+    %Row(1)            ; [ok]
+    %Row(2)            ; [ok]
+    %Row(3)            ; [ok]
+    %Row(4)            ; [ok]
+    %Row(5)            ; [ok]
+}
+
+    %MLDSAJVerify
+    %MLDSAJRoutines
+    %JHashRoutines
+    %Keccak1RoutineCompact

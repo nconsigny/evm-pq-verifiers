@@ -1,0 +1,33 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA-44 (FIPS 204): ML-DSA.Verify_internal, for the tests: src/MLDSA44.eas with no prefix before the message.
+;;;
+;;; The input is pk || sig || M: a public key of 1312 bytes, a signature of 2420 bytes, and the message, which
+;;; is the rest: here M is the formatted message M' of Algorithm 8, whatever its first bytes are, so that the
+;;; vectors of NIST that have a context, or none of the external interface's prefix, can be run.
+
+#pragma target "cancun"
+
+#include "../src/lib/Keccak4x.eas"
+#include "../src/lib/MLDSACore.eas"
+
+#define K = 4                          ; the rows of the matrix
+#define L = 4                          ; its columns
+#define TAU = 39                       ; the coefficients of c that are not zero
+#define BETA = 78                      ; TAU times eta
+#define ZBITS = 18                     ; GAMMA1 is 2^17
+#define GAMMA2 = (Q - 1) / 88
+#define OMEGA = 80                     ; the most hints
+#define CT = 32                        ; the bytes of c~
+#define W1BITS = 6                     ; w1 is below 44
+#define W1GROUP = 8
+#define HB_C = 11275                   ; %HighBits: (a 11275 + 2^23) >> 24
+#define HB_A = 1 << 23
+#define HB_S = 24
+#define A_BELOW = Q                     ; RejNTTPoly takes a candidate that is below Q
+#define PREFIX = 0                     ; the input has M' itself
+
+    %MLDSAVerify
+    %MLDSARoutines
+    %KeccakRoutine
+    %MLDSATables
+    %KeccakTable

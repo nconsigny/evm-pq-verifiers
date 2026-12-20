@@ -1,0 +1,56 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The routines of src/lib/P521Field.eas, run alone. The input is a word that says which routine (0 Double,
+;;; 1 AddMixed, 2 AddFull, 3 Multiply, 4 IsZero), the word of INF, and the elements, the bytes of memory from RX to
+;;; P521_END. The output is the memory from 0 to P521_END: the word 0 is what IsZero answers, the word at INF says
+;;; whether the point is the point at infinity, and the elements are where they are in memory.
+
+#pragma target "cancun"
+
+#include "../src/lib/P521Field.eas"
+
+    push 32                             ; [32]
+    push 32                             ; [32, 32]
+    push INF                            ; [INF, 32, 32]
+    calldatacopy                        ; []
+    push P521_END - RX                  ; [size]
+    push 64                             ; [64, size]
+    push RX                             ; [RX, 64, size]
+    calldatacopy                        ; []
+    push @done                          ; [@done]
+    push 0                              ; [0, @done]
+    calldataload                        ; [which, @done]
+    dup1                                ; [which, which, @done]
+    iszero                              ; [which == 0, which, @done]
+    jumpi @double                       ; [which, @done]
+    dup1                                ; [which, which, @done]
+    push 1                              ; [1, which, which, @done]
+    eq                                  ; [which == 1, which, @done]
+    jumpi @mixed                        ; [which, @done]
+    dup1                                ; [which, which, @done]
+    push 2                              ; [2, which, which, @done]
+    eq                                  ; [which == 2, which, @done]
+    jumpi @full                         ; [which, @done]
+    push 3                              ; [3, which, @done]
+    eq                                  ; [which == 3, @done]
+    jumpi @Multiply                     ; [@done]
+    push @answer                        ; [@answer, @done]
+    jump @IsZero                        ; [@answer, @done]
+answer:                                 ; [zero, @done]
+    push 0                              ; [0, zero, @done]
+    mstore                              ; [@done]
+    jump                                ; []
+double:                                 ; [which, @done]
+    pop                                 ; [@done]
+    jump @Double                        ; [@done]
+mixed:                                  ; [which, @done]
+    pop                                 ; [@done]
+    jump @AddMixed                      ; [@done]
+full:                                   ; [which, @done]
+    pop                                 ; [@done]
+    jump @AddFull                       ; [@done]
+done:                                   ; []
+    push P521_END                       ; [size]
+    push 0                              ; [0, size]
+    return                              ; []
+
+    %P521Routines

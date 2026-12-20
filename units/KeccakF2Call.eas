@@ -1,0 +1,58 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; A caller of src/KeccakF2.eas, as a verifier would be one: the test of the kernel through a call, and the
+;;; measure of what a permutation then costs. The input is a state, 25 words, then a number n, a word; the state
+;;; goes to memory and is permuted n times, each time by a call of the kernel on the 800 bytes where it is, which
+;;; the kernel's answer is written over. The output is the 800 bytes of the state if every call succeeded and
+;;; returned 800 bytes, and nothing if one did not.
+;;;
+;;; %Permute is what a verifier pays for a permutation: 20,753 gas, the kernel's 20,622 and 131 for the call (100,
+;;; the account being warm), its six arguments and the two tests. The first call of a transaction finds the
+;;; account cold and pays 2,500 more. The loop around it is this program's: 32 gas a turn.
+
+#pragma target "cancun"
+
+#define KECCAK = 0xba3b30a5eb508d2e3a7d77dee8e5cd0b6783a153 ; where src/KeccakF2.hex is: tools/kernels.py's rule
+#define STATE = 0x80
+
+;;; The state at STATE, permuted where it is. ok stays 1 if the call succeeds and returns 800 bytes: a call to
+;;; an account with no code succeeds and returns none.
+#define %Permute {                      ; [ok, n]
+    push 800                            ; [800, ok, n]
+    push STATE                          ; [out, 800, ok, n]
+    push 800                            ; [800, out, 800, ok, n]
+    push STATE                          ; [in, 800, out, 800, ok, n]
+    push KECCAK                         ; [KECCAK, in, 800, out, 800, ok, n]
+    gas                                 ; [gas, KECCAK, in, 800, out, 800, ok, n]
+    staticcall                          ; [done, ok, n]
+    returndatasize                      ; [size, done, ok, n]
+    push 800                            ; [800, size, done, ok, n]
+    eq                                  ; [size == 800, done, ok, n]
+    and                                 ; [ran, ok, n]
+    and                                 ; [ok, n]
+}
+
+    push 800                            ; [800]
+    push 0                              ; [0, 800]
+    push STATE                          ; [STATE, 0, 800]
+    calldatacopy                        ; []
+    push 1                              ; [ok]
+    push 800                            ; [800, ok]
+    calldataload                        ; [n, ok]
+    dup1                                ; [n, n, ok]
+    iszero                              ; [n == 0, n, ok]
+    jumpi @done                         ; [n, ok]
+again:                                  ; [n, ok]
+    swap1                               ; [ok, n]
+    %Permute                            ; [ok, n]
+    swap1                               ; [n, ok]
+    push 1                              ; [1, n, ok]
+    swap1                               ; [n, 1, ok]
+    sub                                 ; [n - 1, ok]
+    dup1                                ; [n - 1, n - 1, ok]
+    jumpi @again                        ; [n - 1, ok]
+done:                                   ; [n, ok]
+    pop                                 ; [ok]
+    push 800                            ; [800, ok]
+    mul                                 ; [size]
+    push STATE                          ; [STATE, size]
+    return                              ; []

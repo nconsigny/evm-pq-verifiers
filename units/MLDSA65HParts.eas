@@ -1,0 +1,91 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; Three parts of src/MLDSA65H.eas run alone, as the verifier has them (lib/MLDSAHCore.eas): the two fingerprints
+;;; (%Fingerprints), the four states (%MuBlock, %States, and Long and Fix for a long message), the comparison
+;;; (%Compare). The input is laid out as the verifier's: the hint at its place, c~ after where the key is, tr at the
+;;; end of the key, the message last. Where the polynomials of the key are, it has what the parts are given in the
+;;; place of what the verifier computes:
+;;;
+;;;     at 0       the bytes of w1, K W1ROW of them
+;;;     at 2048    PADDED + 64 bytes that are written over X and after it before the fingerprints are computed:
+;;;                they must not be read
+;;;     at 4096    a state of the four-way permutation, 800 bytes, then two words, g1 and g2: what %Compare is given
+;;;
+;;; The output: the four states as they are before the permutation (800 bytes), g1, g2, and the word 1 if %Compare
+;;; finds that the given state starts with mu*, O* and the given g1 and g2, the word 0 if not.
+;;; units/test_mldsa_h.py compares it with ref/mldsa_hint.py.
+
+#pragma target "cancun"
+
+#include "../src/lib/Keccak4x.eas"
+#include "../src/lib/MLDSAKCore.eas"
+#include "../src/lib/MLDSAKernelsPorted.eas"
+#include "../src/lib/MLDSAKeyCalldata.eas"
+#include "../src/lib/MLDSAHCore.eas"
+#include "../src/lib/MLDSA65KZ.eas"
+
+#define K = 6          ; the rows of the matrix
+#define L = 5          ; its columns
+#define TAU = 49       ; the coefficients of c that are not zero
+#define BETA = 196     ; TAU times eta
+#define ZBITS = 20     ; GAMMA1 is 2^19
+#define OMEGA = 55     ; the most hints
+#define CT = 48        ; the bytes of c~
+#define W1ROW = 128    ; 128 bytes a row: w1 is below 16, 4 bits a coefficient
+#define PREFIX = 2     ; the bytes of M' before the message: 0, and the length of the context, 0
+#define SQ_BYTES = 136 ; the bytes of a block of SHAKE256's output
+
+#define OUT = MSG + 8192 ; where the output is put together
+
+#define %CtLanes {     ; [..]
+    %CtWord(0)         ; [..]
+    %CtWord(32)        ; [..]
+}
+
+    ;; the fingerprints, of bytes written over others
+    push PADDED + 64   ; [PADDED + 64]
+    push 2048          ; [2048, PADDED + 64]
+    push X             ; [X, 2048, PADDED + 64]
+    calldatacopy       ; []
+    push K * W1ROW     ; [K*W1ROW]
+    push 0             ; [0, K*W1ROW]
+    push W1            ; [W1, 0, K*W1ROW]
+    calldatacopy       ; []
+    %Fingerprints      ; [g2, g1]
+    push OUT + 832     ; [OUT + 832, g2, g1]
+    mstore             ; [g1]
+    push OUT + 800     ; [OUT + 800, g1]
+    mstore             ; []
+    ;; the four states
+    %KeccakInit        ; []
+    %MuBlock           ; [long]
+    dup1               ; [long, long]
+    jumpi @Long        ; [long]
+Assemble:              ; [long]
+    %States            ; [long]
+    jumpi @Fix         ; []
+Permute:               ; []
+    push 800           ; [800]
+    push KECCAK_A      ; [KECCAK_A, 800]
+    push OUT           ; [OUT, KECCAK_A, 800]
+    mcopy              ; []
+    ;; the comparison of the given state with the hint and the given hashes
+    push 800           ; [800]
+    push 4096          ; [4096, 800]
+    push KECCAK_A      ; [KECCAK_A, 4096, 800]
+    calldatacopy       ; []
+    push 4096 + 800    ; [4096 + 800]
+    calldataload       ; [g1]
+    push 4096 + 832    ; [4096 + 832, g1]
+    calldataload       ; [g2, g1]
+    %Compare           ; [differ]
+    iszero             ; [equal]
+    push OUT + 864     ; [OUT + 864, equal]
+    mstore             ; []
+    push 896           ; [896]
+    push OUT           ; [OUT, 896]
+    return             ; []
+
+    %LongBlocks
+    %FixState
+    %KeccakRoutine
+    %KeccakTable

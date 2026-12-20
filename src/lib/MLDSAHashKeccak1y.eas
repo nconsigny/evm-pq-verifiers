@@ -1,0 +1,65 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The hashing of an ML-DSA verifier with kernels, on lib/Keccak1y.eas: what lib/MLDSAKCore.eas takes from the
+;;; permutation that a program places, as lib/MLDSAHashKeccak1x.eas has it for lib/Keccak1x.eas. A program
+;;; includes one of the two before lib/MLDSAKCore.eas: that line is the choice, and nothing else of the program
+;;; changes with it. (The hinted verifiers have a permutation of four states, lib/Keccak4x.eas, and
+;;; lib/MLDSAHCore.eas says where its memory is.)
+;;;
+;;; This is the routine of the K, K2, KC, KC2 and KP programs: %Keccak1Routine of lib/Keccak1y.eas, the rounds
+;;; of pq-ratchets PR #943 with the round placed twice, 21,138 gas a permutation with the state where it is
+;;; here, for 22,147, and 5,311 bytes of code for 4,715. It has no table: %Keccak1Init and %Keccak1Table, which
+;;; the programs place, are empty. (That file has two other routines by other names, which a program can place
+;;; in its stead: one of 4,446 bytes and 21,358 gas, and the 24 rounds one after the other, 20,694 gas and
+;;; 22,514 bytes, for a chain whose programs may be that long.)
+;;;
+;;;     KECCAK_A            88: the state, 25 words, a lane in the low 8 bytes of each and zeros above it, before
+;;;                         the routine and after it. The routine writes the 896 bytes from 0: the state, the 88
+;;;                         bytes before it and the 8 after it; 88 is the place where it is the cheapest
+;;;     %BallLane(k)        the lane k of the state after SHAKE256 absorbed c~ and permuted, a number: the word
+;;;                         k of the state
+;;;     %BallValues         writes the two values of a coefficient of c that is not zero where the batches of
+;;;                         SampleInBall read them (%BallFast): 8 bytes at the address 0, which are 1, and 8 at
+;;;                         the address 128, which are Q - 1
+;;;     %BallValuesClear    makes zero again what %BallValues wrote in the words of the state, before the state
+;;;                         is permuted again (BallSlow)
+;;;
+;;; The 8 bytes at 0 are before the state, in memory that the routine writes and counts on nowhere: a word is
+;;; written there. The 8 bytes at 128 are in the word of the lane 1, the bytes 8 to 15 of its 24 that are zero
+;;; after a permutation: two bytes are written, and the same two are made zero. Nothing reads the state between
+;;; the two but BallSlow, which does it first; and SHAKE256 starts from a state that it writes whole (Shake256).
+;;; (The routine, as it is, reads neither of the two bytes and writes zeros over them: they are made zero all
+;;; the same, a state being what the routine is to be given clean.)
+;;;
+;;; The routine has the constants of its rounds on the stack while it runs: up to 64 words above the address
+;;; that it goes back to. Where lib/MLDSAKCore.eas jumps to it, the stack has at most 3 words under that address
+;;; (ShakeAbsorbed: p, stop and what Shake256 goes back to; BallMore: i, q and h; none at the two other places).
+
+#include "Keccak1y.eas"
+
+#define KECCAK_A = 88
+
+#define %BallLane(k) {         ; [..]
+    push KECCAK_A + 32*$k      ; [at, ..]
+    mload                      ; [lane, ..]
+}
+
+#define %BallValues {          ; [..]
+    push 1 << 192              ; [1 << 192, ..]
+    push 0                     ; [0, 1 << 192, ..]
+    mstore                     ; [..]
+    push (Q - 1) >> 16         ; [0x7f, ..]
+    push 128 + 5               ; [133, 0x7f, ..]
+    mstore8                    ; [..]
+    push ((Q - 1) >> 8) & 255  ; [0xe0, ..]
+    push 128 + 6               ; [134, 0xe0, ..]
+    mstore8                    ; [..]
+}
+
+#define %BallValuesClear {     ; [..]
+    push 0                     ; [0, ..]
+    push 128 + 5               ; [133, 0, ..]
+    mstore8                    ; [..]
+    push 0                     ; [0, ..]
+    push 128 + 6               ; [134, 0, ..]
+    mstore8                    ; [..]
+}

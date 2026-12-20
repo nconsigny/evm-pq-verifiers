@@ -1,0 +1,4 @@
+the ported span: the bytes 16278 to 19565 of src/MLDSA44Matrix2.hex, 3287 bytes; it takes no word that it did not push
+the same 192 bytes as the ported span on 2000 inputs of arbitrary words and hints
+as ref/mldsa.py on 2000 rows of coefficients, their phases with an error up to 1072693376 either way (every coefficient on a boundary of a cell or next to it: 334, one coefficient everywhere: 333, random rows: 667, the boundaries in order: 333, the cells 43 and 0: 333)
+gas of the instructions: the ported span 7862, KT10's 4768: 3094 less a row (charged with the copy and memory: 8268 and 5174); 30.7 and 18.6 gas a coefficient; 3287 and 5639 bytes

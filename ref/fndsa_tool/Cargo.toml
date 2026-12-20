@@ -1,0 +1,12 @@
+# The reference of the FN-DSA vectors: a line tool around Thomas Pornin's fn-dsa crate, at the commit that
+# ref/fndsa.py describes. ref/fndsa_vectors.py builds it (cargo) and talks to it.
+[package]
+name = "fndsa-tool"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+fn-dsa = { git = "https://github.com/pornin/rust-fn-dsa", rev = "0629bb118ebf077857e78c1bd067c704a37795ed" }
+fn-dsa-comm = { git = "https://github.com/pornin/rust-fn-dsa", rev = "0629bb118ebf077857e78c1bd067c704a37795ed" }
+hex = "0.4"

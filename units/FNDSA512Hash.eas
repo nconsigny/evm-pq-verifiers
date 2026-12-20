@@ -1,0 +1,29 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; A part of FN-DSA-512's verification (src/lib/FNDSACore.eas), run alone: the input is that of the verifier, and the
+;;; output is the point that the nonce and the message are hashed to, 8 bytes a coefficient.
+
+#pragma target "cancun"
+
+#define LOGN = 9
+#define N = 512
+#define NINV = 12265
+#define PK = 897
+#define SIG = 666
+#define SQBETA = 34034726
+
+#include "../src/lib/Keccak1x.eas"
+#include "../src/lib/FNDSACore.eas"
+
+    %FnDsaStart
+    %FnDsaHash
+    push 8 * N                          ; [size]
+    push PC                             ; [PC, size]
+    return                              ; []
+Reject:                                 ; []
+    stop                                ; []
+
+    %FnDsaRoutines
+    %Keccak1Routine
+    %FnDsaTableLow
+
+    %Keccak1Table

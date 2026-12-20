@@ -1,0 +1,42 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The kernels of an ML-DSA verifier, those of this repository: what lib/MLDSAKCore.eas and lib/MLDSAHCore.eas
+;;; take from the kernels that a program calls, as lib/MLDSAKernelsPorted.eas has it for the ported ones. A
+;;; program includes one of the two after lib/MLDSAKCore.eas, and names its two kernels by their addresses,
+;;; FORWARD and MATRIX.
+;;;
+;;; These are MLDSAForward2.eas and, for the rows, MLDSA44Matrix3.eas, MLDSA65Matrix2.eas and MLDSA87Matrix3.eas,
+;;; for the programs K2, H2, KC2, HC2, J2 and JC2 (MLDSA44Matrix3.eas and MLDSA87Matrix3.eas are
+;;; MLDSA44Matrix2.eas and MLDSA87Matrix2.eas for whoever calls them, the same input and the same answer, with a
+;;; last stage that takes less: what is said here of the kernels of the rows is of the five). The
+;;; transform of FIPS 204 is stopped after six of its eight layers: a polynomial is then 64 elements of four
+;;; coefficients, the element n being the polynomial modulo X^4 - g_n, and a product of polynomials is the
+;;; product of their elements, two instructions on whole words. The two last layers of each transform and the
+;;; two first of the inverse are not computed: 10,758 gas a transform for 16,805, and 39,279, 40,405 and 47,625
+;;; a row for 43,335, 41,175 and 48,778.
+;;;
+;;;     PLACE      2,048: the bytes of the place that each of z[0] to z[L - 1] and c has from ZS, which are those
+;;;                of what the kernel returns for it, an element a word
+;;;     POLY_AT    0: the polynomial is at the start of its place, and what the kernel returns comes back over it
+;;;
+;;; The key is not ZKNox's. It is ref/mldsa_k2pk.py's: the same bytes in number and in place (K L + K polynomials
+;;; of 1,056 bytes, a word that is not read and 32 words; then a word that is not read and tr), so that
+;;; lib/MLDSAKeyCalldata.eas and lib/MLDSAKeyCode.eas read it as they read the other, but the 32 words of a
+;;; polynomial are its 64 elements, two in a word, and the last polynomial of a row is the opposite of t1 2^13.
+;;; A key of one layout is not a key of the other.
+;;;
+;;; Bounds, from what the cores write and nothing else. MLDSAForward2.eas asks lanes below 2 Q. For z the cores
+;;; write Q + GAMMA1 - f for a field f of ZBITS bits of the signature, whatever it is and before its range is
+;;; tested: from Q - GAMMA1 + 1 to Q + GAMMA1, at most Q + 2^19, below 2 Q. For c they write 0, 1 or Q - 1,
+;;; whatever SHAKE256 or a hint gives for the positions and the signs (%Ball and %BallH copy lanes of c, which are
+;;; zero at first, and write 1 or Q - 1). So every lane that the kernel returns is between Q and 15 Q (its source:
+;;; intervals on its code), below 2^27. A kernel of the rows asks lanes below 2^27 of the transforms and
+;;; nothing of the key nor of the hints: a field of the key is at most 2^32 - 1 whatever it is, a lane of the sum
+;;; of the L + 1 products of an element is at most 4 (L + 1) (2^32 - 1) (2^27 - 1), below 2^64 for L + 1 up to 8,
+;;; and the reduction is exact for any such sums (its source). So no input of a verifier makes a kernel carry, and
+;;; for every key, signature and message the rows are those of ref/mldsa_k2pk.py's `row`: a field of the key, any
+;;; 32 bits, acts as its residue modulo Q. The answer is defined for every string of bytes in the place of the
+;;; key, and it is `verify_k2`'s; a field plus Q, or plus any multiple of Q that leaves it below 2^32, is another
+;;; encoding of the same key.
+
+#define PLACE = 2048
+#define POLY_AT = 0

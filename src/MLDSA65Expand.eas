@@ -1,0 +1,46 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA-65: the expanded key of a standard public key, computed on the EVM, in geas (github.com/fjl/geas). The
+;;; input is pk || c: a public key of FIPS 204, 1,952 bytes, and one byte. The answer is bytes of the expanded key
+;;; of pk that the verifiers MLDSA65K2.eas, KC2, J2 and JC2 take (ref/mldsa_k2pk.py: `expand`), exactly as the
+;;; references compute them (ref/mldsa_register.py: `expanded`). c = 0 is the first chunk, 21,120 bytes (the rows 0
+;;; to 3 of the matrix), and c = 1 the last, 16,992 (the rows 4 and 5, t1 and the end); c = 2 asks for the whole
+;;; key, 38,112 bytes. For any other input, one that is not 1,953 bytes or whose last byte is above 2, the answer is
+;;; no bytes. Every string of 1,952 bytes is a public key, and has its answer.
+;;;
+;;; What this is for. A verifier that takes an expanded key trusts its bytes: whoever calls it binds the key to an
+;;; account. An account that calls this program with pk || 2 and keeps the Keccak-256 hash of what it returns, and
+;;; later gives MLDSA65K2.eas or MLDSA65J2.eas only key bytes that have that hash, gets ML-DSA.Verify of FIPS 204
+;;; for pk, and has trusted nobody for the expansion: this program computed it. MLDSA65Register.eas does the same
+;;; for the verifiers that read their key in the code of contracts.
+;;;
+;;; lib/MLDSAExpand.eas is the computation (ExpandA with RejNTTPoly on SHAKE128, tr on SHAKE256, both on
+;;; lib/Keccak4y.eas) and lib/MLDSAExpandKey2.eas what the key has for each polynomial. The elements of t1 are those
+;;; that the kernel MLDSAForward2.eas returns, at the address below, which tools/kernels.py computes from its code:
+;;; if it is not there, or its call fails, the call of this program reverts. It executes about 1,544,800 gas for the
+;;; first chunk, 1,281,700 for the last and 2,824,600 for the whole key, the account of the kernel being cold where
+;;; it is called (units/test_mldsa_expand.py: 304 keys). This file is the parameters of the set.
+
+#pragma target "cancun"
+
+#include "lib/Keccak4y.eas"
+#include "lib/MLDSAExpand.eas"
+#include "lib/MLDSAExpandKey2.eas"
+
+#define K = 6          ; the rows of the matrix
+#define L = 5          ; its columns
+#define A_BELOW = Q    ; RejNTTPoly takes a candidate that is below Q
+#define WHOLE = 1      ; c = CHUNKS is the whole key
+
+;;; The kernel: at the address that tools/kernels.py computes from its code (src/MLDSAForward2.hex), and checks
+;;; here.
+
+#define FORWARD = 0x378b1a8cb95120513d57b6ebe8a6bea4651b6ef3
+
+    %Expand            ; [size]
+    push OUT           ; [OUT, size]
+    return             ; []
+Refuse:                ; [c]
+    stop               ; [c]
+
+    %ExpandRoutines
+    %KeccakRoutine

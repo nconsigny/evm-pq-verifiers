@@ -1,0 +1,33 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; FN-DSA-1024: the EVM verifier, in geas (github.com/fjl/geas).
+;;;
+;;; The input is pk || sig || msg: a public key of 1793 bytes, a signature of 1280 bytes, and the message, which is
+;;; the rest of the input. The output is one word: 1 if sig is a signature of msg for pk, with the empty context
+;;; and no pre-hashing, and 0 if it is not, whatever the input is. The program does not revert.
+;;;
+;;; FIPS 206 is not published: the scheme is that of Thomas Pornin's fn-dsa (github.com/pornin/rust-fn-dsa, commit
+;;; 0629bb1), as lib/FNDSACore.eas says. That file is the verification, and says what this program is made of;
+;;; lib/Keccak1x.eas is the permutation of SHAKE256. This file is the degree.
+;;;
+;;; A call that is accepted takes 1,593,248 or 1,619,741 gas for a message of 32 bytes, as the point takes 16 or 17
+;;; blocks of SHAKE256 (seldom more), give or take a few tens with the zeros that end the signature; and about
+;;; 23,400 more for each 136 bytes of message. These are the figures of the execution alone, on go-ethereum's evm.
+
+#pragma target "cancun"
+
+#define LOGN = 10
+#define N = 1024
+#define NINV = 12277                    ; 1024 NINV = 1 modulo Q
+#define PK = 1793                       ; 1 + 14 N / 8
+#define SIG = 1280
+#define SQBETA = 70265242
+
+#include "lib/Keccak1x.eas"
+#include "lib/FNDSACore.eas"
+
+    %FnDsaVerify
+    %FnDsaRoutines
+    %Keccak1Routine
+    %FnDsaTableLow
+    %FnDsaTableHigh
+    %Keccak1Table

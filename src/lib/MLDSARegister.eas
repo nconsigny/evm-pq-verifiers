@@ -1,0 +1,97 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The registration of a chunk of an expanded ML-DSA key: the contract whose code is the chunk, created by the
+;;; program that computed the chunk from a standard public key (lib/MLDSAExpand.eas, lib/MLDSAExpandKey2.eas). A
+;;; program places %Register after %Expand, which leaves the chunk at OUT and its size on the stack. This file emits
+;;; no code.
+;;;
+;;; The contract is the one of ref/mldsa_ckey.py and tools/keyblob.py: its code is the byte 0x00 and the chunk, and
+;;; its creation code 10 bytes that return what follows them, then that code. It is created by CREATE2 with the salt
+;;; 0, so that its address is
+;;;
+;;;     a = the last 20 bytes of keccak256(0xff || the address of this program || 32 zero bytes || I),
+;;;     I = keccak256(creation code)
+;;;
+;;; a function of the bytes of the chunk and of where this program is, and of nothing else (tools/keyblob.py:
+;;; `registered`). The program returns the 20 bytes of a if the code at a has the hash of 0x00 || chunk, and it
+;;; tests that twice: before creating anything, so that registering a key again returns the same address, creates
+;;; nothing and changes nothing; and after CREATE2, whatever CREATE2 answered. If the code is not there after
+;;; CREATE2 (it had too little gas to pay for the code, or the creation was refused), the program stops and returns
+;;; nothing. So an answer of 20 bytes is the address of a contract that holds the chunk, in every case, and there is
+;;; no other answer than that and no bytes. The code of that contract starts with 0x00, STOP: it runs nothing, and
+;;; so can never be removed or changed.
+;;;
+;;; CREATE2 is given all the gas that is left but a 64th. No value is sent with it; a value sent to the program
+;;; stays there.
+
+#define AT = KECCAK_A + 32         ; 85 bytes
+
+;;; %Register: the chunk is the `size` bytes at OUT. H is the hash of the code of its contract, I that of the
+;;; creation code, a the address.
+#define %Register {                ; [size]
+    ;; the creation code, before the chunk: 10 bytes that return what follows them, and the byte 0x00
+    dup1                           ; [size, size]
+    push 1                         ; [1, size, size]
+    add                            ; [size + 1, size]
+    push 64                        ; [64, size + 1, size]
+    shl                            ; [length, size]
+    push 0x61000080600a5f395ff300  ; [prefix, length, size]
+    or                             ; [prefix, size]
+    push OUT - 32                  ; [OUT - 32, prefix, size]
+    mstore                         ; [size]
+    ;; H: the hash of the code of the contract; I: that of its creation code
+    dup1                           ; [size, size]
+    push 1                         ; [1, size, size]
+    add                            ; [size + 1, size]
+    push OUT - 1                   ; [OUT - 1, size + 1, size]
+    keccak256                      ; [H, size]
+    dup2                           ; [size, H, size]
+    push 11                        ; [11, size, H, size]
+    add                            ; [size + 11, H, size]
+    push OUT - 11                  ; [OUT - 11, size + 11, H, size]
+    keccak256                      ; [I, H, size]
+    ;; where CREATE2 puts it: the last 20 bytes of keccak256(0xff || this address || the salt, 0 || I)
+    push AT + 53                   ; [AT + 53, I, H, size]
+    mstore                         ; [H, size]
+    push 0                         ; [0, H, size]
+    push AT + 21                   ; [AT + 21, 0, H, size]
+    mstore                         ; [H, size]
+    address                        ; [this, H, size]
+    push 0xff << 160               ; [0xff << 160, this, H, size]
+    or                             ; [0xff || this, H, size]
+    push AT - 11                   ; [AT - 11, 0xff || this, H, size]
+    mstore                         ; [H, size]
+    push 85                        ; [85, H, size]
+    push AT                        ; [AT, 85, H, size]
+    keccak256                      ; [hash, H, size]
+    push (1 << 160) - 1            ; [(1 << 160) - 1, hash, H, size]
+    and                            ; [a, H, size]
+    ;; it is there already if the code at that address has the hash H
+    dup2                           ; [H, a, H, size]
+    dup2                           ; [a, H, a, H, size]
+    extcodehash                    ; [hash, H, a, H, size]
+    eq                             ; [there, a, H, size]
+    jumpi @Registered              ; [a, H, size]
+    push 0                         ; [salt, a, H, size]
+    dup4                           ; [size, salt, a, H, size]
+    push 11                        ; [11, size, salt, a, H, size]
+    add                            ; [size + 11, salt, a, H, size]
+    push OUT - 11                  ; [OUT - 11, size + 11, salt, a, H, size]
+    push 0                         ; [value, OUT - 11, size + 11, salt, a, H, size]
+    create2                        ; [created, a, H, size]
+    pop                            ; [a, H, size]
+    ;; whatever CREATE2 answered, the address is returned only if that code is there now
+    dup2                           ; [H, a, H, size]
+    dup2                           ; [a, H, a, H, size]
+    extcodehash                    ; [hash, H, a, H, size]
+    eq                             ; [there, a, H, size]
+    jumpi @Registered              ; [a, H, size]
+    stop                           ; [a, H, size]
+Registered:                        ; [a, H, size]
+    push 96                        ; [96, a, H, size]
+    shl                            ; [a << 96, H, size]
+    push 0                         ; [0, a << 96, H, size]
+    mstore                         ; [H, size]
+    push 20                        ; [20, H, size]
+    push 0                         ; [0, 20, H, size]
+    return                         ; [H, size]
+}

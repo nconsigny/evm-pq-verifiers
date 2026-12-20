@@ -1,0 +1,18 @@
+KT0     303 gas of instructions (309 charged with memory), 10 mul,  0 mulmod,  0 mod, 400 cases
+KT1a    390 gas of instructions (396 charged with memory), 10 mul,  0 mulmod,  0 mod, 400 cases
+KT1b     42 gas of instructions (45 charged with memory),  1 mul,  0 mulmod,  0 mod, 400 cases
+KT1c    264 gas of instructions (276 charged with memory),  0 mul,  0 mulmod,  0 mod, 400 cases
+KT1d    238 gas of instructions (244 charged with memory),  6 mul,  0 mulmod,  0 mod, 400 cases
+KT2a    369 gas of instructions (372 charged with memory), 10 mul,  5 mulmod,  0 mod, 400 cases
+KT2b    557 gas of instructions (566 charged with memory), 20 mul,  0 mulmod,  0 mod, 400 cases
+KT2c    808 gas of instructions (814 charged with memory), 18 mul, 12 mulmod,  0 mod, 400 cases
+KT3a     75 gas of instructions (78 charged with memory),  3 mul,  1 mulmod,  2 mod, 400 cases
+KT3b    159 gas of instructions (162 charged with memory),  3 mul,  3 mulmod,  0 mod, 400 cases
+KT4      73 gas of instructions (76 charged with memory),  1 mul,  1 mulmod,  0 mod, 400 cases
+KT5     296 gas of instructions (308 charged with memory),  2 mul,  3 mulmod,  0 mod, 400 cases
+KT7     346 gas of instructions (358 charged with memory),  4 mul,  4 mulmod,  0 mod, 400 cases
+KT8    1983 gas of instructions (2379 charged with memory),  0 mul,  0 mulmod,  0 mod, 400 cases
+KT9      90 gas of instructions (93 charged with memory),  3 mul,  0 mulmod,  0 mod, 400 cases
+the multiplication of KT4, in Python, 300,000 lanes at each bound: 0, 0, 127, 82802 wrong below 2^25, 2^26, 2^27, 2^28
+the kernels' multiplication, in Python, 80,000 lanes each: 0 wrong below 2^36 with their constant and bias, 1515 without the bias; 0 wrong below 2^40 with Plantard's constant, 30885 below 2^42
+the first six layers of src/MLDSAForward.hex alone (its evaluations at the roots replaced by stores): 10882 gas of instructions (11082 charged), 184 mul, 152 mulmod, 0 mod, 200 cases

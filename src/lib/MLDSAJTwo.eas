@@ -1,0 +1,331 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The plan of the junctions for ML-DSA-44 and ML-DSA-65: two waves of four permutations and one alone, for the
+;;; nine of a verification. A program includes this file after lib/MLDSAJCore.eas, which says what the junctions
+;;; are and why the answer is ML-DSA.Verify's; lib/MLDSAJThree.eas is the plan of ML-DSA-87.
+;;;
+;;; X = mu || w1Encode(w1') is 832 bytes for both sets (K W1ROW is 768): seven blocks, the last being 16 bytes of
+;;; X and the padding. The junctions that are given are I_2, I_4 and I_6. T_i is the state after the block i, as
+;;; the program computes it.
+;;;
+;;;     alone          tr || M', its last block if it has several              mu
+;;;     first wave     the lane 0: the block of c~, from the state zero        the first block of SHAKE256(c~)
+;;;                    the lanes 1, 2, 3: I_2, I_4, I_6, as they are given     T_2, T_4, T_6
+;;;     then SampleInBall, the transforms and the rows by the kernels: w1Encode(w1') is known
+;;;     second wave    the lane 0: B_1, from the state zero                    T_1
+;;;                    the lanes 1, 2, 3: T_2 xor B_3, T_4 xor B_5, T_6 xor B_7    T_3, T_5, T_7
+;;;
+;;; The comparisons are made after the second wave, and the answer is 1 only if all of them hold:
+;;;
+;;;     I_2 = T_1 xor B_2,  I_4 = T_3 xor B_4,  I_6 = T_5 xor B_6    each on its 25 lanes (%JChecks: the word i
+;;;                                                              of the three at a time, i = 0 to 24)
+;;;     c~ = the first CT bytes of T_7                           (%JChallenge)
+;;;
+;;; A state stays in its lane from a wave to the next: T_2 is where I_2 was, and T_3 where T_2 xor B_3 was. So
+;;; I_2, a lane 1 of the first wave, is compared with T_1, the lane 0 of the second: a row of the junctions is
+;;; read twice, with the 8 bytes after it, where its three lanes are the lanes 3, 2 and 1 of a word (%JRow), and
+;;; with the 8 bytes before it, where they are the lanes 2, 1 and 0 (%JCheck).
+;;;
+;;; Every instruction is followed by the stack that it leaves, top first; `..` is what a macro leaves alone.
+
+#define J_SIB = 24                       ; SampleInBall's state is the lane 0 of the four: the last 8 bytes
+
+;;; The lane of a word of the four states that is SampleInBall's, and the lane k of that state.
+#define %JLaneOf {                       ; [word, ..]
+    push JLane(0)                        ; [JLane(0), word, ..]
+    and                                  ; [lane, ..]
+}
+
+#define %BallLane(k) {                   ; [..]
+    push KECCAK_A + 32*$k                ; [at, ..]
+    mload                                ; [word, ..]
+    %JLaneOf                             ; [lane, ..]
+}
+
+;;; The lane k of the state of mu, which is permuted alone: a lane alone in each word.
+#define %JMuLane(k) {                    ; [..]
+    push KECCAK_A + 32*$k                ; [at, ..]
+    mload                                ; [lane, ..]
+}
+
+;;; The word i of the four states of the first wave: the lane i of I_6, I_4 and I_2 as the row i of the junctions
+;;; has them, and a lane 0 that is zero. `keep` is the three high lanes of a word: what follows the row in the
+;;; input is not read as a lane.
+#define %JRow(i) {                       ; [keep, ..]
+    push J_AT + 24*$i                    ; [at, keep, ..]
+    calldataload                         ; [row, keep, ..]
+    dup2                                 ; [keep, row, keep, ..]
+    and                                  ; [word, keep, ..]
+    push KECCAK_A + 32*$i                ; [to, word, keep, ..]
+    mstore                               ; [keep, ..]
+}
+
+#define %JRows {                         ; [keep]
+    %JRow(0)                             ; [keep]
+    %JRow(1)                             ; [keep]
+    %JRow(2)                             ; [keep]
+    %JRow(3)                             ; [keep]
+    %JRow(4)                             ; [keep]
+    %JRow(5)                             ; [keep]
+    %JRow(6)                             ; [keep]
+    %JRow(7)                             ; [keep]
+    %JRow(8)                             ; [keep]
+    %JRow(9)                             ; [keep]
+    %JRow(10)                            ; [keep]
+    %JRow(11)                            ; [keep]
+    %JRow(12)                            ; [keep]
+    %JRow(13)                            ; [keep]
+    %JRow(14)                            ; [keep]
+    %JRow(15)                            ; [keep]
+    %JRow(16)                            ; [keep]
+    %JRow(17)                            ; [keep]
+    %JRow(18)                            ; [keep]
+    %JRow(19)                            ; [keep]
+    %JRow(20)                            ; [keep]
+    %JRow(21)                            ; [keep]
+    %JRow(22)                            ; [keep]
+    %JRow(23)                            ; [keep]
+    %JRow(24)                            ; [keep]
+}
+
+;;; The word i of the four states of the second wave, for i below 17: the lanes 1, 2 and 3 are those of the
+;;; states after the blocks 2, 4 and 6, as the first wave left them, with the lane i of the blocks 3, 5 and 7;
+;;; the lane 0 is the lane i of the block 1, the state before it being zero. A lane of a block is 8 bytes of XL;
+;;; M0 to M3 are the four lanes of a word, and KEEP its three high lanes. %JWord1 is without the block 7, whose
+;;; lanes from the third are those of the padding: %JWord1Pad adds the one that is not zero.
+#define %JLanes1(i) {                    ; [M0, M1, M2, M3, KEEP]
+    push XL + 8*$i - 24                  ; [at, M0, M1, M2, M3, KEEP]
+    mload                                ; [m, M0, M1, M2, M3, KEEP]
+    dup2                                 ; [M0, m, M0, M1, M2, M3, KEEP]
+    and                                  ; [g, M0, M1, M2, M3, KEEP]
+    push XL + 136*2 + 8*$i - 16          ; [at, g, M0, M1, M2, M3, KEEP]
+    mload                                ; [m, g, M0, M1, M2, M3, KEEP]
+    dup4                                 ; [M1, m, g, M0, M1, M2, M3, KEEP]
+    and                                  ; [lane, g, M0, M1, M2, M3, KEEP]
+    or                                   ; [g, M0, M1, M2, M3, KEEP]
+    push XL + 136*4 + 8*$i - 8           ; [at, g, M0, M1, M2, M3, KEEP]
+    mload                                ; [m, g, M0, M1, M2, M3, KEEP]
+    dup5                                 ; [M2, m, g, M0, M1, M2, M3, KEEP]
+    and                                  ; [lane, g, M0, M1, M2, M3, KEEP]
+    or                                   ; [g, M0, M1, M2, M3, KEEP]
+}
+
+#define %JStore1(i) {                    ; [g, M0, M1, M2, M3, KEEP]
+    push KECCAK_A + 32*$i                ; [at, g, M0, M1, M2, M3, KEEP]
+    mload                                ; [word, g, M0, M1, M2, M3, KEEP]
+    dup7                                 ; [KEEP, word, g, M0, M1, M2, M3, KEEP]
+    and                                  ; [kept, g, M0, M1, M2, M3, KEEP]
+    xor                                  ; [word, M0, M1, M2, M3, KEEP]
+    push KECCAK_A + 32*$i                ; [at, word, M0, M1, M2, M3, KEEP]
+    mstore                               ; [M0, M1, M2, M3, KEEP]
+}
+
+#define %JWord1(i) {                     ; [M0, M1, M2, M3, KEEP]
+    %JLanes1($i)                         ; [g, M0, M1, M2, M3, KEEP]
+    %JStore1($i)                         ; [M0, M1, M2, M3, KEEP]
+}
+
+#define %JWord1Last(i) {                 ; [M0, M1, M2, M3, KEEP]
+    %JLanes1($i)                         ; [g, M0, M1, M2, M3, KEEP]
+    push XL + 136*6 + 8*$i               ; [at, g, M0, M1, M2, M3, KEEP]
+    mload                                ; [m, g, M0, M1, M2, M3, KEEP]
+    dup6                                 ; [M3, m, g, M0, M1, M2, M3, KEEP]
+    and                                  ; [lane, g, M0, M1, M2, M3, KEEP]
+    or                                   ; [g, M0, M1, M2, M3, KEEP]
+    %JStore1($i)                         ; [M0, M1, M2, M3, KEEP]
+}
+
+#define %JWord1Pad(i, pad) {             ; [M0, M1, M2, M3, KEEP]
+    %JLanes1($i)                         ; [g, M0, M1, M2, M3, KEEP]
+    push $pad                            ; [pad, g, M0, M1, M2, M3, KEEP]
+    or                                   ; [g, M0, M1, M2, M3, KEEP]
+    %JStore1($i)                         ; [M0, M1, M2, M3, KEEP]
+}
+
+;;; And for i from 17: the lanes 1, 2 and 3 stay, no block has a lane there, and the lane 0 is zero.
+#define %JKeep1(i) {                     ; [M0, M1, M2, M3, KEEP]
+    push KECCAK_A + 32*$i                ; [at, M0, M1, M2, M3, KEEP]
+    mload                                ; [word, M0, M1, M2, M3, KEEP]
+    dup6                                 ; [KEEP, word, M0, M1, M2, M3, KEEP]
+    and                                  ; [word, M0, M1, M2, M3, KEEP]
+    push KECCAK_A + 32*$i                ; [at, word, M0, M1, M2, M3, KEEP]
+    mstore                               ; [M0, M1, M2, M3, KEEP]
+}
+
+#define %JWords1 {                       ; [M0, M1, M2, M3, KEEP]
+    %JWord1Last(0)                       ; [M0, M1, M2, M3, KEEP]
+    %JWord1Last(1)                       ; [M0, M1, M2, M3, KEEP]
+    %JWord1Pad(2, 0x1f << 192)           ; [M0, M1, M2, M3, KEEP]
+    %JWord1(3)                           ; [M0, M1, M2, M3, KEEP]
+    %JWord1(4)                           ; [M0, M1, M2, M3, KEEP]
+    %JWord1(5)                           ; [M0, M1, M2, M3, KEEP]
+    %JWord1(6)                           ; [M0, M1, M2, M3, KEEP]
+    %JWord1(7)                           ; [M0, M1, M2, M3, KEEP]
+    %JWord1(8)                           ; [M0, M1, M2, M3, KEEP]
+    %JWord1(9)                           ; [M0, M1, M2, M3, KEEP]
+    %JWord1(10)                          ; [M0, M1, M2, M3, KEEP]
+    %JWord1(11)                          ; [M0, M1, M2, M3, KEEP]
+    %JWord1(12)                          ; [M0, M1, M2, M3, KEEP]
+    %JWord1(13)                          ; [M0, M1, M2, M3, KEEP]
+    %JWord1(14)                          ; [M0, M1, M2, M3, KEEP]
+    %JWord1(15)                          ; [M0, M1, M2, M3, KEEP]
+    %JWord1Pad(16, 1 << 255)             ; [M0, M1, M2, M3, KEEP]
+    %JKeep1(17)                          ; [M0, M1, M2, M3, KEEP]
+    %JKeep1(18)                          ; [M0, M1, M2, M3, KEEP]
+    %JKeep1(19)                          ; [M0, M1, M2, M3, KEEP]
+    %JKeep1(20)                          ; [M0, M1, M2, M3, KEEP]
+    %JKeep1(21)                          ; [M0, M1, M2, M3, KEEP]
+    %JKeep1(22)                          ; [M0, M1, M2, M3, KEEP]
+    %JKeep1(23)                          ; [M0, M1, M2, M3, KEEP]
+    %JKeep1(24)                          ; [M0, M1, M2, M3, KEEP]
+}
+
+;;; The three junctions against what was computed, the word i: the lanes 0, 1 and 2 of the row i as it is read 8
+;;; bytes before it, which are I_2, I_4 and I_6, with the lanes 0, 1 and 2 of the four states after the second
+;;; wave, which are the states after the blocks 1, 3 and 5, and with the lane i of the blocks 2, 4 and 6. The
+;;; lane 3 of the three is not of them: it leaves by the shift. What differs is added to `differ`.
+#define %JCheck(i) {                     ; [differ, M0, M1, M2, ..]
+    push XL + 136*1 + 8*$i - 24          ; [at, differ, M0, M1, M2, ..]
+    mload                                ; [m, differ, M0, M1, M2, ..]
+    dup3                                 ; [M0, m, differ, M0, M1, M2, ..]
+    and                                  ; [e, differ, M0, M1, M2, ..]
+    push XL + 136*3 + 8*$i - 16          ; [at, e, differ, M0, M1, M2, ..]
+    mload                                ; [m, e, differ, M0, M1, M2, ..]
+    dup5                                 ; [M1, m, e, differ, M0, M1, M2, ..]
+    and                                  ; [lane, e, differ, M0, M1, M2, ..]
+    or                                   ; [e, differ, M0, M1, M2, ..]
+    push XL + 136*5 + 8*$i - 8           ; [at, e, differ, M0, M1, M2, ..]
+    mload                                ; [m, e, differ, M0, M1, M2, ..]
+    dup6                                 ; [M2, m, e, differ, M0, M1, M2, ..]
+    and                                  ; [lane, e, differ, M0, M1, M2, ..]
+    or                                   ; [e, differ, M0, M1, M2, ..]
+    push J_AT + 24*$i - 8                ; [at, e, differ, M0, M1, M2, ..]
+    calldataload                         ; [given, e, differ, M0, M1, M2, ..]
+    xor                                  ; [d, differ, M0, M1, M2, ..]
+    push KECCAK_A + 32*$i                ; [at, d, differ, M0, M1, M2, ..]
+    mload                                ; [word, d, differ, M0, M1, M2, ..]
+    xor                                  ; [d, differ, M0, M1, M2, ..]
+    push 64                              ; [64, d, differ, M0, M1, M2, ..]
+    shl                                  ; [d, differ, M0, M1, M2, ..]
+    or                                   ; [differ, M0, M1, M2, ..]
+}
+
+;;; And for i from 17, where no block has a lane.
+#define %JCheckOver(i) {                 ; [differ, ..]
+    push J_AT + 24*$i - 8                ; [at, differ, ..]
+    calldataload                         ; [given, differ, ..]
+    push KECCAK_A + 32*$i                ; [at, given, differ, ..]
+    mload                                ; [word, given, differ, ..]
+    xor                                  ; [d, differ, ..]
+    push 64                              ; [64, d, differ, ..]
+    shl                                  ; [d, differ, ..]
+    or                                   ; [differ, ..]
+}
+
+#define %JChecks {                       ; [differ, M0, M1, M2, ..]
+    %JCheck(0)                           ; [differ, M0, M1, M2, ..]
+    %JCheck(1)                           ; [differ, M0, M1, M2, ..]
+    %JCheck(2)                           ; [differ, M0, M1, M2, ..]
+    %JCheck(3)                           ; [differ, M0, M1, M2, ..]
+    %JCheck(4)                           ; [differ, M0, M1, M2, ..]
+    %JCheck(5)                           ; [differ, M0, M1, M2, ..]
+    %JCheck(6)                           ; [differ, M0, M1, M2, ..]
+    %JCheck(7)                           ; [differ, M0, M1, M2, ..]
+    %JCheck(8)                           ; [differ, M0, M1, M2, ..]
+    %JCheck(9)                           ; [differ, M0, M1, M2, ..]
+    %JCheck(10)                          ; [differ, M0, M1, M2, ..]
+    %JCheck(11)                          ; [differ, M0, M1, M2, ..]
+    %JCheck(12)                          ; [differ, M0, M1, M2, ..]
+    %JCheck(13)                          ; [differ, M0, M1, M2, ..]
+    %JCheck(14)                          ; [differ, M0, M1, M2, ..]
+    %JCheck(15)                          ; [differ, M0, M1, M2, ..]
+    %JCheck(16)                          ; [differ, M0, M1, M2, ..]
+    %JCheckOver(17)                      ; [differ, M0, M1, M2, ..]
+    %JCheckOver(18)                      ; [differ, M0, M1, M2, ..]
+    %JCheckOver(19)                      ; [differ, M0, M1, M2, ..]
+    %JCheckOver(20)                      ; [differ, M0, M1, M2, ..]
+    %JCheckOver(21)                      ; [differ, M0, M1, M2, ..]
+    %JCheckOver(22)                      ; [differ, M0, M1, M2, ..]
+    %JCheckOver(23)                      ; [differ, M0, M1, M2, ..]
+    %JCheckOver(24)                      ; [differ, M0, M1, M2, ..]
+}
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; The verification.
+#define %MLDSAJVerify {                  ; []
+    %JHashInit                           ; []
+    ;; the length of the input, and the key if it is not in it
+    %JInput                              ; []
+
+    ;; the hints (Algorithm 21), and z (Algorithm 27) with the range of its coefficients
+    %Hints                               ; []
+    push 0                               ; [bad]
+    %ZPolys                              ; [bad]
+    push Z_FLAGS                         ; [Z_FLAGS, bad]
+    and                                  ; [out of range]
+    jumpi @Reject                        ; []
+
+    ;; mu, to where the blocks are read: computed (its state permuted alone), or given
+    %JMuTwo                              ; []
+
+    ;; the first wave: the block of c~ from a state that is zero (the lane 0), and the junctions I_2, I_4 and I_6
+    %JChallengeLanes                     ; []
+    push JLane(1) | JLane(2) | JLane(3)  ; [keep]
+    %JRows                               ; [keep]
+    pop                                  ; []
+    %JBallBlock                          ; []
+    %JFour                               ; []
+
+    ;; c = SampleInBall(c~) (Algorithm 29), from the lane 0
+    %BallFast                            ; []
+    %BallValuesClear                     ; []
+JBall:                                   ; []
+
+    ;; the transforms of z and of c, and w1Encode of each row, by the kernels
+    push 1                               ; [ok]
+    %Forwards                            ; [ok]
+    %Rows                                ; [ok]
+    iszero                               ; [not ok]
+    jumpi @NoKernel                      ; []
+
+    ;; the second wave: the blocks 1, 3, 5 and 7, from zero and from the states after the blocks 2, 4 and 6
+    %JLanesOfW1                          ; []
+    push JLane(1) | JLane(2) | JLane(3)  ; [KEEP]
+    push JLane(3)                        ; [M3, KEEP]
+    push JLane(2)                        ; [M2, M3, KEEP]
+    push JLane(1)                        ; [M1, M2, M3, KEEP]
+    push JLane(0)                        ; [M0, M1, M2, M3, KEEP]
+    %JWords1                             ; [M0, M1, M2, M3, KEEP]
+    %JFour                               ; [M0, M1, M2, M3, KEEP]
+
+    ;; the three junctions on their 1,600 bits, and c~' with c~
+    push 0                               ; [differ, M0, M1, M2, M3, KEEP]
+    %JChecks                             ; [differ, M0, M1, M2, M3, KEEP]
+    swap5                                ; [KEEP, M0, M1, M2, M3, differ]
+    pop                                  ; [M0, M1, M2, M3, differ]
+    pop                                  ; [M1, M2, M3, differ]
+    pop                                  ; [M2, M3, differ]
+    pop                                  ; [M3, differ]
+    pop                                  ; [differ]
+    %JChallenge                          ; [differ]
+    iszero                               ; [valid]
+    push 0                               ; [0, valid]
+    mstore                               ; []
+    push 32                              ; [32]
+    push 0                               ; [0, 32]
+    return                               ; []
+
+;;; 0: not a signature of the message, or not its junctions.
+Reject:                                  ; [..]
+    push 0                               ; [0, ..]
+    push 0                               ; [0, 0, ..]
+    mstore                               ; [..]
+    push 32                              ; [32, ..]
+    push 0                               ; [0, 32, ..]
+    return                               ; [..]
+
+;;; No answer: a kernel did not run to its end (it is not there, or the call had too little gas).
+NoKernel:                                ; [..]
+    push 0                               ; [0, ..]
+    push 0                               ; [0, 0, ..]
+    revert                               ; [..]
+}

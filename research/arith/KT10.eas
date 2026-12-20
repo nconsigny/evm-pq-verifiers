@@ -1,0 +1,265 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; A kill test of research/ARITHMETIC-RESULTS.md, not a part of any verifier: the last stage of the ML-DSA-44
+;;; kernel of the rows (the hints applied, w1 packed) on 32 coefficients a word, in the place of the ported one.
+;;;
+;;; The input is what that stage takes: the 64 words that the last pass of the inverse transform leaves, four
+;;; phases a word (a phase is 2^64 w / q for a coefficient w, to less than 2^30), and a word of hints, the bit i
+;;; for the coefficient i. They are copied where the kernel has them, at 24 of memory, and the stage follows:
+;;; the 192 bytes of w1Encode(UseHint(h, w)). research/arith/test_arith.py runs it against the ported stage and
+;;; against ref/mldsa.py, and measures the two.
+
+#pragma target "cancun"
+
+#define Lanes(x) = (1 + (1 << 64) + (1 << 128) + (1 << 192)) * $x ; x in each of the four lanes of 64 bits
+#define Bytes(x) = ((1 << 256) - 1) / 255 * $x  ; x in each of the 32 bytes
+#define PHASES = 24                         ; the 64 words of phases, in memory
+#define HINTS = 2048                        ; the word of hints, in the calldata
+;;; The word g of a block: its indices are turned by U_g, the one of its lane j to the bit 64 (j + 1) + U_g.
+#define U0 = 144
+#define U1 = 120
+#define U2 = 96
+#define U3 = 72
+#define U4 = 48
+#define U5 = 24
+#define U6 = 0
+#define U7 = 232
+;;; The byte k of the 32 hints of a block: what spreads its 8 bits to the bit 0 of their coefficients' bytes.
+#define HK0 = 0x8000000010000001000000000200000020000000040000004000000008000
+#define HK1 = 0x80000008000000010000001000000000200000020000000040000004
+#define HK2 = 0x400000040000000080000008000000010000001000000000200000020000
+#define HK3 = 0x2000000200000000400000040000000080000008000000010000001000000000
+;;; The six bits of the coefficients j of the 8 words of a block, and how far those of j = 1, 2, 3 are turned.
+#define G0 = 0x7e00007e00007e00007e00007e00007e00007e00007e0000000000
+#define G1 = 0x7e00007e00007e00007e00007e00007e00007e000000000000000000007e0000
+#define G2 = 0x7e00007e00007e00007e000000000000000000007e00007e00007e00007e00
+#define G3 = 0x7e000000000000000000007e00007e00007e00007e00007e00007e00007e
+#define TURN1 = 198
+#define TURN2 = 140
+#define TURN3 = 82
+;;; The low byte of each group of three bytes, before the last shift; and that shift.
+#define LOWBYTES = 0x1fe0001fe0001fe0001fe0001fe0001fe0001fe0001fe0000000000
+#define LAST = 23
+
+#define %Indices(b) {                   ; [H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup12                                ; [ALL, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push PHASES + 32*(8*$b + 0)          ; [at, ALL, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mload                                ; [w, ALL, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup12                                ; [OFF, w, ALL, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [t, ALL, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [HIGH, t, ALL, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [high, ALL, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 88 << U0                        ; [M0, high, ALL, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mulmod                               ; [P, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup3                                 ; [K0, P, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push PHASES + 32*(8*$b + 1)          ; [at, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mload                                ; [w, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [OFF, w, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [t, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup14                                ; [HIGH, t, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [high, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 88 << U1                        ; [M1, high, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mulmod                               ; [P, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup5                                 ; [K1, P, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [idx, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push PHASES + 32*(8*$b + 2)          ; [at, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mload                                ; [w, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [OFF, w, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [t, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup14                                ; [HIGH, t, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [high, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 88 << U2                        ; [M2, high, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mulmod                               ; [P, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup6                                 ; [K2, P, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [idx, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push PHASES + 32*(8*$b + 3)          ; [at, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mload                                ; [w, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [OFF, w, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [t, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup14                                ; [HIGH, t, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [high, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 88 << U3                        ; [M3, high, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mulmod                               ; [P, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup7                                 ; [K3, P, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [idx, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push PHASES + 32*(8*$b + 4)          ; [at, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mload                                ; [w, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [OFF, w, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [t, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup14                                ; [HIGH, t, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [high, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 88 << U4                        ; [M4, high, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mulmod                               ; [P, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup8                                 ; [K4, P, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [idx, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push PHASES + 32*(8*$b + 5)          ; [at, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mload                                ; [w, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [OFF, w, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [t, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup14                                ; [HIGH, t, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [high, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 88 << U5                        ; [M5, high, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mulmod                               ; [P, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup9                                 ; [K5, P, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [idx, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push PHASES + 32*(8*$b + 6)          ; [at, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mload                                ; [w, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [OFF, w, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [t, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup14                                ; [HIGH, t, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [high, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 88 << U6                        ; [M6, high, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mulmod                               ; [P, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup10                                ; [K6, P, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [idx, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push PHASES + 32*(8*$b + 7)          ; [at, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mload                                ; [w, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [OFF, w, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [t, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup14                                ; [HIGH, t, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [high, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 88 << U7                        ; [M7, high, ALL, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mulmod                               ; [P, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup11                                ; [K7, P, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [idx, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+}
+
+#define %Hints(b) {                     ; [I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup2                                 ; [H, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 31 - 4*$b - 0                   ; [which, H, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    byte                                 ; [bits, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push HK0                             ; [HK0, bits, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mul                                  ; [h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup3                                 ; [H, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 31 - 4*$b - 1                   ; [which, H, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    byte                                 ; [bits, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push HK1                             ; [HK1, bits, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mul                                  ; [more, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    or                                   ; [h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup3                                 ; [H, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 31 - 4*$b - 2                   ; [which, H, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    byte                                 ; [bits, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push HK2                             ; [HK2, bits, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mul                                  ; [more, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    or                                   ; [h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup14                                ; [ALL, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup4                                 ; [H, ALL, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 31 - 4*$b - 3                   ; [which, H, ALL, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    byte                                 ; [bits, ALL, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push HK3                             ; [HK3, bits, ALL, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mulmod                               ; [more, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    or                                   ; [h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup15                                ; [ONE8, h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [h, I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    xor                                  ; [x, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+}
+
+#define %UseHint {                      ; [x, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup14                                ; [ONE8, x, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [x1, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup1                                 ; [x1, x1, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup16                                ; [C40, x1, x1, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    add                                  ; [z, x1, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push Bytes(0x80)                     ; [C80, z, x1, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [over, x1, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 7                               ; [7, over, x1, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    shr                                  ; [one, x1, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 88                              ; [88, one, x1, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mul                                  ; [wrap, x1, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    xor                                  ; [y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+}
+
+#define %Pack(b) {                      ; [y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup13                                ; [ALL, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup2                                 ; [y, ALL, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push G1                              ; [G1, y, ALL, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [six, ALL, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 1 << TURN1                      ; [turn, six, ALL, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mulmod                               ; [N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup14                                ; [ALL, N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup3                                 ; [y, ALL, N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push G2                              ; [G2, y, ALL, N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [six, ALL, N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 1 << TURN2                      ; [turn, six, ALL, N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mulmod                               ; [part, N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    or                                   ; [N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup14                                ; [ALL, N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup3                                 ; [y, ALL, N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push G3                              ; [G3, y, ALL, N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [six, ALL, N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 1 << TURN3                      ; [turn, six, ALL, N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mulmod                               ; [part, N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    or                                   ; [N, y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    swap1                                ; [y, N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push G0                              ; [G0, y, N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [six, N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    or                                   ; [N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup1                                 ; [N, N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 16                              ; [16, N, N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    shr                                  ; [down, N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup2                                 ; [N, down, N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    xor                                  ; [differ, N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push LOWBYTES                        ; [LOWBYTES, differ, N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    and                                  ; [d, N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    dup1                                 ; [d, d, N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 16                              ; [16, d, d, N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    shl                                  ; [up, d, N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    xor                                  ; [both, N, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    xor                                  ; [bytes, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push LAST                            ; [LAST, bytes, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    shl                                  ; [w1, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 24*$b                           ; [to, w1, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    mstore                               ; [H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+}
+
+#define %Block(b) {                     ; [H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    %Indices($b)                         ; [I, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    %Hints($b)                           ; [x, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    %UseHint                             ; [y, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    %Pack($b)                            ; [H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+}
+
+    push 2048                            ; [size, ..]
+    push 0                               ; [0, size, ..]
+    push PHASES                          ; [PHASES, 0, size, ..]
+    calldatacopy                         ; [..]
+    push Bytes(40)                       ; [C40, ..]
+    push Bytes(1)                        ; [ONE8, C40, ..]
+    push (1 << 256) - 1                  ; [ALL, ONE8, C40, ..]
+    push Lanes(0xffffffff << 32)         ; [HIGH, ALL, ONE8, C40, ..]
+    push Lanes((1 << 64) - (1 << 33))    ; [OFF, HIGH, ALL, ONE8, C40, ..]
+    push 0x7f000000000000007f000000000000007f000000000000007f0000000000 ; [K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 0x7f000000000000007f000000000000007f000000000000007f ; [K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 0x7f000000000000007f000000000000007f000000000000007f000000 ; [K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 0x7f000000000000007f000000000000007f000000000000007f000000000000 ; [K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 0x7f000000000000007f000000000000007f000000000000007f00 ; [K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 0x7f000000000000007f000000000000007f000000000000007f00000000 ; [K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 0x7f000000000000007f000000000000007f000000000000007f00000000000000 ; [K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 0x7f000000000000007f000000000000007f000000000000007f0000 ; [K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push HINTS                           ; [at, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    calldataload                         ; [H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    %Block(0)                            ; [H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    %Block(1)                            ; [H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    %Block(2)                            ; [H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    %Block(3)                            ; [H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    %Block(4)                            ; [H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    %Block(5)                            ; [H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    %Block(6)                            ; [H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    %Block(7)                            ; [H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 192                             ; [size, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    push 0                               ; [0, size, H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]
+    return                               ; [H, K0, K1, K2, K3, K4, K5, K6, K7, OFF, HIGH, ALL, ONE8, C40, ..]

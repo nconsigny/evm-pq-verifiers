@@ -1,0 +1,16 @@
+== ML-DSA-44/65: X of 832 bytes
+   7 blocks, hints at [2, 4, 6], waves {1: 1, 2: 0, 3: 1, 4: 0, 5: 1, 6: 0, 7: 1}
+   honest run: accepted, output matches SHAKE256 (64 bytes)  OK
+   400 single-bit tamperings of a hint (135 of them in the capacity, lanes 17..24): accepted 0
+   one bit of X flipped in the first block: hint checks pass=False, output == SHAKE256(X') : False
+   one bit of X flipped in the last block: hint checks pass=True, output == SHAKE256(X') : True
+
+== ML-DSA-87: X of 1088 bytes
+   9 blocks, hints at [2, 5, 8], waves {1: 1, 2: 0, 3: 1, 4: 2, 5: 0, 6: 1, 7: 2, 8: 1, 9: 2}
+   honest run: accepted, output matches SHAKE256 (64 bytes)  OK
+   400 single-bit tamperings of a hint (121 of them in the capacity, lanes 17..24): accepted 0
+   one bit of X flipped in the first block: hint checks pass=False, output == SHAKE256(X') : False
+   one bit of X flipped in the last block: hint checks pass=False, output == SHAKE256(X') : False
+
+exactness of the schedule: every honest run accepted and reproduces SHAKE256;
+every tampered hint rejected (the check is on all 1600 bits).

@@ -1,0 +1,95 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; A kill test of research/BOURBAKI-ARITHMETIC.md (idea W1): one element of a row of ML-DSA-44
+;;; in a twisted basis, where the ring is Y^4 - g0 with g0 small.
+;;;
+;;; Modulo 2^256 - g0, one `mulmod` is the whole product of two elements of degree 3: the
+;;; linear convolution has seven coefficients c_0 to c_6 at the pitch 64, and 2^256 = g0 brings
+;;; c_k+4 back to the lane k already multiplied by g0.  So a product is one instruction and one
+;;; accumulator, where L2c takes `mul` and `mulmod` and two accumulators that the reduction
+;;; weights by 1 - g and g.  Five products of a key word (even fields, 64-bit pitch) by a word
+;;; of a transform, then one reduction of the single accumulator to four times the element,
+;;; every lane below q.
+;;;
+;;; The lanes are exact only for a small g0: see research/bourbaki/arith/modg.py, which gives
+;;; g0 <= 17510 at best and 394148 for the smallest root that FIPS 204's quartics give.
+;;;
+;;; research/bourbaki/arith/test_bourbaki.py runs it against Python and measures it.
+
+#pragma target "cancun"
+
+    push 0x100000000000000010000000000000001000000000000000100000000 ; [BIAS]
+    push 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff ; [LOW, BIAS]
+    push 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000 ; [HIGH, LOW, BIAS]
+    push 0x7fe001000000000000000000000000000000000000000000000000 ; [SCALE, HIGH, LOW, BIAS]
+    push 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff ; [DME4, SCALE, HIGH, LOW, BIAS]
+    push 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ; [ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd ; [MG, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0                                 ; [at, MG, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    calldataload                           ; [W, MG, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0x20                              ; [at, W, MG, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    calldataload                           ; [key, W, MG, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    dup5                                   ; [DME4, key, W, MG, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [A, W, MG, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    mulmod                                 ; [acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd ; [MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0x40                              ; [at, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    calldataload                           ; [W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0x60                              ; [at, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    calldataload                           ; [key, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    dup6                                   ; [DME4, key, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [A, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    mulmod                                 ; [P, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    add                                    ; [acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd ; [MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0x80                              ; [at, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    calldataload                           ; [W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0xa0                              ; [at, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    calldataload                           ; [key, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    dup6                                   ; [DME4, key, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [A, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    mulmod                                 ; [P, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    add                                    ; [acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd ; [MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0xc0                              ; [at, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    calldataload                           ; [W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0xe0                              ; [at, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    calldataload                           ; [key, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    dup6                                   ; [DME4, key, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [A, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    mulmod                                 ; [P, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    add                                    ; [acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd ; [MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0x100                             ; [at, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    calldataload                           ; [W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0x120                             ; [at, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    calldataload                           ; [key, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    dup6                                   ; [DME4, key, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [A, W, MG, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    mulmod                                 ; [P, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    add                                    ; [acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    dup1                                   ; [acc, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0x20                              ; [32, acc, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    shr                                    ; [x, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    dup7                                   ; [LOW, x, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [hi, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0x70180521183bcd                  ; [KH, hi, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    mul                                    ; [t, acc, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    swap1                                  ; [acc, t, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    dup7                                   ; [LOW, acc, t, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [lo, t, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0x80200701806                     ; [KL, lo, t, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    mul                                    ; [u, t, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    add                                    ; [T, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    dup7                                   ; [BIAS, T, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    add                                    ; [T, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    dup5                                   ; [HIGH, T, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [h, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    dup4                                   ; [SCALE, h, ALL, DME4, SCALE, HIGH, LOW, BIAS]
+    mulmod                                 ; [hq, DME4, SCALE, HIGH, LOW, BIAS]
+    dup5                                   ; [LOW, hq, DME4, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [C, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0                                 ; [at, C, DME4, SCALE, HIGH, LOW, BIAS]
+    mstore                                 ; [DME4, SCALE, HIGH, LOW, BIAS]
+    push 0x20                              ; [size, DME4, SCALE, HIGH, LOW, BIAS]
+    push 0                                 ; [0, size, DME4, SCALE, HIGH, LOW, BIAS]
+    return                                 ; [DME4, SCALE, HIGH, LOW, BIAS]

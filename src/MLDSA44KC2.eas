@@ -1,0 +1,87 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA-44 on an expanded public key that is in the code of contracts, with the kernels of this repository: the
+;;; EVM verifier, in geas (github.com/fjl/geas). It is MLDSA44KC.eas but for its kernels and for the key that they
+;;; take, and MLDSA44K2.eas but for where that key is: it is not ZKNoxHQ/ETHDILITHIUM's key, and MLDSA44K2.eas says
+;;; what it is. The input is a || sig || M: a is the address (20 bytes) of a contract whose code is one byte, 0x00,
+;;; and the expanded key of ref/mldsa_k2pk.py (21,216 bytes); then a signature and the message. The answer is the
+;;; word 1 if sig is a signature of M (FIPS 204, ML-DSA.Verify, empty context) for the key that the code at that
+;;; address holds the expansion of, and the word 0 if not: 0 too if that code is not as long as the key and one byte
+;;; (an address that has no code is not a key).
+;;;
+;;; The program trusts whatever code is at the address that it is given, exactly as MLDSA44K2.eas trusts the bytes of
+;;; the key that it is given: it cannot tell whether they are the expansion of a key, and for any bytes there the
+;;; answer is defined (a field of the key is any 32 bits and acts as its residue modulo Q). Whoever calls it binds
+;;; the key to an account by the address (the code of a contract does not change): the account keeps it, or its hash.
+;;; That covers every byte of the key, as it must: tr is read in the key, not computed from it, and a signature can
+;;; hold under a key that differs in t1.
+;;;
+;;; The verification is lib/MLDSAKCore.eas's, with the kernels of MLDSA44K2.eas at the same addresses
+;;; (lib/MLDSAKernels2.eas); the reading of the key is lib/MLDSAKeyCode.eas's: the length of each code is tested, and
+;;; the key is copied row by row, from the code to where the kernel of the rows reads it. If a kernel is not
+;;; deployed, or a call of it runs out of gas, the call of this program reverts. About 458,100 gas for a message of
+;;; 32 bytes, the accounts of the kernels and of the key being cold (MLDSA44KC.eas: 506,500). Where calldata has a
+;;; floor of 64 gas a byte (research/CLAIMS.md, C5), a transaction that calls this program pays what it executes:
+;;; about 512,300 by that rule with go-ethereum's count of the execution, and 514,500 as Sepolia and hegota-devnet-0
+;;; counted it on 2026-12-19, which is 400 more for the first access of an account and 100 more for each EXTCODESIZE
+;;; and EXTCODECOPY (units/mldsa_2_gas.py); MLDSA44KC.eas pays 562,900 so counted, and MLDSA44K2.eas, with the key in
+;;; its input, the floor, 1,529,752. This file is the parameters of the set.
+
+#pragma target "cancun"
+
+#include "lib/MLDSAHashKeccak1y.eas"
+#include "lib/MLDSAKCore.eas"
+#include "lib/MLDSAKernels2.eas"
+#include "lib/MLDSAKeyCode.eas"
+#include "lib/MLDSA44KZ.eas"
+
+#define K = 4          ; the rows of the matrix
+#define L = 4          ; its columns
+#define TAU = 39       ; the coefficients of c that are not zero
+#define BETA = 78      ; TAU times eta
+#define ZBITS = 18     ; GAMMA1 is 2^17
+#define OMEGA = 80     ; the most hints
+#define CT = 32        ; the bytes of c~
+#define W1ROW = 192    ; 192 bytes a row: w1 is below 44, 6 bits a coefficient
+#define PREFIX = 2     ; the bytes of M' before the message: 0, and the length of the context, 0
+#define SQ_BYTES = 136 ; the bytes of a block of SHAKE256's output
+
+;;; The kernels: each at the address that tools/kernels.py computes from its code (src/MLDSAForward2.hex,
+;;; src/MLDSA44Matrix3.hex), and checks here.
+
+#define FORWARD = 0x378b1a8cb95120513d57b6ebe8a6bea4651b6ef3
+#define MATRIX = 0xb14402f07a897109776c2b40042de73d8d5635e3
+
+;;; The polynomials of z; their transforms and that of c; the rows.
+
+#define %ZPolys {      ; [bad]
+    %ZPoly(0)          ; [bad]
+    %ZPoly(1)          ; [bad]
+    %ZPoly(2)          ; [bad]
+    %ZPoly(3)          ; [bad]
+}
+
+#define %Forwards {    ; [ok]
+    %Forward(0)        ; [ok]
+    %Forward(1)        ; [ok]
+    %Forward(2)        ; [ok]
+    %Forward(3)        ; [ok]
+    %Forward(4)        ; [ok]
+}
+
+#define %Rows {        ; [ok]
+    %Row(0)            ; [ok]
+    %Row(1)            ; [ok]
+    %Row(2)            ; [ok]
+    %Row(3)            ; [ok]
+}
+
+;;; The contracts that hold the key: one.
+
+#define %KeyChunks {   ; [bad]
+    %KeyChunk(0)       ; [bad]
+}
+
+    %MLDSAKVerify
+    %MLDSAKRoutines
+    %Keccak1Routine
+    %Keccak1Table

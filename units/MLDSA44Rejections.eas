@@ -1,0 +1,35 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA-44 with another matrix, for the tests: src/MLDSA44.eas, but RejNTTPoly takes a candidate only if it is
+;;; below 2^22. Half of the candidates are then rejected, and a stream is about ten blocks, not five: this runs
+;;; the sampling one candidate at a time, and past the fifth block, and has the key absorbed before the first
+;;; streams end, on keys and signatures made with the same change (ref/mldsa_vectors.py).
+;;;
+;;; The input is pk || sig || M, as that of src/MLDSA44.eas: a public key of 1312 bytes, a signature of 2420
+;;; bytes, and the message. The output is the word 1 if sig is a signature of M for pk in that scheme, 0 if not.
+
+#pragma target "cancun"
+
+#include "../src/lib/Keccak4x.eas"
+#include "../src/lib/MLDSACore.eas"
+
+#define K = 4                          ; the rows of the matrix
+#define L = 4                          ; its columns
+#define TAU = 39                       ; the coefficients of c that are not zero
+#define BETA = 78                      ; TAU times eta
+#define ZBITS = 18                     ; GAMMA1 is 2^17
+#define GAMMA2 = (Q - 1) / 88
+#define OMEGA = 80                     ; the most hints
+#define CT = 32                        ; the bytes of c~
+#define W1BITS = 6                     ; w1 is below 44
+#define W1GROUP = 8
+#define HB_C = 11275                   ; %HighBits: (a 11275 + 2^23) >> 24
+#define HB_A = 1 << 23
+#define HB_S = 24
+#define A_BELOW = 1 << 22               ; not Q: see above
+#define PREFIX = 2                     ; the bytes of M' before the message: 0, and the length of the context, 0
+
+    %MLDSAVerify
+    %MLDSARoutines
+    %KeccakRoutine
+    %MLDSATables
+    %KeccakTable

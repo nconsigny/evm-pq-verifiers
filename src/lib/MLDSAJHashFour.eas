@@ -1,0 +1,100 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The permutations of an ML-DSA verifier with junctions, by the four-way routine alone: what lib/MLDSAJCore.eas
+;;; and lib/MLDSAKCore.eas take from them. A program includes this file before lib/MLDSAKCore.eas, or
+;;; lib/MLDSAJHashKeccak1y.eas, which has the same names; it is the choice of ML-DSA-87.
+;;;
+;;; Four states at a time: lib/Keccak4y.eas's routine, 46,834 gas. One state alone: the same routine, the three
+;;; other lanes being zero before it and made zero after it, about 47,700 gas. ML-DSA-87 permutes a state alone
+;;; only when tr || M' is more than one block, once a block but the last, or when SampleInBall reads a second
+;;; block of SHAKE256(c~): a routine of one state would not fit beside this one within the 24,576 bytes that a
+;;; program may be (lib/Keccak1y.eas's shortest: 25,785 and 25,802 bytes for MLDSA87J2.eas and MLDSA87JC2.eas),
+;;; and a message of 32 bytes costs the same either way.
+;;;
+;;;     KECCAK_A            0: the state, 25 words. Four states: the lane j of a word (its bits from 64 j) is a
+;;;                         lane of the state j. One state: a lane in the low 8 bytes of each word, zeros above
+;;;     KECCAK_B            the 640 bytes that the routine writes while it runs, after the state
+;;;     %JHashInit          once, before any permutation: nothing with this routine
+;;;     %JFour              the four states, permuted
+;;;     %JHashRoutines      the code that those jump to: KeccakF, and Keccak1F, which is made of it
+;;;     %BallValues         writes the two values of a coefficient of c that is not zero where the batches of
+;;;                         SampleInBall read them (lib/MLDSAKCore.eas, %BallFast): 8 bytes at the address 0,
+;;;                         which are 1, and 8 at the address 128, which are Q - 1
+;;;     %BallValuesClear    puts back the two words of the state that those values are written over
+;;;
+;;; The routine takes up to 41 words of stack above the address that it goes back to; where it is jumped to the
+;;; stack has at most 6 words under it.
+;;;
+;;; Every instruction is followed by the stack that it leaves, top first; `..` is what a macro leaves alone.
+
+#include "Keccak4y.eas"
+
+#define M64 = (1 << 64) - 1
+#define KECCAK_A = 0
+#define KECCAK_B = 800
+#define J_KEEP = HM + 320   ; two words: those of the state that the two values are over
+
+#define %JHashInit {        ; []
+    %KeccakInit             ; []
+}
+
+#define %JFour {            ; [..]
+    push @back              ; [@back, ..]
+    jump @KeccakF           ; [@back, ..]
+back:                       ; [..]
+}
+
+;;; The two values are in the words 0 and 4 of the state: the two words are kept at J_KEEP.
+#define %BallValues {       ; [..]
+    push KECCAK_A + 32*0    ; [at, ..]
+    mload                   ; [word, ..]
+    push J_KEEP             ; [J_KEEP, word, ..]
+    mstore                  ; [..]
+    push KECCAK_A + 32*4    ; [at, ..]
+    mload                   ; [word, ..]
+    push J_KEEP + 32        ; [J_KEEP + 32, word, ..]
+    mstore                  ; [..]
+    push 1 << 192           ; [1 << 192, ..]
+    push 0                  ; [0, 1 << 192, ..]
+    mstore                  ; [..]
+    push (Q - 1) << 192     ; [(Q - 1) << 192, ..]
+    push 128                ; [128, (Q - 1) << 192, ..]
+    mstore                  ; [..]
+}
+
+#define %BallValuesClear {  ; [..]
+    push J_KEEP             ; [J_KEEP, ..]
+    mload                   ; [word, ..]
+    push KECCAK_A + 32*0    ; [at, word, ..]
+    mstore                  ; [..]
+    push J_KEEP + 32        ; [J_KEEP + 32, ..]
+    mload                   ; [word, ..]
+    push KECCAK_A + 32*4    ; [at, word, ..]
+    mstore                  ; [..]
+}
+
+;;; KeccakF, the four states; and Keccak1F, one state, a lane alone in each word of KECCAK_A: the four are
+;;; permuted, and the three lanes that were zero are made zero again.
+#define %JHashRoutines {
+    %KeccakRoutine
+Keccak1F:                   ; [back]
+    push @Keccak1Alone      ; [@Keccak1Alone, back]
+    jump @KeccakF           ; [@Keccak1Alone, back]
+Keccak1Alone:               ; [back]
+    push KECCAK_A           ; [q, back]
+Keccak1Lane:                ; [q, back]
+    dup1                    ; [q, q, back]
+    mload                   ; [word, q, back]
+    push M64                ; [M64, word, q, back]
+    and                     ; [lane, q, back]
+    dup2                    ; [q, lane, q, back]
+    mstore                  ; [q, back]
+    push 32                 ; [32, q, back]
+    add                     ; [q, back]
+    dup1                    ; [q, q, back]
+    push KECCAK_A + 800     ; [end, q, q, back]
+    xor                     ; [q != end, q, back]
+    jumpi @Keccak1Lane      ; [q, back]
+    pop                     ; [back]
+    jump                    ; []
+    %KeccakTable
+}

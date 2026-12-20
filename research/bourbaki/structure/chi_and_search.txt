@@ -1,0 +1,46 @@
+C1  chi is equivariant for every translation of Z/5 x Z/5 x Z/64
+    chi(t.a) = t.chi(a) mismatches over 500 states: {'x': 0, 'y': 0, 'z': 0}
+    chi additive on 200 random pairs: 0 times (it is quadratic, so never
+     except by accident) -- equivariance is not linearity, so chi does NOT
+     commute with theta and no two rounds' linear layers can be merged.
+    STATUS: derived.  The only basis changes that keep chi row-local act inside
+            the rows; rho's offsets are not row-constant, so none of them helps.
+
+C2  floor on the gate count of chi_5 over {and, or, xor, not}
+    the 5 outputs are distinct: True
+    no output is an input or the complement of one: True
+    each output's quadratic part is the single monomial a_{x+1}a_{x+2}; the five
+    monomials are distinct, and one AND/OR gate contributes at most one new
+    quadratic monomial to the span, so >= 5 nonlinear gates are needed; each
+    output then needs its own final gate (it is not any nonlinear gate's output,
+    checked below), so >= 10 gates in all.
+    outputs equal to a single AND/OR of two inputs: 0
+    chi on one row costs: now 15 ops (45 gas)   = 5 not + 5 and + 5 xor
+                          lane complementing 11 ops (33 gas) (KIO 2.2: 25 not -> 5 per round)
+                          floor             10 ops (30 gas)
+    per round, five rows: now 225 gas, complemented 165, floor 150
+    => beyond lane complementing, SAT-minimising chi can win at most 15 gas a round,
+       360 gas a four-way permutation (0.7% of 53,371).
+    STATUS: derived.  This closes LITERATURE B13's open experiment with a number:
+            the whole prize of logic minimisation on chi is under 0.7%.
+
+C3  superoptimisation of a straight-line EVM block
+    at each step a synthesiser picks an opcode (11 useful ones) and its
+    operands among the live values; with d live values the branching factor is
+      d= 8, 11 instructions: (11*8^2)^11 = 10^31
+      d= 8, 30 instructions: (11*8^2)^30 = 10^85
+      d= 8, 60 instructions: (11*8^2)^60 = 10^171
+      d=12, 11 instructions: (11*12^2)^11 = 10^35
+      d=12, 30 instructions: (11*12^2)^30 = 10^96
+      d=12, 60 instructions: (11*12^2)^60 = 10^192
+      d=16, 11 instructions: (11*16^2)^11 = 10^38
+      d=16, 30 instructions: (11*16^2)^30 = 10^103
+      d=16, 60 instructions: (11*16^2)^60 = 10^207
+    measured precedent: LITERATURE B12 records a superoptimiser run for ONE
+    4-lane rotation (11 instructions) ABORTED with the value set past 3e5 at
+    cost level 2.  A 30-60 instruction block is 10^40 to 10^100 times larger.
+    What IS tractable is SAT synthesis of a small Boolean block (Stoffelen,
+    FSE 2016 / ePrint 2016/198; Soeken, ePrint 2020/530), i.e. exactly chi_5 --
+    whose prize C2 bounds at 0.7% of a permutation.
+    STATUS: refuted as a lever (cost of the search, and the prize is bounded).
+

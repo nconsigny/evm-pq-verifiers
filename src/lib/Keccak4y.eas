@@ -1,0 +1,970 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; Keccak-f[1600] on the EVM, four permutations at once, in geas (github.com/fjl/geas). This file emits no code
+;;; where it is included: it defines the macros that a program places. It takes the place of Keccak4x.eas, with
+;;; the same macros for the same roles and the same state, for less gas:
+;;;
+;;;     %KeccakRoutine           the routine KeccakF: `push @back`, `jump @KeccakF` permutes the four states and
+;;;                              comes back. Two rounds in a loop: 46,834 gas a call, 4,287 bytes of code
+;;;     %KeccakRoutineUnrolled   the same routine, the 24 rounds one after the other: 46,630 gas, 42,011 bytes, for
+;;;                              a chain whose programs may be that long
+;;;     %KeccakInit              nothing here, and %KeccakTable nothing: a program written for Keccak4x.eas, which
+;;;                              has them, places them as it did
+;;;
+;;; A program places one of the two routines. The gas is that of a call as the program pays it: the `push @back`,
+;;; the `jump @KeccakF`, the routine and the `jumpdest` that it comes back to (Keccak4x.eas: 53,393 gas, and 6,159
+;;; bytes with its table). The bytes are the routine's when the two places of memory are at 256 or above.
+;;;
+;;; The state is 25 words of memory at KECCAK_A, the lane (x, y) of FIPS 202 at KECCAK_A + 32 (x + 5 y). A word
+;;; holds that lane of four states: the lane of state j, as the 64-bit integer that FIPS 202 makes of its 8 bytes
+;;; (the first byte is the low one), is the bits 64 j to 64 j + 63 of the word. Every step of a round is the same
+;;; operation on the four lanes of a word, so that each state is permuted whatever the three others are: a
+;;; program that has fewer than four states to permute leaves the other lanes to hold anything. That is
+;;; Keccak4x.eas's state. What differs for the program that includes this file:
+;;;
+;;;   - KECCAK_RC is not used: the round constants are pushed, and there is nothing to copy before the first call;
+;;;   - of the 800 bytes at KECCAK_B, where the state is after each odd round, the first 640 are written: the
+;;;     plane 4 of the state is on the stack while the routine runs;
+;;;   - the routine takes up to 41 words of stack above `back` (Keccak4x.eas: 13): the 24 constants and a zero,
+;;;     five lanes, and the words of a round;
+;;;   - ROUNDS is not defined here (Keccak1y.eas defines it, and a program may include both); ONES is, as in
+;;;     Keccak4x.eas.
+;;;
+;;; A round is that of Keccak4x.eas, which says it: theta's five sums C and five corrections D, then, for each
+;;; plane y of the next state, its five lanes B[x] = rot(a[x + 3 y, x] ^ D[x + 3 y]), each rotated by its offset
+;;; (theta, rho, pi), and chi on them, with the round constant in the lane (0, 0) (iota). It is 644 instructions
+;;; and 1,931 gas here, for 749 and 2,212 there. What is done otherwise, each measured alone in
+;;; research/KECCAK-RESULTS.md:
+;;;
+;;;   - Chi takes a lane from the stack at its last use. The five lanes of a plane are, from the top, B2, B3, B0,
+;;;     B1, B4 (or B0 and B1 the other way). The lanes 0 and 1 of the next state copy their three operands; the
+;;;     lanes 2 and 3 are made on B2, then on B3, which are on top; the lane 4 is made of the three words that are
+;;;     left. Each B is copied twice, which its three uses need, and nothing is popped.
+;;;   - A lane of chi is b ^ (~b' & b''), a `not` a lane. If b' is held complemented, b' & b'' is that term, and if
+;;;     b'' is, b' | b'' is its complement: no `not`, as long as the two are not held alike; five lanes around a
+;;;     row cannot all differ from their neighbour, so one `not` a row is left, and the row gives one of its lanes
+;;;     complemented. (This is the lane complementing of the Keccak implementation overview, 2.2, with another
+;;;     choice of lanes.) Which lanes a row is given complemented is free here: a rotation gives the complement
+;;;     of the rotated word for the same instructions, (up | lo) ^ (down | hi) for (up & hi) | (down & lo). So
+;;;     five lanes (x, y) of the state are complemented between rounds, one a plane:
+;;;     (0, 0), (4, 1), (3, 2), (3, 3), (4, 4). The routine complements them before the first round and after
+;;;     the last (%mask, %take, %put); and of all the choices of the five and of the lanes that each row holds
+;;;     complemented, this one has the fewest rotations that give a complement, 3 of the 29, which take a second
+;;;     mask.
+;;;   - A rotation has one mask: up ^ ((up ^ down) & lo), up and down being the word shifted left by r and right
+;;;     by 64 - r, is (up & hi) | (down & lo). The same 11 instructions as with two masks, 33 bytes fewer.
+;;;   - Theta copies each sum once (%theta), and the plane 4 takes each correction from the stack by a `swap`,
+;;;     where the planes before it copy it: no sum and no correction is popped.
+;;;   - The round constants are on the stack, pushed once, that of the round 0 on top and a zero under that of
+;;;     the round 23. A round copies its own and drops it; the loop goes on while the next is not the zero.
+;;;   - The plane 4 of the state stays on the stack from a round to the next. Chi leaves its five lanes there,
+;;;     each sunk under the lanes of the plane that are left by a `swap` that brings up the one to take next;
+;;;     theta copies them for its sums; and each plane of the next round makes its lane 4 of one of them, first:
+;;;     a `swap` brings it up and puts a correction in its place. The routine takes the five from the state
+;;;     before the first round and puts them back after the last.
+;;;
+;;; Every instruction is followed by the stack that it leaves, top first: a and a number is the lane of that
+;;; number of the state (x + 5 y), C and D a sum and a correction of theta, B a lane of a plane before chi, o a
+;;; lane of the next state, t a result, up and down the two shifts of a rotation, rc the constant of the round,
+;;; and `..` what is under them: the constants of the rounds to come, the zero and `back`.
+
+#define ONES = 1 + (1 << 64) + (1 << 128) + (1 << 192) ; a one at the bottom of each lane
+#define lo(r) = ONES * ((1 << $r) - 1)                 ; the r low bits of each lane
+#define hi(r) = ONES * ((1 << 64) - (1 << $r))         ; its other bits
+
+;;; Nothing: Keccak4x.eas has its round constants in memory, and a table of them in the code.
+#define %KeccakInit {
+}
+#define %KeccakTable {
+}
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; The routines.
+
+;;; The permutation of the four states at KECCAK_A, two rounds in a loop that is run twelve times. Under the five
+;;; lanes of the plane 4 is the constant of the next round, or the zero that is under the 24 constants.
+#define %KeccakRoutine {                    ; [back]
+KeccakF:                                    ; [back]
+    %constants                              ; [rc, ..]
+    %mask(KECCAK_A)                         ; [rc, ..]
+    %take                                   ; [a23, a24, a21, a20, a22, rc, ..]
+KeccakRounds:                               ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_A, KECCAK_B)              ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_B, KECCAK_A)              ; [a23, a24, a21, a20, a22, next, ..]
+    dup6                                    ; [next, a23, a24, a21, a20, a22, next, ..]
+    jumpi @KeccakRounds                     ; [a23, a24, a21, a20, a22, next, ..]
+    ;; next is the zero: under it is back
+    %put                                    ; [next, ..]
+    %mask(KECCAK_A)                         ; [next, ..]
+    pop                                     ; [..]
+    jump                                    ; [..]
+}
+
+;;; The same permutation, the 24 rounds one after the other.
+#define %KeccakRoutineUnrolled {            ; [back]
+KeccakF:                                    ; [back]
+    %constants                              ; [rc, ..]
+    %mask(KECCAK_A)                         ; [rc, ..]
+    %take                                   ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_A, KECCAK_B)              ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_B, KECCAK_A)              ; [a23, a24, a21, a20, a22, next, ..]
+    %round(KECCAK_A, KECCAK_B)              ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_B, KECCAK_A)              ; [a23, a24, a21, a20, a22, next, ..]
+    %round(KECCAK_A, KECCAK_B)              ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_B, KECCAK_A)              ; [a23, a24, a21, a20, a22, next, ..]
+    %round(KECCAK_A, KECCAK_B)              ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_B, KECCAK_A)              ; [a23, a24, a21, a20, a22, next, ..]
+    %round(KECCAK_A, KECCAK_B)              ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_B, KECCAK_A)              ; [a23, a24, a21, a20, a22, next, ..]
+    %round(KECCAK_A, KECCAK_B)              ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_B, KECCAK_A)              ; [a23, a24, a21, a20, a22, next, ..]
+    %round(KECCAK_A, KECCAK_B)              ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_B, KECCAK_A)              ; [a23, a24, a21, a20, a22, next, ..]
+    %round(KECCAK_A, KECCAK_B)              ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_B, KECCAK_A)              ; [a23, a24, a21, a20, a22, next, ..]
+    %round(KECCAK_A, KECCAK_B)              ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_B, KECCAK_A)              ; [a23, a24, a21, a20, a22, next, ..]
+    %round(KECCAK_A, KECCAK_B)              ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_B, KECCAK_A)              ; [a23, a24, a21, a20, a22, next, ..]
+    %round(KECCAK_A, KECCAK_B)              ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_B, KECCAK_A)              ; [a23, a24, a21, a20, a22, next, ..]
+    %round(KECCAK_A, KECCAK_B)              ; [a23, a24, a21, a20, a22, rc, ..]
+    %round(KECCAK_B, KECCAK_A)              ; [a23, a24, a21, a20, a22, next, ..]
+    ;; next is the zero: under it is back
+    %put                                    ; [next, ..]
+    %mask(KECCAK_A)                         ; [next, ..]
+    pop                                     ; [..]
+    jump                                    ; [..]
+}
+
+;;; The constants of the 24 rounds of FIPS 202, each in the four lanes of a word: that of the round 0 on top, and
+;;; a zero under that of the round 23.
+#define %constants {                        ; [..]
+    push 0                                  ; [0, ..]
+    push 0x8000000080008008 * ONES          ; [rc, ..]
+    push 0x0000000080000001 * ONES          ; [rc, ..]
+    push 0x8000000000008080 * ONES          ; [rc, ..]
+    push 0x8000000080008081 * ONES          ; [rc, ..]
+    push 0x800000008000000a * ONES          ; [rc, ..]
+    push 0x000000000000800a * ONES          ; [rc, ..]
+    push 0x8000000000000080 * ONES          ; [rc, ..]
+    push 0x8000000000008002 * ONES          ; [rc, ..]
+    push 0x8000000000008003 * ONES          ; [rc, ..]
+    push 0x8000000000008089 * ONES          ; [rc, ..]
+    push 0x800000000000008b * ONES          ; [rc, ..]
+    push 0x000000008000808b * ONES          ; [rc, ..]
+    push 0x000000008000000a * ONES          ; [rc, ..]
+    push 0x0000000080008009 * ONES          ; [rc, ..]
+    push 0x0000000000000088 * ONES          ; [rc, ..]
+    push 0x000000000000008a * ONES          ; [rc, ..]
+    push 0x8000000000008009 * ONES          ; [rc, ..]
+    push 0x8000000080008081 * ONES          ; [rc, ..]
+    push 0x0000000080000001 * ONES          ; [rc, ..]
+    push 0x000000000000808b * ONES          ; [rc, ..]
+    push 0x8000000080008000 * ONES          ; [rc, ..]
+    push 0x800000000000808a * ONES          ; [rc, ..]
+    push 0x0000000000008082 * ONES          ; [rc, ..]
+    push 0x0000000000000001 * ONES          ; [rc, ..]
+}
+
+;;; The lanes (x, y) of the state that the rounds have complemented: (0, 0), (4, 1), (3, 2), (3, 3), (4, 4). Before
+;;; the first round and after the last, those that are in memory are complemented there (%mask), and the one of
+;;; the plane 4 on the stack (%take, %put).
+#define %mask(at) {                         ; [..]
+    %flip($at + 32*0)                       ; [..]
+    %flip($at + 32*9)                       ; [..]
+    %flip($at + 32*13)                      ; [..]
+    %flip($at + 32*18)                      ; [..]
+}
+
+#define %flip(at) {                         ; [..]
+    push $at                                ; [at, ..]
+    mload                                   ; [lane, ..]
+    not                                     ; [~lane, ..]
+    push $at                                ; [at, ~lane, ..]
+    mstore                                  ; [..]
+}
+
+;;; The five lanes of the plane 4, from the state to the stack, in the order in which a round leaves them.
+#define %take {                             ; [rc, ..]
+    push KECCAK_A + 32*22                   ; [at, rc, ..]
+    mload                                   ; [a22, rc, ..]
+    push KECCAK_A + 32*20                   ; [at, a22, rc, ..]
+    mload                                   ; [a20, a22, rc, ..]
+    push KECCAK_A + 32*21                   ; [at, a20, a22, rc, ..]
+    mload                                   ; [a21, a20, a22, rc, ..]
+    push KECCAK_A + 32*24                   ; [at, a21, a20, a22, rc, ..]
+    mload                                   ; [a24, a21, a20, a22, rc, ..]
+    not                                     ; [a24, a21, a20, a22, rc, ..]
+    push KECCAK_A + 32*23                   ; [at, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a23, a24, a21, a20, a22, rc, ..]
+}
+
+;;; And back to the state.
+#define %put {                              ; [a23, a24, a21, a20, a22, next, ..]
+    push KECCAK_A + 32*23                   ; [at, a23, a24, a21, a20, a22, next, ..]
+    mstore                                  ; [a24, a21, a20, a22, next, ..]
+    not                                     ; [a24, a21, a20, a22, next, ..]
+    push KECCAK_A + 32*24                   ; [at, a24, a21, a20, a22, next, ..]
+    mstore                                  ; [a21, a20, a22, next, ..]
+    push KECCAK_A + 32*21                   ; [at, a21, a20, a22, next, ..]
+    mstore                                  ; [a20, a22, next, ..]
+    push KECCAK_A + 32*20                   ; [at, a20, a22, next, ..]
+    mstore                                  ; [a22, next, ..]
+    push KECCAK_A + 32*22                   ; [at, a22, next, ..]
+    mstore                                  ; [next, ..]
+}
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; A round: the planes 0 to 3 of the state at src and its plane 4 on the stack; the planes 0 to 3 of the next
+;;; state at dst and its plane 4 on the stack. rc is the constant of the round.
+#define %round(src, dst) {                  ; [a23, a24, a21, a20, a22, rc, ..]
+    %theta($src)                            ; [D4, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+    %plane0($src, $dst)                     ; [D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    %plane1($src, $dst)                     ; [D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    %plane2($src, $dst)                     ; [D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    %plane3($src, $dst)                     ; [D2, D1, D4, a21, D0, D3, rc, ..]
+    %plane4($src, $dst)                     ; [a23, a24, a21, a20, a22, ..]
+}
+
+;;; Theta: C[x] is the sum of the five lanes of the column x, four of them loaded and the one of the plane 4
+;;; copied, and D[x] = C[x - 1] ^ rot(C[x + 1], 1) is what theta adds to each lane of the column x. A sum is copied
+;;; once: the corrections are made in the order D1, D3, D0, D2, D4, each on the sum that the one before rotated,
+;;; which a `swap` brings to the top as it puts the correction just made in its place; the last takes the two sums
+;;; that are left.
+#define %theta(src) {                       ; [a23, a24, a21, a20, a22, rc, ..]
+    ;; C0, the sum of the column 0
+    push $src + 32*0                        ; [at, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a0, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*5                        ; [at, a0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a5, a0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*10                       ; [at, sum, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a10, sum, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*15                       ; [at, sum, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a15, sum, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, a23, a24, a21, a20, a22, rc, ..]
+    dup5                                    ; [a20, sum, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [C0, a23, a24, a21, a20, a22, rc, ..]
+    ;; C2, the sum of the column 2
+    push $src + 32*2                        ; [at, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a2, C0, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*7                        ; [at, a2, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a7, a2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, C0, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*12                       ; [at, sum, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a12, sum, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, C0, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*17                       ; [at, sum, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a17, sum, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, C0, a23, a24, a21, a20, a22, rc, ..]
+    dup7                                    ; [a22, sum, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    ;; C1, the sum of the column 1
+    push $src + 32*1                        ; [at, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*6                        ; [at, a1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a6, a1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*11                       ; [at, sum, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a11, sum, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*16                       ; [at, sum, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a16, sum, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    dup6                                    ; [a21, sum, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    ;; C4, the sum of the column 4
+    push $src + 32*4                        ; [at, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*9                        ; [at, a4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a9, a4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*14                       ; [at, sum, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a14, sum, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*19                       ; [at, sum, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a19, sum, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    dup6                                    ; [a24, sum, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    ;; C3, the sum of the column 3
+    push $src + 32*3                        ; [at, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*8                        ; [at, a3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a8, a3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*13                       ; [at, sum, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a13, sum, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    push $src + 32*18                       ; [at, sum, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    mload                                   ; [a18, sum, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [sum, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    dup6                                    ; [a23, sum, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    ;; D1 = C0 ^ rot(C2, 1)
+    dup4                                    ; [C2, C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    dup1                                    ; [C2, C2, C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    push 1                                  ; [1, C2, C2, C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    shl                                     ; [up, C2, C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    swap1                                   ; [C2, up, C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    push 63                                 ; [63, C2, up, C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    shr                                     ; [down, up, C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    dup2                                    ; [up, down, up, C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [up ^ down, up, C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    push lo(1)                              ; [lo, up ^ down, up, C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    and                                     ; [low, up, C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [rot(C2, 1), C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    dup6                                    ; [C0, rot(C2, 1), C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [D1, C3, C4, C1, C2, C0, a23, a24, a21, a20, a22, rc, ..]
+    swap4                                   ; [C2, C3, C4, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    ;; D3 = C2 ^ rot(C4, 1)
+    dup3                                    ; [C4, C2, C3, C4, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    dup1                                    ; [C4, C4, C2, C3, C4, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    push 1                                  ; [1, C4, C4, C2, C3, C4, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    shl                                     ; [up, C4, C2, C3, C4, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    swap1                                   ; [C4, up, C2, C3, C4, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    push 63                                 ; [63, C4, up, C2, C3, C4, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    shr                                     ; [down, up, C2, C3, C4, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    dup2                                    ; [up, down, up, C2, C3, C4, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [up ^ down, up, C2, C3, C4, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    push lo(1)                              ; [lo, up ^ down, up, C2, C3, C4, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    and                                     ; [low, up, C2, C3, C4, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [rot(C4, 1), C2, C3, C4, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [D3, C3, C4, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    swap2                                   ; [C4, C3, D3, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    ;; D0 = C4 ^ rot(C1, 1)
+    dup4                                    ; [C1, C4, C3, D3, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    dup1                                    ; [C1, C1, C4, C3, D3, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    push 1                                  ; [1, C1, C1, C4, C3, D3, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    shl                                     ; [up, C1, C4, C3, D3, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    swap1                                   ; [C1, up, C4, C3, D3, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    push 63                                 ; [63, C1, up, C4, C3, D3, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    shr                                     ; [down, up, C4, C3, D3, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    dup2                                    ; [up, down, up, C4, C3, D3, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [up ^ down, up, C4, C3, D3, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    push lo(1)                              ; [lo, up ^ down, up, C4, C3, D3, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    and                                     ; [low, up, C4, C3, D3, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [rot(C1, 1), C4, C3, D3, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [D0, C3, D3, C1, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    swap3                                   ; [C1, C3, D3, D0, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    ;; D2 = C1 ^ rot(C3, 1)
+    dup2                                    ; [C3, C1, C3, D3, D0, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    dup1                                    ; [C3, C3, C1, C3, D3, D0, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    push 1                                  ; [1, C3, C3, C1, C3, D3, D0, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    shl                                     ; [up, C3, C1, C3, D3, D0, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    swap1                                   ; [C3, up, C1, C3, D3, D0, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    push 63                                 ; [63, C3, up, C1, C3, D3, D0, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    shr                                     ; [down, up, C1, C3, D3, D0, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    dup2                                    ; [up, down, up, C1, C3, D3, D0, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [up ^ down, up, C1, C3, D3, D0, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    push lo(1)                              ; [lo, up ^ down, up, C1, C3, D3, D0, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    and                                     ; [low, up, C1, C3, D3, D0, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [rot(C3, 1), C1, C3, D3, D0, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [D2, C3, D3, D0, D1, C0, a23, a24, a21, a20, a22, rc, ..]
+    swap5                                   ; [C0, C3, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+    ;; D4 = C3 ^ rot(C0, 1)
+    dup1                                    ; [C0, C0, C3, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+    push 1                                  ; [1, C0, C0, C3, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+    shl                                     ; [up, C0, C3, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+    swap1                                   ; [C0, up, C3, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+    push 63                                 ; [63, C0, up, C3, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+    shr                                     ; [down, up, C3, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+    dup2                                    ; [up, down, up, C3, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [up ^ down, up, C3, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+    push lo(1)                              ; [lo, up ^ down, up, C3, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+    and                                     ; [low, up, C3, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [rot(C0, 1), C3, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+    xor                                     ; [D4, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+}
+
+;;; The plane 0 of the next state. Its lane 4 is made first, of the lane a24, which is on the stack: a `swap`
+;;; brings it up and puts a correction in its place. The lanes of the four others are loaded. Then chi, and the
+;;; five lanes go to dst, the lane 0 with the constant of the round.
+#define %plane0(src, dst) {                 ; [D4, D3, D0, D1, D2, a23, a24, a21, a20, a22, rc, ..]
+    ;; B4 = rot(a24 ^ D4, 14), the lane a24 being on the stack
+    swap6                                   ; [a24, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup7                                    ; [D4, a24, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [t, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup1                                    ; [t, t, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push 14                                 ; [14, t, t, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    shl                                     ; [up, t, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    swap1                                   ; [t, up, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push 50                                 ; [50, t, up, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    shr                                     ; [down, up, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup2                                    ; [up, down, up, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [up ^ down, up, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push lo(14)                             ; [lo, up ^ down, up, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    and                                     ; [low, up, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    ;; B0 = rot(a0 ^ D0, 0)
+    dup3                                    ; [D0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push $src + 32*0                        ; [at, D0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    mload                                   ; [a0, D0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    ;; B1 = rot(a6 ^ D1, 44)
+    dup5                                    ; [D1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push $src + 32*6                        ; [at, D1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    mload                                   ; [a6, D1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [t, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup1                                    ; [t, t, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push 44                                 ; [44, t, t, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    shl                                     ; [up, t, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    swap1                                   ; [t, up, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push 20                                 ; [20, t, up, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    shr                                     ; [down, up, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup2                                    ; [up, down, up, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [up ^ down, up, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push lo(44)                             ; [lo, up ^ down, up, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    and                                     ; [low, up, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    ;; B3 = rot(a18 ^ D3, 21)
+    dup4                                    ; [D3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push $src + 32*18                       ; [at, D3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    mload                                   ; [a18, D3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [t, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup1                                    ; [t, t, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push 21                                 ; [21, t, t, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    shl                                     ; [up, t, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    swap1                                   ; [t, up, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push 43                                 ; [43, t, up, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    shr                                     ; [down, up, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup2                                    ; [up, down, up, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [up ^ down, up, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push lo(21)                             ; [lo, up ^ down, up, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    and                                     ; [low, up, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    ;; B2 = rot(a12 ^ D2, 43)
+    dup8                                    ; [D2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push $src + 32*12                       ; [at, D2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    mload                                   ; [a12, D2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [t, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup1                                    ; [t, t, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push 43                                 ; [43, t, t, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    shl                                     ; [up, t, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    swap1                                   ; [t, up, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push 21                                 ; [21, t, up, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    shr                                     ; [down, up, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup2                                    ; [up, down, up, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [up ^ down, up, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push lo(43)                             ; [lo, up ^ down, up, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    and                                     ; [low, up, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    ;; the lane 0 of the plane: B0 ^ (B1 & B2)
+    dup3                                    ; [B1, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup2                                    ; [B2, B1, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    and                                     ; [t, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup5                                    ; [B0, t, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [o0, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup16                                   ; [rc, o0, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [o0, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push $dst + 32*0                        ; [at, o0, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    mstore                                  ; [B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    ;; the lane 1 of the plane: B1 ^ (B2 | B3)
+    dup1                                    ; [B2, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup3                                    ; [B3, B2, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    or                                      ; [t, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup4                                    ; [B1, t, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [o1, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push $dst + 32*1                        ; [at, o1, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    mstore                                  ; [B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    ;; the lane 2 of the plane: B2 ^ (B3 & B4)
+    dup2                                    ; [B3, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup6                                    ; [B4, B3, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    and                                     ; [t, B2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [o2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push $dst + 32*2                        ; [at, o2, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    mstore                                  ; [B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    ;; the lane 3 of the plane: B3 ^ (B4 | B0)
+    dup4                                    ; [B4, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    dup4                                    ; [B0, B4, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    or                                      ; [t, B3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [o3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push $dst + 32*3                        ; [at, o3, B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    mstore                                  ; [B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    ;; the lane 4 of the plane: B4 ^ (B0 & ~B1)
+    not                                     ; [~B1, B0, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    and                                     ; [t, B4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    xor                                     ; [o4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    push $dst + 32*4                        ; [at, o4, D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    mstore                                  ; [D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+}
+
+;;; The plane 1 of the next state. Its lane 4 is made first, of the lane a22, which is on the stack: a `swap`
+;;; brings it up and puts a correction in its place. The lanes of the four others are loaded. Then chi, and the
+;;; five lanes go to dst.
+#define %plane1(src, dst) {                 ; [D3, D0, D1, D2, a23, D4, a21, a20, a22, rc, ..]
+    ;; B4 = rot(a22 ^ D2, 61), the lane a22 being on the stack
+    swap8                                   ; [a22, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup4                                    ; [D2, a22, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [t, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup1                                    ; [t, t, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push 61                                 ; [61, t, t, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    shl                                     ; [up, t, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    swap1                                   ; [t, up, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push 3                                  ; [3, t, up, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    shr                                     ; [down, up, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup2                                    ; [up, down, up, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [up ^ down, up, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push lo(61)                             ; [lo, up ^ down, up, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    and                                     ; [low, up, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    ;; B1 = ~rot(a9 ^ D4, 20)
+    dup6                                    ; [D4, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push $src + 32*9                        ; [at, D4, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    mload                                   ; [a9, D4, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [t, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup1                                    ; [t, t, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push 20                                 ; [20, t, t, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    shl                                     ; [t << 20, t, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push lo(20)                             ; [lo, t << 20, t, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    or                                      ; [up | lo, t, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    swap1                                   ; [t, up | lo, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push 44                                 ; [44, t, up | lo, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    shr                                     ; [t >> 44, up | lo, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push hi(20)                             ; [hi, t >> 44, up | lo, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    or                                      ; [down | hi, up | lo, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    ;; B0 = rot(a3 ^ D3, 28)
+    dup10                                   ; [D3, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push $src + 32*3                        ; [at, D3, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    mload                                   ; [a3, D3, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [t, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup1                                    ; [t, t, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push 28                                 ; [28, t, t, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    shl                                     ; [up, t, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    swap1                                   ; [t, up, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push 36                                 ; [36, t, up, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    shr                                     ; [down, up, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup2                                    ; [up, down, up, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [up ^ down, up, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push lo(28)                             ; [lo, up ^ down, up, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    and                                     ; [low, up, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    ;; B3 = rot(a16 ^ D1, 45)
+    dup5                                    ; [D1, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push $src + 32*16                       ; [at, D1, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    mload                                   ; [a16, D1, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [t, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup1                                    ; [t, t, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push 45                                 ; [45, t, t, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    shl                                     ; [up, t, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    swap1                                   ; [t, up, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push 19                                 ; [19, t, up, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    shr                                     ; [down, up, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup2                                    ; [up, down, up, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [up ^ down, up, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push lo(45)                             ; [lo, up ^ down, up, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    and                                     ; [low, up, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    ;; B2 = rot(a10 ^ D0, 3)
+    dup5                                    ; [D0, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push $src + 32*10                       ; [at, D0, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    mload                                   ; [a10, D0, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [t, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup1                                    ; [t, t, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push 3                                  ; [3, t, t, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    shl                                     ; [up, t, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    swap1                                   ; [t, up, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push 61                                 ; [61, t, up, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    shr                                     ; [down, up, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup2                                    ; [up, down, up, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [up ^ down, up, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push lo(3)                              ; [lo, up ^ down, up, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    and                                     ; [low, up, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    ;; the lane 0 of the plane: B0 ^ (B1 & B2)
+    dup4                                    ; [B1, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup2                                    ; [B2, B1, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    and                                     ; [t, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup4                                    ; [B0, t, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [o0, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push $dst + 32*5                        ; [at, o0, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    mstore                                  ; [B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    ;; the lane 1 of the plane: B1 ^ (B2 | B3)
+    dup1                                    ; [B2, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup3                                    ; [B3, B2, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    or                                      ; [t, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup5                                    ; [B1, t, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [o1, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push $dst + 32*6                        ; [at, o1, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    mstore                                  ; [B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    ;; the lane 2 of the plane: B2 ^ (B3 & B4)
+    dup2                                    ; [B3, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup6                                    ; [B4, B3, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    and                                     ; [t, B2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [o2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push $dst + 32*7                        ; [at, o2, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    mstore                                  ; [B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    ;; the lane 3 of the plane: B3 ^ (B4 | ~B0)
+    dup4                                    ; [B4, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    dup3                                    ; [B0, B4, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    not                                     ; [~B0, B4, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    or                                      ; [t, B3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [o3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push $dst + 32*8                        ; [at, o3, B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    mstore                                  ; [B0, B1, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    ;; the lane 4 of the plane: B4 ^ (B0 | B1)
+    or                                      ; [t, B4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    xor                                     ; [o4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    push $dst + 32*9                        ; [at, o4, D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    mstore                                  ; [D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+}
+
+;;; The plane 2 of the next state. Its lane 4 is made first, of the lane a20, which is on the stack: a `swap`
+;;; brings it up and puts a correction in its place. The lanes of the four others are loaded. Then chi, and the
+;;; five lanes go to dst.
+#define %plane2(src, dst) {                 ; [D0, D1, D2, a23, D4, a21, a20, D3, rc, ..]
+    ;; B4 = rot(a20 ^ D0, 18), the lane a20 being on the stack
+    swap6                                   ; [a20, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup7                                    ; [D0, a20, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [t, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup1                                    ; [t, t, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push 18                                 ; [18, t, t, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    shl                                     ; [up, t, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    swap1                                   ; [t, up, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push 46                                 ; [46, t, up, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    shr                                     ; [down, up, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup2                                    ; [up, down, up, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [up ^ down, up, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push lo(18)                             ; [lo, up ^ down, up, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    and                                     ; [low, up, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    ;; B1 = rot(a7 ^ D2, 6)
+    dup3                                    ; [D2, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push $src + 32*7                        ; [at, D2, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    mload                                   ; [a7, D2, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [t, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup1                                    ; [t, t, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push 6                                  ; [6, t, t, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    shl                                     ; [up, t, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    swap1                                   ; [t, up, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push 58                                 ; [58, t, up, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    shr                                     ; [down, up, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup2                                    ; [up, down, up, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [up ^ down, up, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push lo(6)                              ; [lo, up ^ down, up, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    and                                     ; [low, up, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    ;; B0 = rot(a1 ^ D1, 1)
+    dup3                                    ; [D1, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push $src + 32*1                        ; [at, D1, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    mload                                   ; [a1, D1, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [t, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup1                                    ; [t, t, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push 1                                  ; [1, t, t, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    shl                                     ; [up, t, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    swap1                                   ; [t, up, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push 63                                 ; [63, t, up, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    shr                                     ; [down, up, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup2                                    ; [up, down, up, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [up ^ down, up, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push lo(1)                              ; [lo, up ^ down, up, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    and                                     ; [low, up, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    ;; B3 = ~rot(a19 ^ D4, 8)
+    dup7                                    ; [D4, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push $src + 32*19                       ; [at, D4, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    mload                                   ; [a19, D4, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [t, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup1                                    ; [t, t, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push 8                                  ; [8, t, t, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    shl                                     ; [t << 8, t, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push lo(8)                              ; [lo, t << 8, t, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    or                                      ; [up | lo, t, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    swap1                                   ; [t, up | lo, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push 56                                 ; [56, t, up | lo, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    shr                                     ; [t >> 56, up | lo, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push hi(8)                              ; [hi, t >> 56, up | lo, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    or                                      ; [down | hi, up | lo, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    ;; B2 = rot(a13 ^ D3, 25)
+    dup11                                   ; [D3, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push $src + 32*13                       ; [at, D3, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    mload                                   ; [a13, D3, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [t, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup1                                    ; [t, t, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push 25                                 ; [25, t, t, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    shl                                     ; [up, t, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    swap1                                   ; [t, up, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push 39                                 ; [39, t, up, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    shr                                     ; [down, up, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup2                                    ; [up, down, up, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [up ^ down, up, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push lo(25)                             ; [lo, up ^ down, up, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    and                                     ; [low, up, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    ;; the lane 0 of the plane: B0 ^ (B1 | B2)
+    dup4                                    ; [B1, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup2                                    ; [B2, B1, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    or                                      ; [t, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup4                                    ; [B0, t, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [o0, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push $dst + 32*10                       ; [at, o0, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    mstore                                  ; [B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    ;; the lane 1 of the plane: B1 ^ (B2 & B3)
+    dup1                                    ; [B2, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup3                                    ; [B3, B2, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    and                                     ; [t, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup5                                    ; [B1, t, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [o1, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push $dst + 32*11                       ; [at, o1, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    mstore                                  ; [B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    ;; the lane 2 of the plane: B2 ^ (B3 | ~B4)
+    dup2                                    ; [B3, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup6                                    ; [B4, B3, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    not                                     ; [~B4, B3, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    or                                      ; [t, B2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [o2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push $dst + 32*12                       ; [at, o2, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    mstore                                  ; [B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    ;; the lane 3 of the plane: B3 ^ (B4 | B0)
+    dup4                                    ; [B4, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    dup3                                    ; [B0, B4, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    or                                      ; [t, B3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [o3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push $dst + 32*13                       ; [at, o3, B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    mstore                                  ; [B0, B1, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    ;; the lane 4 of the plane: B4 ^ (B0 & B1)
+    and                                     ; [t, B4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [o4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    push $dst + 32*14                       ; [at, o4, D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    mstore                                  ; [D1, D2, a23, D4, a21, D0, D3, rc, ..]
+}
+
+;;; The plane 3 of the next state. Its lane 4 is made first, of the lane a23, which is on the stack: a `swap`
+;;; brings it up and puts a correction in its place. The lanes of the four others are loaded. Then chi, and the
+;;; five lanes go to dst.
+#define %plane3(src, dst) {                 ; [D1, D2, a23, D4, a21, D0, D3, rc, ..]
+    ;; B4 = rot(a23 ^ D3, 56), the lane a23 being on the stack
+    swap2                                   ; [a23, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup7                                    ; [D3, a23, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [t, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup1                                    ; [t, t, D2, D1, D4, a21, D0, D3, rc, ..]
+    push 56                                 ; [56, t, t, D2, D1, D4, a21, D0, D3, rc, ..]
+    shl                                     ; [up, t, D2, D1, D4, a21, D0, D3, rc, ..]
+    swap1                                   ; [t, up, D2, D1, D4, a21, D0, D3, rc, ..]
+    push 8                                  ; [8, t, up, D2, D1, D4, a21, D0, D3, rc, ..]
+    shr                                     ; [down, up, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup2                                    ; [up, down, up, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [up ^ down, up, D2, D1, D4, a21, D0, D3, rc, ..]
+    push lo(56)                             ; [lo, up ^ down, up, D2, D1, D4, a21, D0, D3, rc, ..]
+    and                                     ; [low, up, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    ;; B1 = rot(a5 ^ D0, 36)
+    dup6                                    ; [D0, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push $src + 32*5                        ; [at, D0, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    mload                                   ; [a5, D0, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [t, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup1                                    ; [t, t, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push 36                                 ; [36, t, t, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    shl                                     ; [up, t, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    swap1                                   ; [t, up, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push 28                                 ; [28, t, up, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    shr                                     ; [down, up, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup2                                    ; [up, down, up, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [up ^ down, up, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push lo(36)                             ; [lo, up ^ down, up, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    and                                     ; [low, up, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    ;; B0 = rot(a4 ^ D4, 27)
+    dup5                                    ; [D4, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push $src + 32*4                        ; [at, D4, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    mload                                   ; [a4, D4, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [t, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup1                                    ; [t, t, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push 27                                 ; [27, t, t, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    shl                                     ; [up, t, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    swap1                                   ; [t, up, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push 37                                 ; [37, t, up, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    shr                                     ; [down, up, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup2                                    ; [up, down, up, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [up ^ down, up, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push lo(27)                             ; [lo, up ^ down, up, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    and                                     ; [low, up, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    ;; B3 = rot(a17 ^ D2, 15)
+    dup4                                    ; [D2, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push $src + 32*17                       ; [at, D2, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    mload                                   ; [a17, D2, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [t, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup1                                    ; [t, t, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push 15                                 ; [15, t, t, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    shl                                     ; [up, t, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    swap1                                   ; [t, up, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push 49                                 ; [49, t, up, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    shr                                     ; [down, up, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup2                                    ; [up, down, up, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [up ^ down, up, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push lo(15)                             ; [lo, up ^ down, up, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    and                                     ; [low, up, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    ;; B2 = rot(a11 ^ D1, 10)
+    dup6                                    ; [D1, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push $src + 32*11                       ; [at, D1, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    mload                                   ; [a11, D1, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [t, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup1                                    ; [t, t, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push 10                                 ; [10, t, t, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    shl                                     ; [up, t, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    swap1                                   ; [t, up, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push 54                                 ; [54, t, up, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    shr                                     ; [down, up, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup2                                    ; [up, down, up, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [up ^ down, up, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push lo(10)                             ; [lo, up ^ down, up, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    and                                     ; [low, up, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    ;; the lane 0 of the plane: B0 ^ (B1 | B2)
+    dup4                                    ; [B1, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup2                                    ; [B2, B1, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    or                                      ; [t, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup4                                    ; [B0, t, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [o0, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push $dst + 32*15                       ; [at, o0, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    mstore                                  ; [B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    ;; the lane 1 of the plane: B1 ^ (B2 & B3)
+    dup1                                    ; [B2, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup3                                    ; [B3, B2, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    and                                     ; [t, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup5                                    ; [B1, t, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [o1, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push $dst + 32*16                       ; [at, o1, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    mstore                                  ; [B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    ;; the lane 2 of the plane: B2 ^ (B3 | ~B4)
+    dup2                                    ; [B3, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup6                                    ; [B4, B3, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    not                                     ; [~B4, B3, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    or                                      ; [t, B2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [o2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push $dst + 32*17                       ; [at, o2, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    mstore                                  ; [B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    ;; the lane 3 of the plane: B3 ^ (B4 | B0)
+    dup4                                    ; [B4, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    dup3                                    ; [B0, B4, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    or                                      ; [t, B3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [o3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push $dst + 32*18                       ; [at, o3, B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    mstore                                  ; [B0, B1, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    ;; the lane 4 of the plane: B4 ^ (B0 & B1)
+    and                                     ; [t, B4, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [o4, D2, D1, D4, a21, D0, D3, rc, ..]
+    push $dst + 32*19                       ; [at, o4, D2, D1, D4, a21, D0, D3, rc, ..]
+    mstore                                  ; [D2, D1, D4, a21, D0, D3, rc, ..]
+}
+
+;;; The plane 4 of the next state. Each of its lanes takes its correction from the stack, and its lane 4 the lane
+;;; a21 too. Chi leaves its five lanes on the stack: they are the plane 4 of the next state. Then the constant of
+;;; the round, which is under them, is dropped.
+#define %plane4(src, dst) {                 ; [D2, D1, D4, a21, D0, D3, rc, ..]
+    ;; B0 = ~rot(a2 ^ D2, 62)
+    push $src + 32*2                        ; [at, D2, D1, D4, a21, D0, D3, rc, ..]
+    mload                                   ; [a2, D2, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [t, D1, D4, a21, D0, D3, rc, ..]
+    dup1                                    ; [t, t, D1, D4, a21, D0, D3, rc, ..]
+    push 62                                 ; [62, t, t, D1, D4, a21, D0, D3, rc, ..]
+    shl                                     ; [t << 62, t, D1, D4, a21, D0, D3, rc, ..]
+    push lo(62)                             ; [lo, t << 62, t, D1, D4, a21, D0, D3, rc, ..]
+    or                                      ; [up | lo, t, D1, D4, a21, D0, D3, rc, ..]
+    swap1                                   ; [t, up | lo, D1, D4, a21, D0, D3, rc, ..]
+    push 2                                  ; [2, t, up | lo, D1, D4, a21, D0, D3, rc, ..]
+    shr                                     ; [t >> 2, up | lo, D1, D4, a21, D0, D3, rc, ..]
+    push hi(62)                             ; [hi, t >> 2, up | lo, D1, D4, a21, D0, D3, rc, ..]
+    or                                      ; [down | hi, up | lo, D1, D4, a21, D0, D3, rc, ..]
+    xor                                     ; [B0, D1, D4, a21, D0, D3, rc, ..]
+    swap3                                   ; [a21, D1, D4, B0, D0, D3, rc, ..]
+    ;; B4 = rot(a21 ^ D1, 2), the lane a21 being on the stack
+    xor                                     ; [t, D4, B0, D0, D3, rc, ..]
+    dup1                                    ; [t, t, D4, B0, D0, D3, rc, ..]
+    push 2                                  ; [2, t, t, D4, B0, D0, D3, rc, ..]
+    shl                                     ; [up, t, D4, B0, D0, D3, rc, ..]
+    swap1                                   ; [t, up, D4, B0, D0, D3, rc, ..]
+    push 62                                 ; [62, t, up, D4, B0, D0, D3, rc, ..]
+    shr                                     ; [down, up, D4, B0, D0, D3, rc, ..]
+    dup2                                    ; [up, down, up, D4, B0, D0, D3, rc, ..]
+    xor                                     ; [up ^ down, up, D4, B0, D0, D3, rc, ..]
+    push lo(2)                              ; [lo, up ^ down, up, D4, B0, D0, D3, rc, ..]
+    and                                     ; [low, up, D4, B0, D0, D3, rc, ..]
+    xor                                     ; [B4, D4, B0, D0, D3, rc, ..]
+    swap4                                   ; [D3, D4, B0, D0, B4, rc, ..]
+    ;; B1 = rot(a8 ^ D3, 55)
+    push $src + 32*8                        ; [at, D3, D4, B0, D0, B4, rc, ..]
+    mload                                   ; [a8, D3, D4, B0, D0, B4, rc, ..]
+    xor                                     ; [t, D4, B0, D0, B4, rc, ..]
+    dup1                                    ; [t, t, D4, B0, D0, B4, rc, ..]
+    push 55                                 ; [55, t, t, D4, B0, D0, B4, rc, ..]
+    shl                                     ; [up, t, D4, B0, D0, B4, rc, ..]
+    swap1                                   ; [t, up, D4, B0, D0, B4, rc, ..]
+    push 9                                  ; [9, t, up, D4, B0, D0, B4, rc, ..]
+    shr                                     ; [down, up, D4, B0, D0, B4, rc, ..]
+    dup2                                    ; [up, down, up, D4, B0, D0, B4, rc, ..]
+    xor                                     ; [up ^ down, up, D4, B0, D0, B4, rc, ..]
+    push lo(55)                             ; [lo, up ^ down, up, D4, B0, D0, B4, rc, ..]
+    and                                     ; [low, up, D4, B0, D0, B4, rc, ..]
+    xor                                     ; [B1, D4, B0, D0, B4, rc, ..]
+    swap3                                   ; [D0, D4, B0, B1, B4, rc, ..]
+    ;; B3 = rot(a15 ^ D0, 41)
+    push $src + 32*15                       ; [at, D0, D4, B0, B1, B4, rc, ..]
+    mload                                   ; [a15, D0, D4, B0, B1, B4, rc, ..]
+    xor                                     ; [t, D4, B0, B1, B4, rc, ..]
+    dup1                                    ; [t, t, D4, B0, B1, B4, rc, ..]
+    push 41                                 ; [41, t, t, D4, B0, B1, B4, rc, ..]
+    shl                                     ; [up, t, D4, B0, B1, B4, rc, ..]
+    swap1                                   ; [t, up, D4, B0, B1, B4, rc, ..]
+    push 23                                 ; [23, t, up, D4, B0, B1, B4, rc, ..]
+    shr                                     ; [down, up, D4, B0, B1, B4, rc, ..]
+    dup2                                    ; [up, down, up, D4, B0, B1, B4, rc, ..]
+    xor                                     ; [up ^ down, up, D4, B0, B1, B4, rc, ..]
+    push lo(41)                             ; [lo, up ^ down, up, D4, B0, B1, B4, rc, ..]
+    and                                     ; [low, up, D4, B0, B1, B4, rc, ..]
+    xor                                     ; [B3, D4, B0, B1, B4, rc, ..]
+    swap1                                   ; [D4, B3, B0, B1, B4, rc, ..]
+    ;; B2 = rot(a14 ^ D4, 39)
+    push $src + 32*14                       ; [at, D4, B3, B0, B1, B4, rc, ..]
+    mload                                   ; [a14, D4, B3, B0, B1, B4, rc, ..]
+    xor                                     ; [t, B3, B0, B1, B4, rc, ..]
+    dup1                                    ; [t, t, B3, B0, B1, B4, rc, ..]
+    push 39                                 ; [39, t, t, B3, B0, B1, B4, rc, ..]
+    shl                                     ; [up, t, B3, B0, B1, B4, rc, ..]
+    swap1                                   ; [t, up, B3, B0, B1, B4, rc, ..]
+    push 25                                 ; [25, t, up, B3, B0, B1, B4, rc, ..]
+    shr                                     ; [down, up, B3, B0, B1, B4, rc, ..]
+    dup2                                    ; [up, down, up, B3, B0, B1, B4, rc, ..]
+    xor                                     ; [up ^ down, up, B3, B0, B1, B4, rc, ..]
+    push lo(39)                             ; [lo, up ^ down, up, B3, B0, B1, B4, rc, ..]
+    and                                     ; [low, up, B3, B0, B1, B4, rc, ..]
+    xor                                     ; [B2, B3, B0, B1, B4, rc, ..]
+    ;; the lane 0 of the plane: B0 ^ (B1 | B2)
+    dup4                                    ; [B1, B2, B3, B0, B1, B4, rc, ..]
+    dup2                                    ; [B2, B1, B2, B3, B0, B1, B4, rc, ..]
+    or                                      ; [t, B2, B3, B0, B1, B4, rc, ..]
+    dup4                                    ; [B0, t, B2, B3, B0, B1, B4, rc, ..]
+    xor                                     ; [a20, B2, B3, B0, B1, B4, rc, ..]
+    swap5                                   ; [B4, B2, B3, B0, B1, a20, rc, ..]
+    ;; the lane 1 of the plane: B1 ^ (B2 & B3)
+    dup2                                    ; [B2, B4, B2, B3, B0, B1, a20, rc, ..]
+    dup4                                    ; [B3, B2, B4, B2, B3, B0, B1, a20, rc, ..]
+    and                                     ; [t, B4, B2, B3, B0, B1, a20, rc, ..]
+    dup6                                    ; [B1, t, B4, B2, B3, B0, B1, a20, rc, ..]
+    xor                                     ; [a21, B4, B2, B3, B0, B1, a20, rc, ..]
+    swap5                                   ; [B1, B4, B2, B3, B0, a21, a20, rc, ..]
+    ;; the lane 4 of the plane: B4 ^ (B0 & B1)
+    dup5                                    ; [B0, B1, B4, B2, B3, B0, a21, a20, rc, ..]
+    and                                     ; [t, B4, B2, B3, B0, a21, a20, rc, ..]
+    dup2                                    ; [B4, t, B4, B2, B3, B0, a21, a20, rc, ..]
+    xor                                     ; [a24, B4, B2, B3, B0, a21, a20, rc, ..]
+    swap4                                   ; [B0, B4, B2, B3, a24, a21, a20, rc, ..]
+    ;; the lane 3 of the plane: B3 ^ (B4 & ~B0)
+    not                                     ; [~B0, B4, B2, B3, a24, a21, a20, rc, ..]
+    dup2                                    ; [B4, ~B0, B4, B2, B3, a24, a21, a20, rc, ..]
+    and                                     ; [t, B4, B2, B3, a24, a21, a20, rc, ..]
+    dup4                                    ; [B3, t, B4, B2, B3, a24, a21, a20, rc, ..]
+    xor                                     ; [a23, B4, B2, B3, a24, a21, a20, rc, ..]
+    swap3                                   ; [B3, B4, B2, a23, a24, a21, a20, rc, ..]
+    ;; the lane 2 of the plane: B2 ^ (B3 | B4)
+    or                                      ; [t, B2, a23, a24, a21, a20, rc, ..]
+    xor                                     ; [a22, a23, a24, a21, a20, rc, ..]
+    ;; the constant of the round, which is under the five lanes, is dropped
+    swap5                                   ; [rc, a23, a24, a21, a20, a22, ..]
+    pop                                     ; [a23, a24, a21, a20, a22, ..]
+}

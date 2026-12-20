@@ -1,0 +1,40 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; A kill test of research/ARITHMETIC-RESULTS.md, not a part of any verifier: eight coefficients of a key packed at 23 bits each, to the word of eight fields of 32 bits that the kernels read (the key's layout).
+;;;
+;;; The input is a word whose low 184 bits are eight fields of 23 bits. Three products move them 9 bits a field
+;;; apart (the fields 0, 3, 6, then 1, 4, 7, then 2, 5: within a group no copy falls on a place that is kept).
+;;;
+;;; research/arith/test_arith.py runs it against Python and measures it.
+
+#pragma target "cancun"
+
+    push 0                              ; [at]
+    calldataload                        ; [w]
+    dup1                                ; [w, w]
+    push 0x1fffffc00000000000fffffe000000000007fffff ; [0x1fffffc00000000000fffffe000000000007fffff, w, w]
+    and                                 ; [pieces, w]
+    push 0x40000008000001               ; [0x40000008000001, pieces, w]
+    mul                                 ; [moved, w]
+    push 0x7fffff0000000000000000007fffff0000000000000000007fffff ; [0x7fffff0000000000000000007fffff0000000000000000007fffff, moved, w]
+    and                                 ; [fields, w]
+    dup2                                ; [w, fields, w]
+    push 0xfffffe000000000007fffff000000000003fffff800000 ; [0xfffffe000000000007fffff000000000003fffff800000, w, fields, w]
+    and                                 ; [pieces, fields, w]
+    push 0x8000001000000200             ; [0x8000001000000200, pieces, fields, w]
+    mul                                 ; [moved, fields, w]
+    push 0x7fffff0000000000000000007fffff0000000000000000007fffff00000000 ; [0x7fffff0000000000000000007fffff0000000000000000007fffff00000000, moved, fields, w]
+    and                                 ; [more, fields, w]
+    or                                  ; [fields, w]
+    swap1                               ; [w, fields]
+    push 0x3fffff800000000001fffffc00000000000 ; [0x3fffff800000000001fffffc00000000000, w, fields]
+    and                                 ; [pieces, fields]
+    push 0x200000040000                 ; [0x200000040000, pieces, fields]
+    mul                                 ; [moved, fields]
+    push 0x7fffff0000000000000000007fffff0000000000000000 ; [0x7fffff0000000000000000007fffff0000000000000000, moved, fields]
+    and                                 ; [more, fields]
+    or                                  ; [fields]
+    push 0                              ; [at, fields]
+    mstore                              ; []
+    push 32                             ; [size]
+    push 0                              ; [0, size]
+    return                              ; []

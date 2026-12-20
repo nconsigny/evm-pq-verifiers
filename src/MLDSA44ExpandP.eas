@@ -1,0 +1,35 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA-44: the packed key of a standard public key, computed on the EVM, in geas (github.com/fjl/geas). The
+;;; input is pk || 0: a public key of FIPS 204, 1,312 bytes, and one byte, zero. The answer is the packed key of pk
+;;; that MLDSA44KP.eas takes, 13,120 bytes (ref/mldsa_pkey.py: `from_pk`), exactly; for any other input, one that is
+;;; not 1,313 bytes or whose last byte is not zero, it is no bytes. Every string of 1,312 bytes is a public key, and
+;;; has its answer.
+;;;
+;;; What this is for. MLDSA44KP.eas trusts the bytes of the key that it is given. An account that calls this program
+;;; with pk || 0 and keeps the Keccak-256 hash of what it returns, and later gives MLDSA44KP.eas only a key that has
+;;; that hash, gets ML-DSA.Verify of FIPS 204 for pk, and has trusted nobody for the expansion.
+;;;
+;;; lib/MLDSAExpand.eas is the computation (ExpandA with RejNTTPoly on SHAKE128, tr on SHAKE256, both on
+;;; lib/Keccak4y.eas) and lib/MLDSAExpandKeyPacked.eas the packing. The program calls nothing. It executes about
+;;; 1,500,600 gas (1,496,564 to 1,505,984 on 304 keys: units/test_mldsa_expand.py). This file is the parameters of
+;;; the set.
+
+#pragma target "cancun"
+
+#include "lib/Keccak4y.eas"
+#include "lib/MLDSAExpand.eas"
+#include "lib/MLDSAExpandKeyPacked.eas"
+
+#define K = 4          ; the rows of the matrix
+#define L = 4          ; its columns
+#define A_BELOW = Q    ; RejNTTPoly takes a candidate that is below Q
+#define WHOLE = 0      ; the key is one chunk
+
+    %Expand            ; [size]
+    push OUT           ; [OUT, size]
+    return             ; []
+Refuse:                ; [c]
+    stop               ; [c]
+
+    %ExpandRoutines
+    %KeccakRoutine

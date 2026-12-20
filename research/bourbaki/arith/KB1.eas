@@ -1,0 +1,59 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; A kill test of research/BOURBAKI-ARITHMETIC.md (idea W1): the chirp, the per-lane diagonal.
+;;;
+;;; One word of four 64-bit lanes, each below 2^27, is multiplied lane by lane by s^j and
+;;; reduced below q.  That is what Bluestein's and Rader's identities ask of this machine, and
+;;; what a twist of Z_q[X]/(X^4 - g) to Z_q[Y]/(Y^4 - g0) with a small g0 would cost on every
+;;; word of every transform and on every element of every row.  Four masks, four `mul`, three
+;;; `add`, and the kernels' own reduction (Plantard weights, high halves, `mulmod` by q 2^192
+;;; modulo 2^256 - 1, low halves).  The answer is the word, each lane s^j w_j modulo q.
+;;;
+;;; research/bourbaki/arith/test_bourbaki.py runs it against Python and measures it.
+
+#pragma target "cancun"
+
+    push 0x100000000000000010000000000000001000000000000000100000000 ; [BIAS]
+    push 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff ; [LOW, BIAS]
+    push 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000 ; [HIGH, LOW, BIAS]
+    push 0x7fe001000000000000000000000000000000000000000000000000 ; [SCALE, HIGH, LOW, BIAS]
+    push 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ; [ALL, SCALE, HIGH, LOW, BIAS]
+    push 0                                 ; [at, ALL, SCALE, HIGH, LOW, BIAS]
+    calldataload                           ; [W, ALL, SCALE, HIGH, LOW, BIAS]
+    dup1                                   ; [W, W, ALL, SCALE, HIGH, LOW, BIAS]
+    push 0xffffffffffffffff                ; [M0, W, W, ALL, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [w0, W, ALL, SCALE, HIGH, LOW, BIAS]
+    push 0x200801c0602                     ; [K0, w0, W, ALL, SCALE, HIGH, LOW, BIAS]
+    mul                                    ; [t0, W, ALL, SCALE, HIGH, LOW, BIAS]
+    dup2                                   ; [W, t0, W, ALL, SCALE, HIGH, LOW, BIAS]
+    push 0xffffffffffffffff0000000000000000 ; [M1, W, t0, W, ALL, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [w1, t0, W, ALL, SCALE, HIGH, LOW, BIAS]
+    push 0x25b67b5367e35205                ; [K1, w1, t0, W, ALL, SCALE, HIGH, LOW, BIAS]
+    mul                                    ; [t1, t0, W, ALL, SCALE, HIGH, LOW, BIAS]
+    add                                    ; [T, W, ALL, SCALE, HIGH, LOW, BIAS]
+    dup2                                   ; [W, T, W, ALL, SCALE, HIGH, LOW, BIAS]
+    push 0xffffffffffffffff00000000000000000000000000000000 ; [M2, W, T, W, ALL, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [w2, T, W, ALL, SCALE, HIGH, LOW, BIAS]
+    push 0x1a300fcf93c5522e                ; [K2, w2, T, W, ALL, SCALE, HIGH, LOW, BIAS]
+    mul                                    ; [t2, T, W, ALL, SCALE, HIGH, LOW, BIAS]
+    add                                    ; [T, W, ALL, SCALE, HIGH, LOW, BIAS]
+    dup2                                   ; [W, T, W, ALL, SCALE, HIGH, LOW, BIAS]
+    push 0xffffffffffffffff000000000000000000000000000000000000000000000000 ; [M3, W, T, W, ALL, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [w3, T, W, ALL, SCALE, HIGH, LOW, BIAS]
+    push 0x19283fdda6e9ff32                ; [K3, w3, T, W, ALL, SCALE, HIGH, LOW, BIAS]
+    mul                                    ; [t3, T, W, ALL, SCALE, HIGH, LOW, BIAS]
+    add                                    ; [T, W, ALL, SCALE, HIGH, LOW, BIAS]
+    swap1                                  ; [W, T, ALL, SCALE, HIGH, LOW, BIAS]
+    pop                                    ; [T, ALL, SCALE, HIGH, LOW, BIAS]
+    dup6                                   ; [BIAS, T, ALL, SCALE, HIGH, LOW, BIAS]
+    add                                    ; [T, ALL, SCALE, HIGH, LOW, BIAS]
+    dup4                                   ; [HIGH, T, ALL, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [h, ALL, SCALE, HIGH, LOW, BIAS]
+    dup3                                   ; [SCALE, h, ALL, SCALE, HIGH, LOW, BIAS]
+    mulmod                                 ; [hq, SCALE, HIGH, LOW, BIAS]
+    dup4                                   ; [LOW, hq, SCALE, HIGH, LOW, BIAS]
+    and                                    ; [C, SCALE, HIGH, LOW, BIAS]
+    push 0                                 ; [at, C, SCALE, HIGH, LOW, BIAS]
+    mstore                                 ; [SCALE, HIGH, LOW, BIAS]
+    push 0x20                              ; [size, SCALE, HIGH, LOW, BIAS]
+    push 0                                 ; [0, size, SCALE, HIGH, LOW, BIAS]
+    return                                 ; [SCALE, HIGH, LOW, BIAS]

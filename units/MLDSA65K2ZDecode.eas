@@ -1,0 +1,44 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The reading of z of src/MLDSA65K2.eas run alone (%ZPolys, ZDecode), on an input laid out as the verifier's (z
+;;; after where the key and c~ are). The output is the places of the polynomials, 2,048 bytes each, which
+;;; are the polynomials, then a word that is zero if every coefficient is in range.
+;;; units/test_mldsa_2.py compares it with BitUnpack.
+
+#pragma target "cancun"
+
+#include "../src/lib/MLDSAHashKeccak1y.eas"
+#include "../src/lib/MLDSAKCore.eas"
+#include "../src/lib/MLDSAKernels2.eas"
+#include "../src/lib/MLDSAKeyCalldata.eas"
+#include "../src/lib/MLDSA65KZ.eas"
+
+#define K = 6          ; the rows of the matrix
+#define L = 5          ; its columns
+#define TAU = 49       ; the coefficients of c that are not zero
+#define BETA = 196     ; TAU times eta
+#define ZBITS = 20     ; GAMMA1 is 2^19
+#define OMEGA = 55     ; the most hints
+#define CT = 48        ; the bytes of c~
+#define W1ROW = 128    ; 128 bytes a row: w1 is below 16, 4 bits a coefficient
+#define PREFIX = 2     ; the bytes of M' before the message: 0, and the length of the context, 0
+#define SQ_BYTES = 136 ; the bytes of a block of SHAKE256's output
+
+#define %ZPolys {      ; [bad]
+    %ZPoly(0)          ; [bad]
+    %ZPoly(1)          ; [bad]
+    %ZPoly(2)          ; [bad]
+    %ZPoly(3)          ; [bad]
+    %ZPoly(4)          ; [bad]
+}
+
+    push 0             ; [bad]
+    %ZPolys            ; [bad]
+    push Z_FLAGS       ; [Z_FLAGS, bad]
+    and                ; [out of range]
+    push ZS + PLACE*L  ; [to, out of range]
+    mstore             ; []
+    push PLACE*L + 32  ; [size]
+    push ZS            ; [ZS, size]
+    return             ; []
+
+    %ZDecodeRoutine

@@ -1,0 +1,46 @@
+A. theta = I + N_y . (X + X^-1 Z)   [N_y = 1+Y+Y^2+Y^3+Y^4]
+   2000 random states: mismatches 0
+   N_y idempotent (N_y^2 = N_y, i.e. 5 = 1 in char 2): mismatches 0
+   rank of N_y over F_2: 5 lanes x 64 bits = 320 of 1600; theta = I + (rank <= 320)
+
+B. the three cyclic factors in characteristic 2
+   F_2[Z/ 5]: 2 simple module(s), semisimple (Maschke: 2 is invertible mod 5)
+   F_2[Z/64]: 1 simple module(s), LOCAL, radical of dimension 63: 64 = 2^6
+   idempotents of F_2[Z/5]: 4 (= 2^2, so F_2[Z/5] = F_2 x F_16)
+   idempotents of F_2[Z/8]: 2 (only 0 and 1: F_2[Z/2^k] is local)
+   => F_2[Z/5 x Z/5] = F_2 x F_16 x F_16 x F_16^4, 1+4+4+16 = 25 dimensions
+   => along z there is NO Fourier transform over any extension of F_2:
+      F_2[Z/64] = F_2[s]/(s^64) has one simple module and two idempotents.
+
+C. is lambda = pi.rho.theta a multiplication by a fixed algebra element?
+   theta commutes with the translations: True  (so theta IS such a multiplication)
+   lambda commutes with the translations: False (fails in the x direction)
+   rho multiplies lane (x,y) by Z^r(x,y): a DIAGONAL operator, not a translation,
+   and pi permutes the (x,y) index set.  Neither is a multiplication, so lambda
+   is not one, and no two rounds' linear layers can be merged: chi sits between.
+
+D. instructions per round, four states to a 256-bit word
+   as written (Keccak4x.eas)                 :  495 ops =  1485 gas of work
+   lane complementing, practical (ZYHK25 4.1):  478 ops =  1434 gas of work
+   lane complementing, KIO 2.2 mask          :  475 ops =  1425 gas of work
+   measured round (Keccak4x.eas)             :  749 ops = 2,212 gas
+   routing overhead now                      :  254 ops (762 gas) of dup/swap/pop/push beyond the work
+   best realistic round  = 478 + routing 254 = 732 ops, about 2,196 gas
+   24 rounds: 52,704 gas against 53,088 (53,088) -> saving about 1,224 gas a four-way call
+
+   operand traffic that no scheduling can remove (a value used k times needs
+   k-1 copies; ARITHMETIC-RESULTS section 1 counts the kernels the same way):
+        25  25 state lanes, used in theta-C and again in a xor D[x]
+         5  5 column parities C[x], used in D[x-1] and D[x+1]
+        20  5 D[x], used by the 5 lanes of the column
+        50  25 lanes after rho/pi, each read 3 times by chi
+       100  total forced dup/mload beyond the work
+   floor for a round, four states: 478 + 100 = 578 ops = 1,734 gas; measured 749 ops = 2,212 gas
+
+   the brief's targets: 300 ops/round for ONE state, 550 for four.
+   -> 550 ops for four states is BELOW the derived floor of 578; it is not reachable
+      on this instruction set.  The reachable floor is about 578 ops (1,734 gas),
+      i.e. 434 gas a round a state, against 553 now.
+   -> 300 ops/round for ONE state: our four-way does four states in 749 ops,
+      187 ops a state, already below 300; the public single-state best
+      (20,622 gas a permutation, LITERATURE E15) is 286 ops a round.

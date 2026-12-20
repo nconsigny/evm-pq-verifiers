@@ -1,0 +1,72 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; src/MLDSA87J2.eas with SQ_BYTES = 24: SampleInBall reads the first 24 bytes of each block of SHAKE256(c~) in
+;;; the place of its 136, so that the block that is permuted with the junctions is used up: the program keeps the
+;;; four states aside, permutes that of SampleInBall alone as many times as it takes (BallSlow of
+;;; lib/MLDSAJCore.eas), puts them back and goes on as it does. The verifier of a scheme that is ML-DSA but for
+;;; that, for which units/test_mldsa_j.py makes signatures and junctions.
+
+#pragma target "cancun"
+
+#include "../src/lib/MLDSAJHashFour.eas"
+#include "../src/lib/MLDSAKCore.eas"
+#include "../src/lib/MLDSAJCore.eas"
+#include "../src/lib/MLDSAJThree.eas"
+#include "../src/lib/MLDSAJMessage.eas"
+#include "../src/lib/MLDSAKernels2.eas"
+#include "../src/lib/MLDSAKeyCalldata.eas"
+#include "../src/lib/MLDSA87KZ.eas"
+
+#define K = 8          ; the rows of the matrix
+#define L = 7          ; its columns
+#define TAU = 60       ; the coefficients of c that are not zero
+#define BETA = 120     ; TAU times eta
+#define ZBITS = 20     ; GAMMA1 is 2^19
+#define OMEGA = 75     ; the most hints
+#define CT = 64        ; the bytes of c~
+#define W1ROW = 128    ; 128 bytes a row: w1 is below 16, 4 bits a coefficient
+#define PREFIX = 2     ; the bytes of M' before the message: 0, and the length of the context, 0
+#define SQ_BYTES = 24  ; the bytes of a block of SHAKE256's output that SampleInBall reads: a test
+
+;;; The kernels: each at the address that tools/kernels.py computes from its code (src/MLDSAForward2.hex,
+;;; src/MLDSA87Matrix3.hex), and checks here.
+
+#define FORWARD = 0x378b1a8cb95120513d57b6ebe8a6bea4651b6ef3
+#define MATRIX = 0x8ae255f80e2b5047dbb2c189d318247b96da3f47
+
+;;; The polynomials of z; their transforms and that of c; the rows.
+
+#define %ZPolys {      ; [bad]
+    %ZPoly(0)          ; [bad]
+    %ZPoly(1)          ; [bad]
+    %ZPoly(2)          ; [bad]
+    %ZPoly(3)          ; [bad]
+    %ZPoly(4)          ; [bad]
+    %ZPoly(5)          ; [bad]
+    %ZPoly(6)          ; [bad]
+}
+
+#define %Forwards {    ; [ok]
+    %Forward(0)        ; [ok]
+    %Forward(1)        ; [ok]
+    %Forward(2)        ; [ok]
+    %Forward(3)        ; [ok]
+    %Forward(4)        ; [ok]
+    %Forward(5)        ; [ok]
+    %Forward(6)        ; [ok]
+    %Forward(7)        ; [ok]
+}
+
+#define %Rows {        ; [ok]
+    %Row(0)            ; [ok]
+    %Row(1)            ; [ok]
+    %Row(2)            ; [ok]
+    %Row(3)            ; [ok]
+    %Row(4)            ; [ok]
+    %Row(5)            ; [ok]
+    %Row(6)            ; [ok]
+    %Row(7)            ; [ok]
+}
+
+    %MLDSAJVerify
+    %MLDSAJRoutines
+    %JHashRoutines

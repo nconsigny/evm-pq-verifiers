@@ -1,0 +1,372 @@
+{
+ "network": "hegota",
+ "chain": 705632405,
+ "done": [
+  {
+   "what": "create MLDSAForward2 at 0x378b1a8cb95120513d57b6ebe8a6bea4651b6ef3",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0x7c33ef3e4b4af198946acb7eb5ff77c63bd7c20f911babf6dd130297a3743774",
+   "status": "0x1",
+   "gasUsed": 11167271,
+   "estimate": 11339529,
+   "limit": 11739714,
+   "block": 44346,
+   "calldataBytes": 7135
+  },
+  {
+   "what": "create MLDSA44Matrix3 at 0xb14402f07a897109776c2b40042de73d8d5635e3",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0xebd618924a3468417051e5f6ec07bbe31451101c0aa2a39cf417e88fb5fdb092",
+   "status": "0x1",
+   "gasUsed": 34075614,
+   "estimate": 34347223,
+   "limit": 35437639,
+   "block": 44347,
+   "calldataBytes": 21959
+  },
+  {
+   "what": "create MLDSA65Matrix2 at 0x01261f7ec80d117c4b0cd666eb2c2234d0746eb6",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0x07e1027894c19b795605f69d4ce358426b8a9323ba255fd553c9cef7c5a805bf",
+   "status": "0x1",
+   "gasUsed": 31608559,
+   "estimate": 32112618,
+   "limit": 33135996,
+   "block": 44348,
+   "calldataBytes": 20349
+  },
+  {
+   "what": "create MLDSA44JC2 at 0xe75eee8febfca0a0aaec006a511dfa12fc50fdcc",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0xcc52c316540b75251d6d794c4bd33199b74c01e030c630076021cbbfc0499243",
+   "status": "0x1",
+   "gasUsed": 37852803,
+   "estimate": 38154389,
+   "limit": 39359020,
+   "block": 44349,
+   "calldataBytes": 24429
+  },
+  {
+   "what": "create MLDSA65JC2 at 0x7e72fe454ef08c8a6eeae25f8ce3288348b991b7",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0x9f31588e7c882c083d6f23caa2f253d1a4e9a19dc3322e88852b745bf0ccdab6",
+   "status": "0x1",
+   "gasUsed": 37800206,
+   "estimate": 38101375,
+   "limit": 39304416,
+   "block": 44350,
+   "calldataBytes": 24394
+  },
+  {
+   "what": "create MLDSA44Register at 0xdbbf4e3cf329fd4321e7f3cb90a864b9a269a9c9",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0xce9f562efbea6e6c59285a707afe625338b915ddd894e63350a92a7885ddd280",
+   "status": "0x1",
+   "gasUsed": 22838519,
+   "estimate": 23203371,
+   "limit": 23959472,
+   "block": 44351,
+   "calldataBytes": 14707
+  },
+  {
+   "what": "create MLDSA65Register at 0x52f0cc7f2c55c1784e74c90ae4a68d83313f2c55",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0xf114430a3bdeee2a0a3483f61eff85e83f19e4ef25babef4f40f40875b067455",
+   "status": "0x1",
+   "gasUsed": 22838507,
+   "estimate": 23097302,
+   "limit": 23850221,
+   "block": 44352,
+   "calldataBytes": 14707
+  },
+  {
+   "what": "register MLDSA44 chunk 0 at 0x5525bfcf6b5f1634fe3adc6a1304a376e57c6692",
+   "to": "0xdbbf4e3cf329fd4321e7f3cb90a864b9a269a9c9",
+   "tx": "0xf19bf8e917b9ead5b16087046b2e4312139d53458f469b547f11f9a96debd5d1",
+   "status": "0x1",
+   "gasUsed": 34293931,
+   "estimate": 34567272,
+   "limit": 35378617,
+   "block": 44354,
+   "calldataBytes": 1313
+  },
+  {
+   "what": "register MLDSA65 chunk 0 at 0xfa07ebda3df0cc3efff3da29450e36f1ace08cf0",
+   "to": "0x52f0cc7f2c55c1784e74c90ae4a68d83313f2c55",
+   "tx": "0xac70e91b41dd7057b2c246ccf9bcffc36a8a026752f28a49fc972f7ff38dcb13",
+   "status": "0x1",
+   "gasUsed": 34126259,
+   "estimate": 34126259,
+   "limit": 34928784,
+   "block": 44355,
+   "calldataBytes": 1953
+  },
+  {
+   "what": "register MLDSA65 chunk 1 at 0x561b77624954ec7020b72646d9f935ef07e1bc2c",
+   "to": "0x52f0cc7f2c55c1784e74c90ae4a68d83313f2c55",
+   "tx": "0x76c8cb7e11aec02a3373cf10731c1c235e410649be8535b7b6a496830fe0c014",
+   "status": "0x1",
+   "gasUsed": 27543859,
+   "estimate": 27543859,
+   "limit": 28214736,
+   "block": 44356,
+   "calldataBytes": 1953
+  },
+  {
+   "what": "eth_call of MLDSA44JC2 at 0xe75eee8febfca0a0aaec006a511dfa12fc50fdcc",
+   "inputs": 45,
+   "valid": 12,
+   "right": 45,
+   "wrong": []
+  },
+  {
+   "what": "eth_call of MLDSA65JC2 at 0x7e72fe454ef08c8a6eeae25f8ce3288348b991b7",
+   "inputs": 45,
+   "valid": 11,
+   "right": 45,
+   "wrong": []
+  },
+  {
+   "what": "verification by MLDSA44JC2 of the vector 'a message of 32 bytes'",
+   "to": "0xe75eee8febfca0a0aaec006a511dfa12fc50fdcc",
+   "tx": "0x1cfa40641cc6869d4f606c143a078e7d9076d56210f69979ec6486cfb4e6d8b7",
+   "status": "0x1",
+   "gasUsed": 448248,
+   "estimate": 452973,
+   "limit": 505621,
+   "block": 44366,
+   "calldataBytes": 3072,
+   "rule": "15000 + 16 x 3049 + 4 x 23 + execution"
+  },
+  {
+   "what": "verification by MLDSA65JC2 of the vector 'a message of 32 bytes'",
+   "to": "0x7e72fe454ef08c8a6eeae25f8ce3288348b991b7",
+   "tx": "0xacb8648ce8781881244fb3dc1c3007ecf0ce0c27921d9b2f1f5038f0ff1865e5",
+   "status": "0x1",
+   "gasUsed": 572849,
+   "estimate": 572849,
+   "limit": 631491,
+   "block": 44367,
+   "calldataBytes": 3981
+  },
+  {
+   "what": "create MLDSA87Matrix3 at 0x8ae255f80e2b5047dbb2c189d318247b96da3f47",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0x4818151edffd9bfc1bf7da6eb97863c55d2ac1af4d8f7ccd8c733231ecbbe9d3",
+   "status": "0x1",
+   "gasUsed": 32343937,
+   "estimate": 32600367,
+   "limit": 33638378,
+   "block": 44534,
+   "calldataBytes": 20819
+  },
+  {
+   "what": "create MLDSA87JC2 at 0x7fe6c4a6b912fd95c7ac706fcee817cd22300354",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0x848a92947d7d6349a21f29f14c27f7d201bcb42e7c862ddb6702c9b2da3fe51f",
+   "status": "0x1",
+   "gasUsed": 33179891,
+   "estimate": 33444391,
+   "limit": 34507722,
+   "block": 44535,
+   "calldataBytes": 21400
+  },
+  {
+   "what": "create MLDSA87Register at 0xfe34b977a12f2af14cbded219678ae8c83a16ac3",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0x8c5583864b45b091667ce21388b7442769019193b68c8d90157ba28eabb648ac",
+   "status": "0x1",
+   "gasUsed": 22838507,
+   "estimate": 23203359,
+   "limit": 23959459,
+   "block": 44536,
+   "calldataBytes": 14707
+  },
+  {
+   "what": "register MLDSA87 chunk 0 at 0xa1336edef4b2d597f2bc109435986f2a151b5294",
+   "to": "0xfe34b977a12f2af14cbded219678ae8c83a16ac3",
+   "tx": "0xeaafa925dd65c755f0d723cfd0b8dccaa9c62e0235b3c10b290e4f191b4c0f3b",
+   "status": "0x1",
+   "gasUsed": 36008198,
+   "estimate": 36295145,
+   "limit": 37141047,
+   "block": 44537,
+   "calldataBytes": 2593
+  },
+  {
+   "what": "register MLDSA87 chunk 1 at 0xe28c7ec42ae19ad55776f5ab4d63a5e9a0347fb8",
+   "to": "0xfe34b977a12f2af14cbded219678ae8c83a16ac3",
+   "tx": "0xcb6945029038540d0187292294502d0b7c3e18ad66887137c1e3f931bb2cfcb1",
+   "status": "0x1",
+   "gasUsed": 36009152,
+   "estimate": 36296106,
+   "limit": 37142028,
+   "block": 44538,
+   "calldataBytes": 2593
+  },
+  {
+   "what": "register MLDSA87 chunk 2 at 0xf00fb327ed634dff8c8f39e3e082bb919b05b7de",
+   "to": "0xfe34b977a12f2af14cbded219678ae8c83a16ac3",
+   "tx": "0x3bb8ba5b331ba804bc1f9971013f5e6c0a36e88d112e66b8a065a62bb98c77af",
+   "status": "0x1",
+   "gasUsed": 37611195,
+   "estimate": 37611195,
+   "limit": 38483418,
+   "block": 44540,
+   "calldataBytes": 2593
+  },
+  {
+   "what": "eth_call of MLDSA87JC2 at 0x7fe6c4a6b912fd95c7ac706fcee817cd22300354",
+   "inputs": 48,
+   "valid": 12,
+   "right": 48,
+   "wrong": []
+  },
+  {
+   "what": "verification by MLDSA87JC2 of the vector 'a message of 32 bytes'",
+   "to": "0x7fe6c4a6b912fd95c7ac706fcee817cd22300354",
+   "tx": "0xa3885c96f48f19fb287313af8cca4439d8c50fc7fffbf06f0ed0347f6637cb0e",
+   "status": "0x1",
+   "gasUsed": 806720,
+   "estimate": 814290,
+   "limit": 885004,
+   "block": 44548,
+   "calldataBytes": 5319
+  },
+  {
+   "what": "create MLDSA44Expand at 0xe1a070a325ec27031979ccd784e71e0d31f8e67b",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0x8a4720a095d32d35288ae3a6dc52fe7a1355fc7b5f285f5a8766cf114cf79e6e",
+   "status": "0x1",
+   "gasUsed": 22623769,
+   "estimate": 22882595,
+   "limit": 23629072,
+   "block": 44704,
+   "calldataBytes": 14568
+  },
+  {
+   "what": "create MLDSA44J2I at 0x15b0616197299b80d70dd808fffac5568049aede",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0x74689c48c4226e8ab5184745e50bf8307e88a7ce0fc496ea3266f75496b548c4",
+   "status": "0x1",
+   "gasUsed": 37763059,
+   "estimate": 38019756,
+   "limit": 39220348,
+   "block": 44705,
+   "calldataBytes": 24371
+  },
+  {
+   "what": "create MLDSA44J2M at 0x1403c712f923730c4d0596c6a8936603b39712f4",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0x9761b6b21ce6ab5069fd7e72e92b67f15e3e8a5373a5ad6eb4f420ca6a09270e",
+   "status": "0x1",
+   "gasUsed": 27414314,
+   "estimate": 27851798,
+   "limit": 28747351,
+   "block": 44706,
+   "calldataBytes": 17669
+  },
+  {
+   "what": "create MLDSA65Expand at 0x5d1786382b145616c5f310f1cb6534979912af0d",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0xe851fe919b799915f8c0418989d392bfdfff210b301f150dcbfe255fb6b114c2",
+   "status": "0x1",
+   "gasUsed": 22623757,
+   "estimate": 22985200,
+   "limit": 23734756,
+   "block": 44707,
+   "calldataBytes": 14568
+  },
+  {
+   "what": "create MLDSA65J2I at 0x63e6189d65335b4836d9b57f1c7c7567544537c5",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0xea23785df4316cc2e9642e5de3fef70eb3698f719b6e3883cc6d95ba3da798a5",
+   "status": "0x1",
+   "gasUsed": 37647020,
+   "estimate": 37946973,
+   "limit": 39145382,
+   "block": 44708,
+   "calldataBytes": 24295
+  },
+  {
+   "what": "create MLDSA65J2M at 0x3bf9d5d885161673bce07fc41137c2bb06082564",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0x6f72dca8261a9cff2576683c8270d6516d84a2900e0298017827d85db0ec6f89",
+   "status": "0x1",
+   "gasUsed": 28633293,
+   "estimate": 29090126,
+   "limit": 30022829,
+   "block": 44710,
+   "calldataBytes": 18458
+  },
+  {
+   "what": "create MLDSA87Expand at 0x30c70ab5c38302cd379582dc8df83994f65b2642",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0x207e61c1bf4d44cb01584c5c034e59859915bf264a31bb0fadbd8d7b62c77ccb",
+   "status": "0x1",
+   "gasUsed": 22623757,
+   "estimate": 22882584,
+   "limit": 23629061,
+   "block": 44711,
+   "calldataBytes": 14568
+  },
+  {
+   "what": "create MLDSA87J2I at 0x1c29110c043d1829ced4f77f39c0301821a14671",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0x9f09cd42ed6b61bb20ddf97f5cbdbfce8b3bbd5febe09282998f3cdeb2621977",
+   "status": "0x1",
+   "gasUsed": 33153558,
+   "estimate": 33410825,
+   "limit": 34473149,
+   "block": 44712,
+   "calldataBytes": 21383
+  },
+  {
+   "what": "create MLDSA87J2M at 0xfabbad7a6ddd97ca5021c7bd4fd35891e0a6a4af",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0xb9a66bad2170ca30f5ac317963fb49816e8fc3fc608d1873e643a1fc109ea4b9",
+   "status": "0x1",
+   "gasUsed": 30882453,
+   "estimate": 31140029,
+   "limit": 32134229,
+   "block": 44713,
+   "calldataBytes": 19912
+  },
+  {
+   "what": "ACVP sigVer cases of MLDSA44 by eth_call: MLDSA44Expand at 0xe1a070a325ec27031979ccd784e71e0d31f8e67b, MLDSA44J2I at 0x15b0616197299b80d70dd808fffac5568049aede, MLDSA44J2M at 0x1403c712f923730c4d0596c6a8936603b39712f4",
+   "cases": 60,
+   "expandedKeysEqualToReference": 60,
+   "byGroup": {
+    "external, pure": "15 of 15 as NIST says (3 that hold)",
+    "external, preHash": "15 of 15 as NIST says (3 that hold)",
+    "internal, mu given": "15 of 15 as NIST says (3 that hold)",
+    "internal, M' given": "15 of 15 as NIST says (3 that hold)"
+   },
+   "wrong": []
+  },
+  {
+   "what": "ACVP sigVer cases of MLDSA65 by eth_call: MLDSA65Expand at 0x5d1786382b145616c5f310f1cb6534979912af0d, MLDSA65J2I at 0x63e6189d65335b4836d9b57f1c7c7567544537c5, MLDSA65J2M at 0x3bf9d5d885161673bce07fc41137c2bb06082564",
+   "cases": 60,
+   "expandedKeysEqualToReference": 60,
+   "byGroup": {
+    "external, pure": "15 of 15 as NIST says (3 that hold)",
+    "external, preHash": "15 of 15 as NIST says (3 that hold)",
+    "internal, mu given": "15 of 15 as NIST says (3 that hold)",
+    "internal, M' given": "15 of 15 as NIST says (3 that hold)"
+   },
+   "wrong": []
+  },
+  {
+   "what": "ACVP sigVer cases of MLDSA87 by eth_call: MLDSA87Expand at 0x30c70ab5c38302cd379582dc8df83994f65b2642, MLDSA87J2I at 0x1c29110c043d1829ced4f77f39c0301821a14671, MLDSA87J2M at 0xfabbad7a6ddd97ca5021c7bd4fd35891e0a6a4af",
+   "cases": 60,
+   "expandedKeysEqualToReference": 60,
+   "byGroup": {
+    "external, pure": "15 of 15 as NIST says (3 that hold)",
+    "external, preHash": "15 of 15 as NIST says (3 that hold)",
+    "internal, mu given": "15 of 15 as NIST says (3 that hold)",
+    "internal, M' given": "15 of 15 as NIST says (3 that hold)"
+   },
+   "wrong": []
+  }
+ ]
+}

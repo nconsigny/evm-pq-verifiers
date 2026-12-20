@@ -1,0 +1,327 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The public key of an ML-DSA verifier with kernels, packed, in the input: what lib/MLDSAKCore.eas asks of a
+;;; program for where its key is, as lib/MLDSAKeyCalldata.eas has it for an expanded key in the input and
+;;; lib/MLDSAKeyCode.eas for one in the code of contracts. A program includes one of the three, after
+;;; lib/MLDSAKCore.eas, and with this one it places %KeyPackedRoutines with its routines. This one is for the
+;;; ported kernels (lib/MLDSAKernelsPorted.eas): it calls MLDSAForward.eas for t1, and lays out what that kernel
+;;; returns as MLDSA44Matrix.eas (65, 87) reads a key.
+;;;
+;;; For an account that stores no key the key is calldata, and where calldata has a floor of 64 gas a byte
+;;; (research/CLAIMS.md, C5) a byte of key costs more than what it takes to compute it from fewer: so the key
+;;; here is the shortest that the kernels can be given, 13,120, 24,064 and 43,840 bytes where the expanded key is
+;;; 21,216, 38,112 and 67,680 (ref/mldsa_pkey.py makes it of a standard key, or of an expanded one). For a
+;;; public key pk = (rho, t1) of K rows and L columns, PKEY bytes:
+;;;
+;;;     A     at 736 (L i + j), the polynomial A[i][j] of ExpandA(rho), which is in the NTT domain: 32 numbers of
+;;;           23 bytes, the most significant byte first. The number g has the coefficients 8 g to 8 g + 7, 23 bits
+;;;           each: the coefficient 8 g + i is its bits from 23 i
+;;;     t1    at 736 K L + 320 i, the polynomial t1[i]: 64 numbers of 5 bytes, the most significant byte first. The
+;;;           number m has the coefficients 4 m to 4 m + 3, 10 bits each: the coefficient 4 m + j is its bits from
+;;;           10 j. They are the bytes that FIPS 204's public key has for t1[i], each group of 5 reversed
+;;;     tr    at 736 K L + 320 K, H(pk): 64 bytes
+;;;
+;;; A number is what one word of the kernels is made of: the 8 cells of 32 bits of a word of the row of A, the
+;;; 4 lanes of a word of the polynomial that MLDSAForward.eas takes. The input is pkey || sig || M:
+;;;
+;;;     SIG_AT        where the signature is in the input: PKEY
+;;;     %KeyCheck(n)  what refuses an input that is shorter than n bytes (a key and a signature). Nothing more
+;;;                   is asked of the key: every string of PKEY bytes is one
+;;;     %KeyRow(r)    the row r of the key, to where the kernel of the rows reads it: NTT(t1[r] 2^13), which
+;;;                   MLDSAForward.eas computes, to the 32 words at ROW + 1056 L + 32 (%KeyT1), and the L
+;;;                   polynomials of the row r of A, unpacked, to the 32 words at ROW + 1056 j + 32 (%KeyPolys). ok
+;;;                   stays 1 if the call of the kernel succeeds and returns 4,096 bytes
+;;;     %KeyTr        tr, the last 64 bytes of the key, to MSG
+;;;
+;;; What the kernel of the rows is given is, byte for byte, what it is given of the expanded key that has the
+;;; same cells (ref/mldsa_pkey.py's `to_xpk`: the fields of A, NTT(t1 2^13), tr), but for the words that it does
+;;; not read: on pkey || sig || M the program answers as MLDSA44K.eas (65, 87) does on that key, sig and M.
+;;;
+;;; A field that is not below Q. A field of t1 is any 10 bits, as in FIPS 204, and its cells are computed here:
+;;; they are below Q. A field of A is any 23 bits, and Q is 2^23 - 8191: 8,191 values of a field are not below Q.
+;;; They are not refused, and not reduced: the kernel of the rows computes with them what it would with the same
+;;; numbers less Q. It takes a cell of A as an integer a, and what it reduces by `mod` Q are sums of products of
+;;; integers, exact as long as no lane of 64 bits borrows or carries. The lane of a coefficient is
+;;; 2^23 Q - t c + (the sum over the L columns of a z), t a cell of NTT(t1 2^13) and c and z coefficients of
+;;; transforms, the three below Q; it is added to another, or subtracted from another plus 2^26 Q; and between
+;;; the lanes of two coefficients is one of cross products, 2^48 less two products t c plus 2 L products a z.
+;;; For a below 2^23, as for a below Q: the lane of a coefficient is above 0 and below (L + 1) 2^23 Q, which is
+;;; at most 2^26 Q, so that the difference is above 0; and the lane between is above 2^48 - 2 Q^2, which is
+;;; above 0, and below 2^51. So for any bytes in the place of pkey the answer is that of the key whose matrix is
+;;; the fields modulo Q (ref/mldsa_pkey.py's `verify_p`), and a field at or above Q is another encoding of the
+;;; field less Q. units/test_mldsa_p.py reads those constants in the kernels' codes, and runs the kernels on
+;;; the cells that make each lane the largest and the difference the smallest. (The cells of an expanded key
+;;; are 32 bits: above 2^23 nothing bounds what the kernel does with them, which is why lib/MLDSAKCore.eas
+;;; promises nothing for them.)
+;;;
+;;; What is not tested, as for an expanded key: that A is ExpandA of some rho, and that tr is the hash of the
+;;; key. Whoever calls the program binds the bytes of pkey to an account. tr is read in the key, not computed
+;;; from it: the binding must cover every byte of the key, since a signature can hold under a key that differs
+;;; in t1. tr does not change with t1 as it does in FIPS 204, and a signature that holds for a packed key can
+;;; hold for another whose t1 differs in the lowest bit of a coefficient (w moves by c 2^13, which the hints
+;;; absorb about one time in five for ML-DSA-44, and two in five for ML-DSA-65 and 87); and it holds for the
+;;; same key with a field of A plus Q.
+;;;
+;;; How it is read. A polynomial of A: its 736 bytes are copied to KEY_A, and each number is read there as the
+;;; low 184 bits of a word, the 9 bytes before it cleared, and its fields are spread to cells of 32 bits by
+;;; three steps, each a product: the fields 4 to 7 move up by 36 bits (the word plus those fields times
+;;; 2^36 - 1), then two of each four by 18, then one of each two by 9. The word of the number g is written at
+;;; KEY_A + 32 g, from the last number to the first, so that it covers nothing that is still to be read; the 32
+;;; words are then copied to the row. A polynomial of t1: its 320 bytes are copied to the first half of KEY_T,
+;;; each number is read as the low 40 bits of a word and one product spreads its four fields to the four lanes,
+;;; 13 bits up, which is the polynomial t1 2^13 that MLDSAForward.eas takes (its lanes are below 2^23, and the
+;;; kernel asks for less than 2 Q), in the second half of KEY_T; the transform comes back to the whole of KEY_T,
+;;; two coefficients a word, and a word of the row is four of those words, read at 0, 4, 16 and 20 bytes after
+;;; their places, which is how they are shifted by 0, 32, 128 and 160 bits.
+;;;
+;;; Memory. KEY_T, 4,096 bytes that end where NTT(t1 2^13) begins in the row: part of the row of A, which is
+;;; written after. The word between them, which the kernel does not read, is read by the last word of the
+;;; transform as zeros: nothing writes it. KEY_A is MSG, 1,024 bytes: tr and the message are written there after
+;;; the rows, and SHAKE256 writes all that it hashes.
+;;;
+;;; The gas, for a row: 20,320 for t1 (the kernel 16,805 and its call, the 64 numbers 2,050, the 32 words
+;;; 1,250), and 2,740 a polynomial of A, which is 10.7 a coefficient (78 a number, and the two copies). In all
+;;; 123,200, 200,500 and 309,400 more than a verifier that copies an expanded key from its input.
+;;;
+;;; Every instruction is followed by the stack that it leaves, top first; `..` is what a macro leaves alone.
+
+#define PKEY = 736 * K*L + 320*K + 64 ; the bytes of a packed key
+#define SIG_AT = PKEY
+#define KEY_T = ROW + 1056*L - 4096 ; t1 2^13 in its second half, and its transform
+#define KEY_A = MSG                 ; a polynomial of A, packed and then unpacked
+
+;;; The fields of a number of A: the eight; those that move by 36 bits, the fields 4 to 7; those that move by
+;;; 18, the fields 2 and 3 of each half, once the high half is 36 bits up; those that move by 9, the second
+;;; field of each lane, once each pair is in its lane.
+#define KEY_ALL = (1 << 184) - 1
+#define KEY_BY36 = KEY_ALL - ((1 << 92) - 1)
+#define KEY_BY18 = (((1 << 46) - 1) << 46) * (1 + (1 << 128))
+#define KEY_BY9 = Lanes(((1 << 23) - 1) << 23)
+
+;;; The fields of a number of t1; the product that puts a copy of the field j at 13 bits of the lane j (and
+;;; others elsewhere, none over another); those places.
+#define T1_ALL = (1 << 40) - 1
+#define T1_SPREAD = (1 << 13) * (1 + (1 << 54) + (1 << 108) + (1 << 162))
+#define T1_LANES = Lanes(1023 << 13)
+
+#define %KeyCheck(least) {          ; []
+    push $least                     ; [least]
+    calldatasize                    ; [size, least]
+    lt                              ; [size < least]
+    jumpi @Reject                   ; []
+}
+
+;;; NTT(t1[r] 2^13), to the row.
+#define %KeyT1(r) {                 ; [ok]
+    push @transformed               ; [@transformed, ok]
+    swap1                           ; [ok, @transformed]
+    push 736 * K*L + 320*$r         ; [src, ok, @transformed]
+    jump @KeyT1                     ; [src, ok, @transformed]
+transformed:                        ; [ok]
+}
+
+;;; The row r of A, to the row.
+#define %KeyPolys(r) {              ; [..]
+    push @unpacked                  ; [@unpacked, ..]
+    push 736 * L * $r               ; [src, @unpacked, ..]
+    jump @KeyPolys                  ; [src, @unpacked, ..]
+unpacked:                           ; [..]
+}
+
+;;; t1 first: its transform comes back where the row of A is then written.
+#define %KeyRow(r) {                ; [ok]
+    %KeyT1($r)                      ; [ok]
+    %KeyPolys($r)                   ; [ok]
+}
+
+#define %KeyTr {                    ; [..]
+    push 64                         ; [64, ..]
+    push PKEY - 64                  ; [PKEY - 64, 64, ..]
+    push MSG                        ; [MSG, PKEY - 64, 64, ..]
+    calldatacopy                    ; [..]
+}
+
+;;; The number m of a polynomial of t1, whose bytes are at KEY_T + 27, to the word m of t1 2^13.
+#define %KeyT1Word(m) {             ; [all, spread, lanes, ..]
+    push KEY_T + 5*$m               ; [at, all, spread, lanes, ..]
+    mload                           ; [w, all, spread, lanes, ..]
+    dup2                            ; [all, w, all, spread, lanes, ..]
+    and                             ; [fields, all, spread, lanes, ..]
+    dup3                            ; [spread, fields, all, spread, lanes, ..]
+    mul                             ; [copies, all, spread, lanes, ..]
+    dup4                            ; [lanes, copies, all, spread, lanes, ..]
+    and                             ; [word, all, spread, lanes, ..]
+    push KEY_T + 2048 + 32*$m       ; [to, word, all, spread, lanes, ..]
+    mstore                          ; [all, spread, lanes, ..]
+}
+
+#define %KeyT1Words(m) {            ; [all, spread, lanes, ..]
+    %KeyT1Word($m)                  ; [all, spread, lanes, ..]
+    %KeyT1Word($m + 1)              ; [all, spread, lanes, ..]
+    %KeyT1Word($m + 2)              ; [all, spread, lanes, ..]
+    %KeyT1Word($m + 3)              ; [all, spread, lanes, ..]
+    %KeyT1Word($m + 4)              ; [all, spread, lanes, ..]
+    %KeyT1Word($m + 5)              ; [all, spread, lanes, ..]
+    %KeyT1Word($m + 6)              ; [all, spread, lanes, ..]
+    %KeyT1Word($m + 7)              ; [all, spread, lanes, ..]
+}
+
+;;; The word m of NTT(t1 2^13) in the row: the coefficients 8 m to 8 m + 7, 32 bits each. The transform has
+;;; the coefficients 4 n and 4 n + 2 in the word 2 n, at its bits 0 and 64, and 4 n + 1 and 4 n + 3 in the word
+;;; 2 n + 1, the rest of each word being zero: a word read 4 bytes after its place is the word 32 bits up.
+#define %KeyT1Cells(m) {            ; [..]
+    push KEY_T + 128*$m             ; [at, ..]
+    mload                           ; [cells 0 and 2, ..]
+    push KEY_T + 128*$m + 32 + 4    ; [at, cells 0 and 2, ..]
+    mload                           ; [cells 1 and 3, cells 0 and 2, ..]
+    or                              ; [cells, ..]
+    push KEY_T + 128*$m + 64 + 16   ; [at, cells, ..]
+    mload                           ; [cells 4 and 6, cells, ..]
+    or                              ; [cells, ..]
+    push KEY_T + 128*$m + 96 + 20   ; [at, cells, ..]
+    mload                           ; [cells 5 and 7, cells, ..]
+    or                              ; [word, ..]
+    push ROW + 1056*L + 32 + 32*$m  ; [to, word, ..]
+    mstore                          ; [..]
+}
+
+#define %KeyT1Row(m) {              ; [..]
+    %KeyT1Cells($m)                 ; [..]
+    %KeyT1Cells($m + 1)             ; [..]
+    %KeyT1Cells($m + 2)             ; [..]
+    %KeyT1Cells($m + 3)             ; [..]
+    %KeyT1Cells($m + 4)             ; [..]
+    %KeyT1Cells($m + 5)             ; [..]
+    %KeyT1Cells($m + 6)             ; [..]
+    %KeyT1Cells($m + 7)             ; [..]
+}
+
+;;; The number g of the polynomial of A whose bytes are at KEY_A, to the word g: its 8 fields to 8 cells.
+#define %KeyGroup(g) {              ; [dst, all, by36, by18, by9, ..]
+    push KEY_A + 23*$g - 9          ; [at, dst, all, by36, by18, by9, ..]
+    mload                           ; [w, dst, all, by36, by18, by9, ..]
+    dup3                            ; [all, w, dst, all, by36, by18, by9, ..]
+    and                             ; [w, dst, all, by36, by18, by9, ..]
+    dup1                            ; [w, w, dst, all, by36, by18, by9, ..]
+    dup5                            ; [by36, w, w, dst, all, by36, by18, by9, ..]
+    and                             ; [fields 4 to 7, w, dst, all, by36, by18, by9, ..]
+    push (1 << 36) - 1              ; [(1 << 36) - 1, fields 4 to 7, w, dst, all, by36, by18, by9, ..]
+    mul                             ; [moving, w, dst, all, by36, by18, by9, ..]
+    add                             ; [w, dst, all, by36, by18, by9, ..]
+    dup1                            ; [w, w, dst, all, by36, by18, by9, ..]
+    dup6                            ; [by18, w, w, dst, all, by36, by18, by9, ..]
+    and                             ; [fields 2 and 3 of each half, w, dst, all, by36, by18, by9, ..]
+    push (1 << 18) - 1              ; [(1 << 18) - 1, fields 2 and 3 of each half, w, dst, all, by36, by18, by9, ..]
+    mul                             ; [moving, w, dst, all, by36, by18, by9, ..]
+    add                             ; [w, dst, all, by36, by18, by9, ..]
+    dup1                            ; [w, w, dst, all, by36, by18, by9, ..]
+    dup7                            ; [by9, w, w, dst, all, by36, by18, by9, ..]
+    and                             ; [second field of each lane, w, dst, all, by36, by18, by9, ..]
+    push (1 << 9) - 1               ; [(1 << 9) - 1, second field of each lane, w, dst, all, by36, by18, by9, ..]
+    mul                             ; [moving, w, dst, all, by36, by18, by9, ..]
+    add                             ; [cells, dst, all, by36, by18, by9, ..]
+    push KEY_A + 32*$g              ; [to, cells, dst, all, by36, by18, by9, ..]
+    mstore                          ; [dst, all, by36, by18, by9, ..]
+}
+
+;;; Eight numbers, the last first.
+#define %KeyGroups(g) {             ; [dst, all, by36, by18, by9, ..]
+    %KeyGroup($g + 7)               ; [dst, all, by36, by18, by9, ..]
+    %KeyGroup($g + 6)               ; [dst, all, by36, by18, by9, ..]
+    %KeyGroup($g + 5)               ; [dst, all, by36, by18, by9, ..]
+    %KeyGroup($g + 4)               ; [dst, all, by36, by18, by9, ..]
+    %KeyGroup($g + 3)               ; [dst, all, by36, by18, by9, ..]
+    %KeyGroup($g + 2)               ; [dst, all, by36, by18, by9, ..]
+    %KeyGroup($g + 1)               ; [dst, all, by36, by18, by9, ..]
+    %KeyGroup($g)                   ; [dst, all, by36, by18, by9, ..]
+}
+
+;;; KeyT1: the polynomial of t1 that is the 320 bytes at src of the input, to the cells of NTT(t1 2^13) in the
+;;; row. ok stays 1 if the call of the kernel succeeds and returns 4,096 bytes; if not, what is written is not
+;;; a transform, and the program has no answer.
+#define %KeyT1Routine {
+KeyT1:                              ; [src, ok, back]
+    push 320                        ; [320, src, ok, back]
+    swap1                           ; [src, 320, ok, back]
+    push KEY_T + 27                 ; [to, src, 320, ok, back]
+    calldatacopy                    ; [ok, back]
+    push T1_LANES                   ; [lanes, ok, back]
+    push T1_SPREAD                  ; [spread, lanes, ok, back]
+    push T1_ALL                     ; [all, spread, lanes, ok, back]
+    %KeyT1Words(0)                  ; [all, spread, lanes, ok, back]
+    %KeyT1Words(8)                  ; [all, spread, lanes, ok, back]
+    %KeyT1Words(16)                 ; [all, spread, lanes, ok, back]
+    %KeyT1Words(24)                 ; [all, spread, lanes, ok, back]
+    %KeyT1Words(32)                 ; [all, spread, lanes, ok, back]
+    %KeyT1Words(40)                 ; [all, spread, lanes, ok, back]
+    %KeyT1Words(48)                 ; [all, spread, lanes, ok, back]
+    %KeyT1Words(56)                 ; [all, spread, lanes, ok, back]
+    pop                             ; [spread, lanes, ok, back]
+    pop                             ; [lanes, ok, back]
+    pop                             ; [ok, back]
+    ;; the transform, as %Forward has it, at KEY_T
+    push 4096                       ; [4096, ok, back]
+    push KEY_T                      ; [out, 4096, ok, back]
+    push 2048                       ; [2048, out, 4096, ok, back]
+    push KEY_T + 2048               ; [in, 2048, out, 4096, ok, back]
+    push FORWARD                    ; [FORWARD, in, 2048, out, 4096, ok, back]
+    gas                             ; [gas, FORWARD, in, 2048, out, 4096, ok, back]
+    staticcall                      ; [done, ok, back]
+    returndatasize                  ; [size, done, ok, back]
+    push 4096                       ; [4096, size, done, ok, back]
+    eq                              ; [size == 4096, done, ok, back]
+    and                             ; [ran, ok, back]
+    and                             ; [ok, back]
+    %KeyT1Row(0)                    ; [ok, back]
+    %KeyT1Row(8)                    ; [ok, back]
+    %KeyT1Row(16)                   ; [ok, back]
+    %KeyT1Row(24)                   ; [ok, back]
+    swap1                           ; [back, ok]
+    jump                            ; [ok]
+}
+
+;;; KeyPolys: the row of A that is the 736 L bytes at src of the input, to the row: the polynomial j to the 32
+;;; words at ROW + 1056 j + 32.
+#define %KeyPolysRoutine {
+KeyPolys:                           ; [src, back]
+    push KEY_BY9                    ; [by9, src, back]
+    push KEY_BY18                   ; [by18, by9, src, back]
+    push KEY_BY36                   ; [by36, by18, by9, src, back]
+    push KEY_ALL                    ; [all, by36, by18, by9, src, back]
+    push ROW + 32                   ; [dst, all, by36, by18, by9, src, back]
+KeyPoly:                            ; [dst, all, by36, by18, by9, src, back]
+    push 736                        ; [736, dst, all, by36, by18, by9, src, back]
+    dup7                            ; [src, 736, dst, all, by36, by18, by9, src, back]
+    push KEY_A                      ; [KEY_A, src, 736, dst, all, by36, by18, by9, src, back]
+    calldatacopy                    ; [dst, all, by36, by18, by9, src, back]
+    %KeyGroups(24)                  ; [dst, all, by36, by18, by9, src, back]
+    %KeyGroups(16)                  ; [dst, all, by36, by18, by9, src, back]
+    %KeyGroups(8)                   ; [dst, all, by36, by18, by9, src, back]
+    %KeyGroups(0)                   ; [dst, all, by36, by18, by9, src, back]
+    push 1024                       ; [1024, dst, all, by36, by18, by9, src, back]
+    push KEY_A                      ; [KEY_A, 1024, dst, all, by36, by18, by9, src, back]
+    dup3                            ; [dst, KEY_A, 1024, dst, all, by36, by18, by9, src, back]
+    mcopy                           ; [dst, all, by36, by18, by9, src, back]
+    swap5                           ; [src, all, by36, by18, by9, dst, back]
+    push 736                        ; [736, src, all, by36, by18, by9, dst, back]
+    add                             ; [src, all, by36, by18, by9, dst, back]
+    swap5                           ; [dst, all, by36, by18, by9, src, back]
+    push 1056                       ; [1056, dst, all, by36, by18, by9, src, back]
+    add                             ; [dst, all, by36, by18, by9, src, back]
+    push ROW + 32 + 1056*L          ; [end, dst, all, by36, by18, by9, src, back]
+    dup2                            ; [dst, end, dst, all, by36, by18, by9, src, back]
+    lt                              ; [dst < end, dst, all, by36, by18, by9, src, back]
+    jumpi @KeyPoly                  ; [dst, all, by36, by18, by9, src, back]
+    pop                             ; [all, by36, by18, by9, src, back]
+    pop                             ; [by36, by18, by9, src, back]
+    pop                             ; [by18, by9, src, back]
+    pop                             ; [by9, src, back]
+    pop                             ; [src, back]
+    pop                             ; [back]
+    jump                            ; []
+}
+
+;;; What %KeyT1 and %KeyPolys jump to.
+#define %KeyPackedRoutines {
+    %KeyT1Routine
+    %KeyPolysRoutine
+}

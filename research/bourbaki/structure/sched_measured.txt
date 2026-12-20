@@ -1,0 +1,19 @@
+measured units: Keccak4x 53,763 gas (4 states), Keccak1x 22,630 (1 state); ratio 2.376
+--- ML-DSA-44/65: chain of 7, 9 permutations in all, 16 gas a calldata byte
+    sequential baseline        : 203,670 gas (9 x 22630)
+    best schedule              : 139,756 gas  (saving 63,914)
+    waves                      : 2, sizes (5, 4) -> [76393, 53763]
+    MU in wave 0, SIB in wave 0
+    P_i -> wave                : {1: 1, 2: 0, 3: 1, 4: 0, 5: 1, 6: 0, 7: 1}
+    hinted inputs              : (2, 4, 6)  (600 bytes, 9,600 gas)
+    CLAIMS C4 (3 four-way calls, 2 hints): 167,689 gas (saving 35,981)
+
+--- ML-DSA-87: chain of 9, 11 permutations in all, 16 gas a calldata byte
+    sequential baseline        : 248,930 gas (11 x 22630)
+    best schedule              : 170,889 gas  (saving 78,041)
+    waves                      : 3, sizes (4, 4, 3) -> [53763, 53763, 53763]
+    MU in wave 0, SIB in wave 0
+    P_i -> wave                : {1: 1, 2: 0, 3: 1, 4: 2, 5: 0, 6: 1, 7: 2, 8: 1, 9: 2}
+    hinted inputs              : (2, 5, 8)  (600 bytes, 9,600 gas)
+    CLAIMS C4 (3 four-way calls, 2 hints): 167,689 gas (saving 81,241)
+

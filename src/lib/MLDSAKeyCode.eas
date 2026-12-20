@@ -1,0 +1,99 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The expanded key of an ML-DSA verifier with kernels, in the code of contracts: what lib/MLDSAKCore.eas and
+;;; lib/MLDSAHCore.eas ask of a program for where its key is, as lib/MLDSAKeyCalldata.eas has it for a key that is
+;;; in the input (and lib/MLDSAKeyPacked.eas for a packed key in the input). A program includes one of them,
+;;; after lib/MLDSAKCore.eas, and with this one it lists its chunks: %KeyChunks, a %KeyChunk(c) for each.
+;;;
+;;; The key is the XPK bytes of ref/mldsa_kpk.py (of ref/mldsa_k2pk.py, for a program on the kernels of
+;;; lib/MLDSAKernels2.eas: as many bytes, in the same places), cut into chunks (ref/mldsa_ckey.py,
+;;; tools/keyblob.py). Each chunk is the code of a contract, after one byte: 0x00, so that a call of the contract
+;;; stops. A chunk is rows of the matrix, whole: CHUNK_ROWS = 24575 / (1056 L) of them, the most that leave the
+;;; contract within the 24,576 bytes of EIP-170. The last chunk has the rows that are left, then the last
+;;; polynomial of every row (NTT(t1 2^13), or its opposite before the transform's two last layers), then the 96
+;;; bytes that end the key (a word that is not read, and tr); it is within that limit too. So:
+;;;
+;;;     ML-DSA-44    one chunk         21,216 bytes: the key
+;;;     ML-DSA-65    two chunks        21,120 (the rows 0 to 3) and 16,992 (the rows 4 and 5, t1, the end)
+;;;     ML-DSA-87    three chunks      22,176 (the rows 0 to 2), 22,176 (3 to 5) and 23,328 (6 and 7, t1, the end)
+;;;
+;;; and nothing that the program copies at once (a row of the matrix, NTT(t1 2^13) of a row, tr) is in two chunks.
+;;;
+;;; The input starts with the addresses of the chunks, 20 bytes each, in the order of the key; the signature
+;;; follows them. The program trusts the code that is at the addresses it is given, exactly as a program whose
+;;; key is in the input trusts the bytes it is given: it cannot tell whether they are the expansion of a key. Whoever
+;;; calls it binds the key to an account, here by the addresses (the code of a contract does not change): the
+;;; account keeps them, or their hash. tr is read in the key, not computed from it: the binding must cover every
+;;; byte of the key, as the addresses do, since a signature can hold under a key that differs in t1.
+;;;
+;;;     SIG_AT        where the signature is in the input: after the addresses
+;;;     %KeyCheck(n)  what refuses an input that is shorter than n bytes (the addresses, a signature and what the
+;;;                   program has after them, a hint or nothing), and a key that is not one: the code at each
+;;;                   address must be as long as its chunk and one byte, or the answer is 0 (an address that has no
+;;;                   code, or another code, is not a key). The byte before the chunk is not read: whatever it is,
+;;;                   the key is the bytes that follow it
+;;;     %KeyRow(r)    the row r of the matrix but its first word, which is not read, to ROW + 32, and NTT(t1 2^13) of
+;;;                   that row after it, at ROW + 1056 L: what the kernel of the rows is given of the key
+;;;     %KeyTr        tr, the last 64 bytes of the key, to MSG
+;;;
+;;; Nothing of the key is copied but to where it is used. What it costs more than a key in the input: 2,600 gas
+;;; for the first access of each chunk's account, which is the test of its length, and 100 for every copy, two a
+;;; row and one for tr, where a copy from the input is 3: 3,607, 6,669 and 9,727 gas for the three sets.
+;;;
+;;; Every instruction is followed by the stack that it leaves, top first; `..` is what a macro leaves alone.
+
+#define CHUNK_ROWS = 24575 / (1056 * L)       ; the rows of the matrix in a chunk that is not the last
+#define CHUNKS = (K - 1)/CHUNK_ROWS + 1       ; the chunks
+#define CHUNK_BYTES = 1056 * L * CHUNK_ROWS   ; the bytes of a chunk that is not the last
+#define LAST_BYTES = XPK - CHUNK_BYTES*(CHUNKS - 1) ; and of the last
+#define ChunkBytes(c) = CHUNK_BYTES*(1 - ($c + 1)/CHUNKS) + LAST_BYTES*(($c + 1) / CHUNKS)
+#define SIG_AT = 20 * CHUNKS
+
+;;; The address of the chunk c: the 20 bytes at 20 c of the input.
+#define %ChunkAddress(c) {                    ; [..]
+    push 20 * $c                              ; [at, ..]
+    calldataload                              ; [word, ..]
+    push 96                                   ; [96, word, ..]
+    shr                                       ; [address, ..]
+}
+
+;;; bad keeps a bit if the code of the chunk c is not as long as the chunk and one byte.
+#define %KeyChunk(c) {                        ; [bad]
+    %ChunkAddress($c)                         ; [address, bad]
+    extcodesize                               ; [size, bad]
+    push 1 + ChunkBytes($c)                   ; [1 + ChunkBytes($c), size, bad]
+    xor                                       ; [differs, bad]
+    or                                        ; [bad]
+}
+
+#define %KeyCheck(least) {                    ; []
+    push $least                               ; [least]
+    calldatasize                              ; [size, least]
+    lt                                        ; [size < least]
+    jumpi @Reject                             ; []
+    push 0                                    ; [bad]
+    %KeyChunks                                ; [bad]
+    jumpi @Reject                             ; []
+}
+
+;;; The row r is in the chunk r / CHUNK_ROWS, after the rows of that chunk that are before it and the first byte
+;;; of the code; NTT(t1 2^13) of the row is in the last chunk, 96 + 1056 (K - r) bytes before its end.
+#define %KeyRow(r) {                          ; [..]
+    push 1056*L - 32                          ; [size, ..]
+    push 1 + 32 + 1056 * L*($r - CHUNK_ROWS*($r / CHUNK_ROWS)) ; [from, size, ..]
+    push ROW + 32                             ; [to, from, size, ..]
+    %ChunkAddress($r / CHUNK_ROWS)            ; [address, to, from, size, ..]
+    extcodecopy                               ; [..]
+    push 1056                                 ; [1056, ..]
+    push 1 + LAST_BYTES - 96 - 1056*(K - $r)  ; [from, 1056, ..]
+    push ROW + 1056*L                         ; [to, from, 1056, ..]
+    %ChunkAddress(CHUNKS - 1)                 ; [address, to, from, 1056, ..]
+    extcodecopy                               ; [..]
+}
+
+#define %KeyTr {                              ; [..]
+    push 64                                   ; [64, ..]
+    push 1 + LAST_BYTES - 64                  ; [from, 64, ..]
+    push MSG                                  ; [MSG, from, 64, ..]
+    %ChunkAddress(CHUNKS - 1)                 ; [address, MSG, from, 64, ..]
+    extcodecopy                               ; [..]
+}

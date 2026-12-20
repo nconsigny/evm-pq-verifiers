@@ -1,0 +1,57 @@
+K1  generalized Fourier transforms on other groups of order 256
+    q = 8380417: X^256+1 has 256 distinct roots in F_q (512 | q-1).
+    THEOREM.  Every F_q-algebra isomorphism R = Z_q[X]/(X^256+1) -> F_q^256 is
+    evaluation at those 256 roots composed with a permutation of coordinates.
+    (An isomorphism carries primitive idempotents to primitive idempotents; those
+     of F_q^256 are the e_i, those of R the Lagrange idempotents at the roots.)
+    So the POINT SET is forced; only its labelling is free, and a labelling by a
+    group G of order 256 does not change the cost of reaching it from the
+    coefficient basis {1, X, ..., X^255}.
+    change of basis (coefficient basis -> (Z/2)^8 group basis), full 256x256:
+      nonzero entries 21846 of 65536 = 33.3%  (closed form 21846: the entry factorises over the 8 bits, checked on 40 pairs)
+    => 21846 mulmods to reach the basis in which the transform is free, against
+       1,024 butterflies (10,758 gas) for the whole six-layer NTT.  21x worse.
+    STATUS: refuted (proved, and the illustration counted).
+
+K2  tensor rank is the wrong cost function on this machine
+    d=4, 64-bit lanes: 2000 random pairs, lanes != schoolbook: 0 (max lane 4(q-1)^2 = 2^48.0 < 2^64)
+    one 256-bit MUL (16 coefficient products): 5 gas
+    one MULMOD, 2^(15*16)+1 (256 products, small operands): 8 gas
+    Karatsuba for d=4 uses 9 scalar products -> 9 MUL = 45 gas; Toom/CRT 7 -> 35;
+    schoolbook inside ONE MUL = 5.  Every rank reduction is a 7x to 9x LOSS.
+    STATUS: refuted (counted).  The EVM gives a rank-16 bilinear form for 5 gas;
+            Strassen-style theory optimises the quantity this machine gives away.
+
+K3  one-instruction product in Z_q[X]/(X^4 - g): mulmod(A, B, 2^256 - g)
+    ML-DSA q = 8380417: worst folded lane = 3(q-1)^3 + (q-1)^2 = 2^70.58 > 2^64  -> FAILS
+    largest q for which it is exact for every g < q: 1832031 = 2^20.81
+    ML-DSA misses the threshold by 2.19 bits of q (6.6 bits of product).
+    sanity at q = 1048573 (< the threshold): 3000 random (g, A, B), mismatches 0
+    STATUS: refuted for ML-DSA (a 2.2-bit miss), but the identity is real and
+            exact for any prime below 2^20.8 -- reopen only for another scheme.
+
+K4  a lane-dependent diagonal (the twist to Y^4 - 1) by one MUL or MULMOD
+    data at the natural 64-bit pitch (0,64,128,192): 0 placement(s)
+    PROOF that there are none: with the data at p_i = 64i, the cross product
+    (i,j) sits at d_j + 64(i-j), so for windows d_0 < d_1 it must miss d_1 for
+    i-j = 1, 2, 3: d_1 - d_0 must avoid (17,111) u (81,175) u (145,239) = (17,239),
+    while two disjoint 48-bit windows inside 256 bits force 48 <= d_1-d_0 <= 208.
+    data at any 16-bit-aligned pitch (1820 x 1001 placements): 0 placement(s)  (a first search that forgot to force the windows disjoint found
+     one at p = (0,72,136,208) with windows 8 bits apart: 20,000 of 20,000
+     random inputs came out wrong)
+    STATUS: refuted (proved at the natural pitch, searched elsewhere).  A per-lane
+            constant costs one masked MUL a lane, about 90 gas a word: that is the
+            figure already in DEAD-LEVERS for the twist, now with a reason.
+
+K5  lifting / elementary-matrix (Bruhat, Bass K_1) factorisation of a butterfly
+    Cooley-Tukey butterfly over F_q: (u, v) -> (u + wv, u - wv).
+    cost now:        1 mul (5) + 1 reduction (shared over 4 lanes) + add + sub
+    3-shear lifting: [[1,a],[0,1]][[1,0],[b,1]][[1,c],[0,1]] = 3 mul + 3 reductions
+    Bruhat/Gauss decomposition of a 2x2 over a field is exactly that lifting.
+    Bass's theorem (SK_1 of a field is trivial, every matrix is a product of
+    elementaries) says a factorisation EXISTS; it does not say it is short, and
+    for a dense n x n it needs O(n^2) elementaries where the NTT needs O(n log n).
+    Integer-to-integer lifting exists to make a transform invertible over Z;
+    over F_q every butterfly is already invertible, so there is nothing to buy.
+    STATUS: refuted (counted): 3 multiplications for 1.
+

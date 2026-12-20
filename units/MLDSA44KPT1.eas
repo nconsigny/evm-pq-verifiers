@@ -1,0 +1,56 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; t1 of a packed key, as src/MLDSA44KP.eas makes of it what the kernel of the rows reads (%KeyT1 of
+;;; lib/MLDSAKeyPacked.eas), alone: each polynomial unpacked to t1 2^13, transformed by MLDSAForward.eas, and
+;;; laid out 8 coefficients a word. The input is a packed key. The output is, for each of the 4 rows, the 32
+;;; words that the verifier has at ROW + 1056 L + 32 then: NTT(t1 2^13). The call fails if the kernel is not there.
+;;; units/test_mldsa_p.py compares the output with ref/mldsa.py's transform.
+
+#pragma target "cancun"
+
+#include "../src/lib/MLDSAHashKeccak1y.eas"
+#include "../src/lib/MLDSAKCore.eas"
+#include "../src/lib/MLDSAKernelsPorted.eas"
+#include "../src/lib/MLDSAKeyPacked.eas"
+#include "../src/lib/MLDSA44KZ.eas"
+
+#define K = 4               ; the rows of the matrix
+#define L = 4               ; its columns
+#define TAU = 39            ; the coefficients of c that are not zero
+#define BETA = 78           ; TAU times eta
+#define ZBITS = 18          ; GAMMA1 is 2^17
+#define OMEGA = 80          ; the most hints
+#define CT = 32             ; the bytes of c~
+#define W1ROW = 192         ; 192 bytes a row: w1 is below 44, 6 bits a coefficient
+#define PREFIX = 2          ; the bytes of M' before the message: 0, and the length of the context, 0
+#define SQ_BYTES = 136      ; the bytes of a block of SHAKE256's output
+
+#define FORWARD = 0xeadb48bccea858725cf85230a6a34ef081e78f5b
+
+#define OUT = MSG           ; after the row
+
+;;; t1 of the row r, and its 32 words in the row to the output.
+#define %Part(r) {          ; [ok]
+    %KeyT1($r)              ; [ok]
+    push 1024               ; [1024, ok]
+    push ROW + 1056*L + 32  ; [from, 1024, ok]
+    push OUT + 1024*$r      ; [to, from, 1024, ok]
+    mcopy                   ; [ok]
+}
+
+    push 1                  ; [ok]
+    %Part(0)                ; [ok]
+    %Part(1)                ; [ok]
+    %Part(2)                ; [ok]
+    %Part(3)                ; [ok]
+    iszero                  ; [not ok]
+    jumpi @NoKernel         ; []
+    push 1024 * K           ; [size]
+    push OUT                ; [OUT, size]
+    return                  ; []
+
+;;; No answer: the kernel did not run to its end.
+NoKernel:                   ; []
+    push 0                  ; [0]
+    push 0                  ; [0, 0]
+    revert                  ; []
+    %KeyT1Routine

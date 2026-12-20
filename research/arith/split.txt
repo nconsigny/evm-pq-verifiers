@@ -1,0 +1,26 @@
+MLDSAForward: 15983 bytes, 4747 instructions, 16386 gas
+  registers and first pass (layers 128, 64, 32):  5041 gas,  2639 bytes, 88 mul, 56 mulmod
+  second pass (layers 16, 8, 4):                  5329 gas, 96 mul, 96 mulmod
+  each word at its four roots (layers 2, 1):      6016 gas, 256 mul, 256 mod, 320 stores
+  operands that must be pushed or copied: at least 2410; pushes and dups: 2418; swaps: 264 (792 gas)
+MLDSA44Matrix: 23334 bytes, 13148 instructions, 43132 gas
+  products (640 mul, two coefficients each):       16255 gas (12.7 a coefficient product)
+  offsets, masks, sums and differences:            3302 gas
+  in-word layers of the inverse (256 mul and mod):  6400 gas;   these three are 14992 bytes
+  the inverse's tail, to phases:                   9313 gas, 5055 bytes, 200 mul, 96 mulmod
+  hints, UseHint on the phases, w1 packed:         7862 gas, 3287 bytes, 256 mul
+  operands that must be pushed or copied: at least 5870; pushes and dups: 5901; swaps: 417 (1251 gas)
+MLDSA65Matrix: 24332 bytes, 12490 instructions, 40969 gas
+  products (768 mul, two coefficients each):       19583 gas (12.7 a coefficient product)
+  offsets, masks, sums and differences:            3302 gas
+  in-word layers of the inverse (256 mul and mod):  6400 gas;   these three are 16528 bytes
+  the inverse's tail, to phases:                   9268 gas, 6781 bytes, 200 mul, 96 mulmod
+  hints, UseHint on the phases, w1 packed:         2416 gas, 1023 bytes, 33 mul
+  operands that must be pushed or copied: at least 5445; pushes and dups: 5472; swaps: 326 (978 gas)
+MLDSA87Matrix: 24516 bytes, 14094 instructions, 46250 gas (its last stage counted once of four)
+  products (1024 mul, two coefficients each):       26239 gas (12.8 a coefficient product)
+  offsets, masks, sums and differences:            3302 gas
+  in-word layers of the inverse (256 mul and mod):  6400 gas;   these three are 19600 bytes
+  the inverse's tail, to phases:                   9478 gas, 4558 bytes, 200 mul, 96 mulmod
+  hints, UseHint on the phases, w1 packed:          831 gas, 358 bytes, 9 mul
+  operands that must be pushed or copied: at least 6013; pushes and dups: 6053; swaps: 317 (951 gas)

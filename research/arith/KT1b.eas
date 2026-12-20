@@ -1,0 +1,25 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; A kill test of research/ARITHMETIC-RESULTS.md, not a part of any verifier: the sum of four products of one row and one coefficient index, as the top lane of one `mul` (lever L1).
+;;;
+;;; The input is a key word whose even fields are the coefficient m of four polynomials of a row, and a word
+;;; that holds z_3[m], z_2[m], z_1[m], z_0[m] in its four lanes. The answer is the sum of the four products.
+;;;
+;;; research/arith/test_arith.py runs it against Python and measures it.
+
+#pragma target "cancun"
+
+    push 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff ; [DME4]
+    push 32                             ; [at, DME4]
+    calldataload                        ; [key, DME4]
+    dup2                                ; [DME4, key, DME4]
+    and                                 ; [k, DME4]
+    push 64                             ; [at, k, DME4]
+    calldataload                        ; [Z, k, DME4]
+    mul                                 ; [p, DME4]
+    push 192                            ; [192, p, DME4]
+    shr                                 ; [x, DME4]
+    push 0                              ; [at, x, DME4]
+    mstore                              ; [DME4]
+    push 32                             ; [size, DME4]
+    push 0                              ; [0, size, DME4]
+    return                              ; [DME4]

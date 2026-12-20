@@ -1,0 +1,32 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; A kill test of research/ARITHMETIC-RESULTS.md, not a part of any verifier: three multiplications of a word of two lanes of 128 bits by constants with no reduction, then one reduction (lever L3).
+;;;
+;;; The input is a word of two lanes, each below 2^32. `mod` by q 2^128 reduces the high lane; `mulmod` by 2^128
+;;; modulo 2^256 - 1 exchanges the lanes; `mod` again reduces the other. The answer has the two lanes exchanged.
+;;;
+;;; research/arith/test_arith.py runs it against Python and measures it.
+
+#pragma target "cancun"
+
+    push 0x7fe00100000000000000000000000000000000 ; [Q128]
+    push 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ; [ALL, Q128]
+    dup2                                ; [Q128, ALL, Q128]
+    dup2                                ; [ALL, Q128, ALL, Q128]
+    push 0x100000000000000000000000000000000 ; [R128, ALL, Q128, ALL, Q128]
+    dup3                                ; [Q128, R128, ALL, Q128, ALL, Q128]
+    push 0                              ; [at, Q128, R128, ALL, Q128, ALL, Q128]
+    calldataload                        ; [w, Q128, R128, ALL, Q128, ALL, Q128]
+    push 1753                           ; [1753, w, Q128, R128, ALL, Q128, ALL, Q128]
+    mul                                 ; [w, Q128, R128, ALL, Q128, ALL, Q128]
+    push 3073009                        ; [3073009, w, Q128, R128, ALL, Q128, ALL, Q128]
+    mul                                 ; [w, Q128, R128, ALL, Q128, ALL, Q128]
+    push 6757063                        ; [6757063, w, Q128, R128, ALL, Q128, ALL, Q128]
+    mul                                 ; [w, Q128, R128, ALL, Q128, ALL, Q128]
+    mod                                 ; [x, R128, ALL, Q128, ALL, Q128]
+    mulmod                              ; [x, Q128, ALL, Q128]
+    mod                                 ; [x, ALL, Q128]
+    push 0                              ; [at, x, ALL, Q128]
+    mstore                              ; [ALL, Q128]
+    push 32                             ; [size, ALL, Q128]
+    push 0                              ; [0, size, ALL, Q128]
+    return                              ; [ALL, Q128]

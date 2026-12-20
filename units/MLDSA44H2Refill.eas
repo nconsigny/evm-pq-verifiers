@@ -1,0 +1,32 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; SampleInBall of src/MLDSA44H2.eas run alone (%BallH of lib/MLDSAHCore.eas), with blocks of 24 bytes of SHAKE256's output in the place of 136, so that the block of the hint is used up, on an input
+;;; laid out as the verifier's: c~ after where the key is, O* at its place in the hint. The output is c, 64 words.
+;;; units/test_mldsa_2.py compares it with ref/mldsa_hint.py's `ball`.
+
+#pragma target "cancun"
+
+#include "../src/lib/Keccak4x.eas"
+#include "../src/lib/MLDSAKCore.eas"
+#include "../src/lib/MLDSAKernels2.eas"
+#include "../src/lib/MLDSAKeyCalldata.eas"
+#include "../src/lib/MLDSAHCore.eas"
+#include "../src/lib/MLDSA44KZ.eas"
+
+#define K = 4                    ; the rows of the matrix
+#define L = 4                    ; its columns
+#define TAU = 39                 ; the coefficients of c that are not zero
+#define BETA = 78                ; TAU times eta
+#define ZBITS = 18               ; GAMMA1 is 2^17
+#define OMEGA = 80               ; the most hints
+#define CT = 32                  ; the bytes of c~
+#define W1ROW = 192              ; 192 bytes a row: w1 is below 44, 6 bits a coefficient
+#define PREFIX = 2               ; the bytes of M' before the message: 0, and the length of the context, 0
+#define SQ_BYTES = 24            ; the bytes of a block of SHAKE256's output that SampleInBall reads
+
+    %BallH                       ; []
+    push 2048                    ; [2048]
+    push ZS + PLACE*L + POLY_AT  ; [from, 2048]
+    return                       ; []
+
+    %KeccakRoutine
+    %KeccakTable

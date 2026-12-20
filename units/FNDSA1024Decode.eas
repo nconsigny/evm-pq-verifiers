@@ -1,0 +1,30 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; A part of FN-DSA-1024's verification (src/lib/FNDSACore.eas), run alone: the input is that of the verifier, and the
+;;; output is the memory from 0 to the end of the coefficients of s2 once the signature is decoded: the flags, the
+;;; squares, and at PA the coefficients modulo Q, 8 bytes each.
+
+#pragma target "cancun"
+
+#define LOGN = 10
+#define N = 1024
+#define NINV = 12277
+#define PK = 1793
+#define SIG = 1280
+#define SQBETA = 70265242
+
+#include "../src/lib/Keccak1x.eas"
+#include "../src/lib/FNDSACore.eas"
+
+    %FnDsaStart
+    %FnDsaDecode
+    push PA + 8*N                       ; [size]
+    push 0                              ; [0, size]
+    return                              ; []
+Reject:                                 ; []
+    stop                                ; []
+
+    %FnDsaRoutines
+    %Keccak1Routine
+    %FnDsaTableLow
+    %FnDsaTableHigh
+    %Keccak1Table

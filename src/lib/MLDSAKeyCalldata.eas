@@ -1,0 +1,47 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The expanded key of an ML-DSA verifier with kernels, in the input: what lib/MLDSAKCore.eas and
+;;; lib/MLDSAHCore.eas ask of a program for where its key is. A program includes this file, after
+;;; lib/MLDSAKCore.eas, or lib/MLDSAKeyCode.eas, which has the same names for a key that is the code of contracts,
+;;; or lib/MLDSAKeyPacked.eas, which has them for a shorter key in the input, the packed one.
+;;;
+;;; The input starts with the key, the XPK bytes of ref/mldsa_kpk.py (of ref/mldsa_k2pk.py, for a program on the
+;;; kernels of lib/MLDSAKernels2.eas: as many bytes, in the same places), and the signature follows it. tr is
+;;; read in the key, not computed from it: what binds the key to an account must cover every byte of it, since a
+;;; signature can hold under a key that differs in t1.
+;;;
+;;;     SIG_AT        where the signature is in the input
+;;;     %KeyCheck(n)  what refuses an input that is shorter than n bytes (a key, a signature and what the program
+;;;                   has after them, a hint or nothing), and a key that is not one: here the key is bytes of the
+;;;                   input, and nothing more is asked of them
+;;;     %KeyRow(r)    the row r of the matrix but its first word, which is not read, to ROW + 32, and NTT(t1 2^13) of
+;;;                   that row after it, at ROW + 1056 L: what the kernel of the rows is given of the key
+;;;     %KeyTr        tr, the last 64 bytes of the key, to MSG
+;;;
+;;; Every instruction is followed by the stack that it leaves, top first; `..` is what a macro leaves alone.
+
+#define SIG_AT = XPK
+
+#define %KeyCheck(least) {  ; []
+    push $least             ; [least]
+    calldatasize            ; [size, least]
+    lt                      ; [size < least]
+    jumpi @Reject           ; []
+}
+
+#define %KeyRow(r) {        ; [..]
+    push 1056*L - 32        ; [size, ..]
+    push 32 + 1056 * L*$r   ; [from, size, ..]
+    push ROW + 32           ; [to, from, size, ..]
+    calldatacopy            ; [..]
+    push 1056               ; [1056, ..]
+    push 1056 * (K*L + $r)  ; [from, 1056, ..]
+    push ROW + 1056*L       ; [to, from, 1056, ..]
+    calldatacopy            ; [..]
+}
+
+#define %KeyTr {            ; [..]
+    push 64                 ; [64, ..]
+    push XPK - 64           ; [XPK - 64, 64, ..]
+    push MSG                ; [MSG, XPK - 64, 64, ..]
+    calldatacopy            ; [..]
+}

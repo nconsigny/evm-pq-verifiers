@@ -1,0 +1,32 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA-44's expansion with another matrix, for the tests: src/MLDSA44Expand.eas, but RejNTTPoly takes a candidate
+;;; only if it is below 2^22. Half of the candidates are then dropped: every group of 8 is read one candidate at a
+;;; time, a stream is 8 to 12 blocks and not 5, and the four states start their streams at rounds that differ.
+;;; units/test_mldsa_expand.py compares it with the references changed the same way (ref/mldsa.py: A_BELOW).
+;;;
+;;; The input and the answer are those of src/MLDSA44Expand.eas, for that matrix.
+
+#pragma target "cancun"
+
+#include "../src/lib/Keccak4y.eas"
+#include "../src/lib/MLDSAExpand.eas"
+#include "../src/lib/MLDSAExpandKey2.eas"
+
+#define K = 4          ; the rows of the matrix
+#define L = 4          ; its columns
+#define A_BELOW = 1 << 22 ; not Q: see above
+#define WHOLE = 1      ; c = CHUNKS is the whole key
+
+;;; The kernel: at the address that tools/kernels.py computes from its code (src/MLDSAForward2.hex), and checks
+;;; here.
+
+#define FORWARD = 0x378b1a8cb95120513d57b6ebe8a6bea4651b6ef3
+
+    %Expand            ; [size]
+    push OUT           ; [OUT, size]
+    return             ; []
+Refuse:                ; [c]
+    stop               ; [c]
+
+    %ExpandRoutines
+    %KeccakRoutine

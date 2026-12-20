@@ -1,0 +1,214 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; SLH-DSA-SHA2-128s (FIPS 205): the EVM verifier, in geas (github.com/fjl/geas).
+;;;
+;;; The input is pk || sig || msg: the public key, 32 bytes (PK.seed, PK.root), the signature, 7,856 bytes, and
+;;; the message, which is the rest. The output is one word: 1 if slh_verify(msg, sig, ctx, pk) of FIPS 205
+;;; (Algorithm 24) is true for the empty context string ctx, 0 if it is not, and 0 if the input is shorter than a
+;;; public key and a signature. The program does not revert.
+;;;
+;;; The verification is SLHDSACore.eas's, which says what the parts of this program are. This file is the
+;;; parameter set: its numbers, its hash functions, which are all SHA-256, the precompile at address 2, and the
+;;; digest of the message,
+;;;
+;;;     H_msg = MGF1-SHA-256(R || PK.seed || SHA-256(R || PK.seed || PK.root || M'), 30),  M' = 0 || 0 || msg
+;;;
+;;; the two zero bytes being what slh_verify puts before the message for an empty context. MGF1 of 30 bytes is the
+;;; first 30 bytes of SHA-256 of its seed followed by four zero bytes.
+;;;
+;;; Memory:
+;;;
+;;;     0       the F region, which is also the node region: PK.seed and zeros (64 bytes), an address (22), then
+;;;             the value of a chain or a FORS secret (N bytes), or the two children of a node (2 N)
+;;;     TB      the buffer: PK.seed and zeros (64 bytes), an address (22), then from TBV the FORS roots, or the
+;;;             ends of a one-time key's chains
+;;;     DIG     the digest of the message
+;;;     MB      R || PK.seed || PK.root || M', then R || PK.seed || the first hash || four zero bytes
+;;;
+;;; The calls of the precompile. A call of it fails in two cases only: the depth of the calls is 1024, and then
+;;; every call of this execution fails; or the gas that the call is given, all but one 64th of what is left, is
+;;; below its price, and then less than a 63rd of that price is left. The two calls that hash the message are
+;;; tested: their price grows with the message. No other call is priced above 312 gas (T of a one-time key's
+;;; ends, 646 bytes), so after one that fails less than 5 gas is left. The program ends with one more call of the
+;;; precompile, on no bytes, which is tested: it fails at depth 1024, and with 5 gas it cannot be paid, so that
+;;; the execution runs out of gas. Either way no answer is given by a run in which a hash was not computed.
+;;;
+;;; A verification takes about 565,000 gas, of which 435,000 are the 2,100 calls of the precompile; it depends on
+;;; the signature, by the steps of its chains (550,000 to 580,000 on the vectors), and on the length of the message.
+
+#pragma target "cancun"
+
+#define N = 16                         ; the bytes of a hash value
+#define K = 14                         ; the FORS trees
+#define A = 12                         ; the height of a FORS tree
+#define LEN = 35                       ; the chains of a one-time key: 2 N digits and the 3 of their checksum
+#define LAYERS = 7                     ; the layers of the hypertree
+#define SIG_AT = 2 * N                 ; where the signature is in the input, after PK.seed and PK.root
+#define PREFIX = 2                     ; the bytes that slh_verify puts before the message: 0, and the length of ctx
+
+#include "lib/SLHDSACore.eas"
+
+;;; The node region is the F region.
+
+#define NODE_ADRS_WORD = F_ADRS_WORD
+#define NODE_PAYLOAD = F_PAYLOAD
+#define NODE_BYTES = NODE_PAYLOAD + 2*N
+
+#define TB = 160
+#define TBV = TB + 64 + 22
+#define TB_ADRS_WORD = TBV - 32
+#define DIG = 832
+#define MB = 896
+
+;;; H of the node region, to `out`.
+#define %NodeHash {                     ; [out]
+    push 32                             ; [32, out]
+    swap1                               ; [out, 32]
+    push NODE_BYTES                     ; [NODE_BYTES, out, 32]
+    push 0                              ; [0, NODE_BYTES, out, 32]
+    push 2                              ; [2, 0, NODE_BYTES, out, 32]
+    gas                                 ; [gas, 2, 0, NODE_BYTES, out, 32]
+    staticcall                          ; [ok]
+    pop                                 ; []
+}
+
+;;; T of the K roots of the buffer, to `out`.
+#define %ThashFors {                    ; [out]
+    push 32                             ; [32, out]
+    swap1                               ; [out, 32]
+    push 64 + 22 + K*N                  ; [bytes, out, 32]
+    push TB                             ; [TB, bytes, out, 32]
+    push 2                              ; [2, TB, bytes, out, 32]
+    gas                                 ; [gas, 2, TB, bytes, out, 32]
+    staticcall                          ; [ok]
+    pop                                 ; []
+}
+
+;;; T of the LEN ends of the buffer, to `out`.
+#define %ThashWots {                    ; [out]
+    push 32                             ; [32, out]
+    swap1                               ; [out, 32]
+    push 64 + 22 + LEN*N                ; [bytes, out, 32]
+    push TB                             ; [TB, bytes, out, 32]
+    push 2                              ; [2, TB, bytes, out, 32]
+    gas                                 ; [gas, 2, TB, bytes, out, 32]
+    staticcall                          ; [ok]
+    pop                                 ; []
+}
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; The program: over the ladder, to the verification.
+
+0x0000:
+    push2 @main                         ; [@main]
+    jump                                ; []
+    %Ladder
+
+main:                                   ; []
+    ;; an input shorter than a public key and a signature has no signature
+    push HEAD                           ; [HEAD]
+    calldatasize                        ; [size, HEAD]
+    lt                                  ; [size < HEAD]
+    jumpi @Reject                       ; []
+    ;; PK.seed, followed by zeros, at the start of the F region and of the buffer
+    push 0                              ; [0]
+    calldataload                        ; [pk]
+    push FIRST                          ; [FIRST, pk]
+    and                                 ; [seed]
+    dup1                                ; [seed, seed]
+    push 0                              ; [0, seed, seed]
+    mstore                              ; [seed]
+    push TB                             ; [TB, seed]
+    mstore                              ; []
+
+    ;; R || PK.seed || PK.root || 0 || 0 || msg: the two zero bytes are memory that nothing wrote
+    push N                              ; [N]
+    push 2 * N                          ; [2 N, N]
+    push MB                             ; [MB, 2 N, N]
+    calldatacopy                        ; []
+    push 2 * N                          ; [2 N]
+    push 0                              ; [0, 2 N]
+    push MB + N                         ; [MB + N, 0, 2 N]
+    calldatacopy                        ; []
+    push HEAD                           ; [HEAD]
+    calldatasize                        ; [size, HEAD]
+    sub                                 ; [length]
+    dup1                                ; [length, length]
+    push HEAD                           ; [HEAD, length, length]
+    push MB + 3*N + PREFIX              ; [MB + 3 N + PREFIX, HEAD, length, length]
+    calldatacopy                        ; [length]
+    ;; its hash, to where PK.root is, after R || PK.seed
+    push 32                             ; [32, length]
+    swap1                               ; [length, 32]
+    push MB + 2*N                       ; [MB + 2 N, length, 32]
+    swap1                               ; [length, MB + 2 N, 32]
+    push 3*N + PREFIX                   ; [3 N + PREFIX, length, MB + 2 N, 32]
+    add                                 ; [bytes, MB + 2 N, 32]
+    push MB                             ; [MB, bytes, MB + 2 N, 32]
+    push 2                              ; [2, MB, bytes, MB + 2 N, 32]
+    gas                                 ; [gas, 2, MB, bytes, MB + 2 N, 32]
+    staticcall                          ; [ok]
+    ;; four zero bytes after it, and the hash of that: the digest
+    push 0                              ; [0, ok]
+    push MB + 2*N + 32                  ; [MB + 2 N + 32, 0, ok]
+    mstore                              ; [ok]
+    push 32                             ; [32, ok]
+    push DIG                            ; [DIG, 32, ok]
+    push 2*N + 36                       ; [2 N + 36, DIG, 32, ok]
+    push MB                             ; [MB, 2 N + 36, DIG, 32, ok]
+    push 2                              ; [2, MB, 2 N + 36, DIG, 32, ok]
+    gas                                 ; [gas, 2, MB, 2 N + 36, DIG, 32, ok]
+    staticcall                          ; [ok', ok]
+    and                                 ; [hashed]
+    iszero                              ; [not hashed]
+    jumpi @Reject                       ; []
+
+    ;; the digest: 21 bytes of FORS indices, then 7 bytes whose low 54 bits are the index of the bottom tree, then 2
+    ;; whose low 9 bits are that of its leaf
+    push DIG                            ; [DIG]
+    mload                               ; [md]
+    dup1                                ; [md, md]
+    push 256 - 8*28                     ; [32, md, md]
+    shr                                 ; [md >> 32, md]
+    push (1 << TREE_BITS) - 1           ; [mask, md >> 32, md]
+    and                                 ; [tree, md]
+    dup2                                ; [md, tree, md]
+    push 256 - 8*30                     ; [16, md, tree, md]
+    shr                                 ; [md >> 16, tree, md]
+    push (1 << HP) - 1                  ; [mask, md >> 16, tree, md]
+    and                                 ; [leaf, tree, md]
+
+    %Fors                               ; [q, leaf, tree, md]
+    %Hypertree                          ; [q, lw, leaf, tree, md]
+
+    ;; the answer: the root that the signature gives is PK.root, on their N bytes
+    push NODE_PAYLOAD                   ; [NODE_PAYLOAD, q, lw, leaf, tree, md]
+    mload                               ; [root, q, lw, leaf, tree, md]
+    push N                              ; [N, root, q, lw, leaf, tree, md]
+    calldataload                        ; [key's, root, q, lw, leaf, tree, md]
+    xor                                 ; [difference, q, lw, leaf, tree, md]
+    push 256 - 8*N                      ; [256 - 8 N, difference, q, lw, leaf, tree, md]
+    shr                                 ; [differs, q, lw, leaf, tree, md]
+    iszero                              ; [same, q, lw, leaf, tree, md]
+    ;; and the precompile can be called, now that every hash is computed
+    push 0                              ; [0, same, q, lw, leaf, tree, md]
+    push 0                              ; [0, 0, same, q, lw, leaf, tree, md]
+    push 0                              ; [0, 0, 0, same, q, lw, leaf, tree, md]
+    push 0                              ; [0, 0, 0, 0, same, q, lw, leaf, tree, md]
+    push 2                              ; [2, 0, 0, 0, 0, same, q, lw, leaf, tree, md]
+    gas                                 ; [gas, 2, 0, 0, 0, 0, same, q, lw, leaf, tree, md]
+    staticcall                          ; [called, same, q, lw, leaf, tree, md]
+    and                                 ; [valid, q, lw, leaf, tree, md]
+    push 0                              ; [0, valid, q, lw, leaf, tree, md]
+    mstore                              ; [q, lw, leaf, tree, md]
+    push 32                             ; [32, q, lw, leaf, tree, md]
+    push 0                              ; [0, 32, q, lw, leaf, tree, md]
+    return                              ; [q, lw, leaf, tree, md]
+
+;;; 0: not a signature
+Reject:                                 ; []
+    push 0                              ; [0]
+    push 0                              ; [0, 0]
+    mstore                              ; []
+    push 32                             ; [32]
+    push 0                              ; [0, 32]
+    return                              ; []

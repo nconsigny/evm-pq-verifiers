@@ -1,0 +1,47 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The matrix of a packed key, unpacked as src/MLDSA65KP.eas unpacks it (%KeyPolys of lib/MLDSAKeyPacked.eas),
+;;; alone: nothing is called. The input is a packed key, or the 22,080 bytes of its 30 polynomials of A. The
+;;; output is, for each of the 6 rows, the 5,280 bytes that the verifier has from ROW + 32 when the row is
+;;; unpacked: for each of its 5 polynomials, the 32 words of its cells, 8 coefficients a word, and a word that is
+;;; not read. units/test_mldsa_p.py compares the cells with ref/mldsa_pkey.py.
+
+#pragma target "cancun"
+
+#include "../src/lib/MLDSAHashKeccak1y.eas"
+#include "../src/lib/MLDSAKCore.eas"
+#include "../src/lib/MLDSAKernelsPorted.eas"
+#include "../src/lib/MLDSAKeyPacked.eas"
+#include "../src/lib/MLDSA65KZ.eas"
+
+#define K = 6               ; the rows of the matrix
+#define L = 5               ; its columns
+#define TAU = 49            ; the coefficients of c that are not zero
+#define BETA = 196          ; TAU times eta
+#define ZBITS = 20          ; GAMMA1 is 2^19
+#define OMEGA = 55          ; the most hints
+#define CT = 48             ; the bytes of c~
+#define W1ROW = 128         ; 128 bytes a row: w1 is below 16, 4 bits a coefficient
+#define PREFIX = 2          ; the bytes of M' before the message: 0, and the length of the context, 0
+#define SQ_BYTES = 136      ; the bytes of a block of SHAKE256's output
+
+#define OUT = KEY_A + 1024  ; after the place where a polynomial is unpacked
+
+;;; The row r, and what is at ROW + 32 then, to the output.
+#define %Part(r) {          ; []
+    %KeyPolys($r)           ; []
+    push 1056 * L           ; [size]
+    push ROW + 32           ; [from, size]
+    push OUT + 1056 * L*$r  ; [to, from, size]
+    mcopy                   ; []
+}
+
+    %Part(0)                ; []
+    %Part(1)                ; []
+    %Part(2)                ; []
+    %Part(3)                ; []
+    %Part(4)                ; []
+    %Part(5)                ; []
+    push 1056 * L * K       ; [size]
+    push OUT                ; [OUT, size]
+    return                  ; []
+    %KeyPolysRoutine

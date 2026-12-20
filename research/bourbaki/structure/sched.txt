@@ -1,0 +1,30 @@
+four-way call 53,371 gas; single 22,150; break-even at 2.41 states, so a wave of 3 or more is worth a four-way call.
+wave_cost(s) for s=0..8: [0, 22150, 44300, 53371, 53371, 75521, 97671, 106742, 106742]
+
+--- ML-DSA-44 (mu 64 B + w1 768 B = 832 B -> 7 blocks): chain of 7, 9 permutations in all, 16 gas a calldata byte
+    sequential baseline        : 199,350 gas (9 x 22150)
+    best schedule              : 138,492 gas  (saving 60,858)
+    waves                      : 2, sizes (5, 4) -> [75521, 53371]
+    MU in wave 0, SIB in wave 0
+    P_i -> wave                : {1: 1, 2: 0, 3: 1, 4: 0, 5: 1, 6: 0, 7: 1}
+    hinted inputs              : (2, 4, 6)  (600 bytes, 9,600 gas)
+    CLAIMS C4 (3 four-way calls, 2 hints): 166,513 gas (saving 32,837)
+
+--- ML-DSA-65 (mu 64 B + w1 768 B = 832 B -> 7 blocks): chain of 7, 9 permutations in all, 16 gas a calldata byte
+    sequential baseline        : 199,350 gas (9 x 22150)
+    best schedule              : 138,492 gas  (saving 60,858)
+    waves                      : 2, sizes (5, 4) -> [75521, 53371]
+    MU in wave 0, SIB in wave 0
+    P_i -> wave                : {1: 1, 2: 0, 3: 1, 4: 0, 5: 1, 6: 0, 7: 1}
+    hinted inputs              : (2, 4, 6)  (600 bytes, 9,600 gas)
+    CLAIMS C4 (3 four-way calls, 2 hints): 166,513 gas (saving 32,837)
+
+--- ML-DSA-87 (mu 64 B + w1 1024 B = 1088 B -> 9 blocks): chain of 9, 11 permutations in all, 16 gas a calldata byte
+    sequential baseline        : 243,650 gas (11 x 22150)
+    best schedule              : 169,713 gas  (saving 73,937)
+    waves                      : 3, sizes (4, 4, 3) -> [53371, 53371, 53371]
+    MU in wave 0, SIB in wave 0
+    P_i -> wave                : {1: 1, 2: 0, 3: 1, 4: 2, 5: 0, 6: 1, 7: 2, 8: 1, 9: 2}
+    hinted inputs              : (2, 5, 8)  (600 bytes, 9,600 gas)
+    CLAIMS C4 (3 four-way calls, 2 hints): 166,513 gas (saving 77,137)
+

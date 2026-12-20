@@ -1,0 +1,45 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The permutation of src/lib/Keccak1x.eas, run alone. The input is a state, 25 words, then a number n, a word,
+;;; then any bytes; the output is the state after n permutations (after one, if n is 0). The bytes after n are
+;;; first copied over the working memory of the routine, which must not depend on what it finds there.
+
+#pragma target "cancun"
+
+#include "../src/lib/Keccak1x.eas"
+
+#define KECCAK_A = 0x60
+#define KECCAK_RC = KECCAK_A + 864
+
+    push 864                            ; [864]
+    push 832                            ; [832, 864]
+    push KECCAK_A                       ; [KECCAK_A, 832, 864]
+    calldatacopy                        ; []
+    %Keccak1Init                        ; []
+    push 800                            ; [800]
+    push 0                              ; [0, 800]
+    push KECCAK_A                       ; [KECCAK_A, 0, 800]
+    calldatacopy                        ; []
+    push 800                            ; [800]
+    calldataload                        ; [n]
+again:                                  ; [n]
+    push @next                          ; [@next, n]
+    jump @Keccak1F                      ; [@next, n]
+next:                                   ; [n]
+    push 1                              ; [1, n]
+    swap1                               ; [n, 1]
+    sub                                 ; [n - 1]
+    dup1                                ; [n - 1, n - 1]
+    push 255                            ; [255, n - 1, n - 1]
+    shr                                 ; [n - 1 < 0, n - 1]
+    iszero                              ; [n - 1 >= 0, n - 1]
+    dup2                                ; [n - 1, n - 1 >= 0, n - 1]
+    iszero                              ; [n - 1 == 0, n - 1 >= 0, n - 1]
+    iszero                              ; [n - 1 != 0, n - 1 >= 0, n - 1]
+    and                                 ; [more, n - 1]
+    jumpi @again                        ; [n - 1]
+    push 800                            ; [800, n - 1]
+    push KECCAK_A                       ; [KECCAK_A, 800, n - 1]
+    return                              ; [n - 1]
+
+    %Keccak1Routine
+    %Keccak1Table

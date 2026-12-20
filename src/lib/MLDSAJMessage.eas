@@ -1,0 +1,44 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The message of an ML-DSA verifier with junctions, hashed by the verifier: what the plans of
+;;; lib/MLDSAJCore.eas (lib/MLDSAJTwo.eas, lib/MLDSAJThree.eas) take of it. A program includes this file after
+;;; its plan, or lib/MLDSAJMu.eas, which has the same names for a verifier that is given mu.
+;;;
+;;; The input ends with the message, of any length: mu = H(tr || M', 64) is computed here, M' being PREFIX zero
+;;; bytes and the message (PREFIX = 2: the two bytes of an empty context, ML-DSA.Verify; PREFIX = 0: the input
+;;; has M' itself, ML-DSA.Verify_internal).
+;;;
+;;;     %JInput             refuses an input shorter than a key (or its addresses), a signature and the junctions
+;;;     %JMuTwo             two waves: tr || M' absorbed, its last state permuted alone, and mu to XL
+;;;     %JMuThreeBefore     three waves: tr || M' absorbed, its last state left in the lane 0 of the first wave
+;;;     %JMuThreeAfter      and mu to XL, after that wave
+;;;     %MLDSAJRoutines     what %MLDSAJVerify jumps to, but for the permutations (%JHashRoutines)
+;;;
+;;; Every instruction is followed by the stack that it leaves, top first.
+
+#define %JInput {          ; []
+    %KeyCheck(J_MSG)       ; []
+}
+
+#define %JMuTwo {          ; []
+    %JMuOpen               ; []
+    push @MuHashed         ; [@MuHashed]
+    jump @Keccak1F         ; [@MuHashed]
+MuHashed:                  ; []
+    %JMuLanes              ; []
+}
+
+#define %JMuThreeBefore {  ; []
+    %JMuOpen               ; []
+}
+
+#define %JMuThreeAfter {   ; []
+    %JMuLanes              ; []
+}
+
+#define %MLDSAJRoutines {
+    %ZDecodeRoutine
+    %AbsorbRoutine
+    %ShakeOpenRoutine
+    %JBallRoutine
+    %HintLadder
+}

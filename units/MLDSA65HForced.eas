@@ -1,0 +1,71 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; src/MLDSA65H.eas with SQ_BYTES = 24: SampleInBall reads the first 24 bytes of each block of SHAKE256(c~) in the
+;;; place of its 136, so that the block of the hint is used up and the program computes the others (BallFirst,
+;;; BallMore of lib/MLDSAHCore.eas), then goes on as it does: the verifier of a scheme that is ML-DSA but for that,
+;;; for which units/test_mldsa_h.py makes signatures and hints.
+
+#pragma target "cancun"
+
+#include "../src/lib/Keccak4x.eas"
+#include "../src/lib/MLDSAKCore.eas"
+#include "../src/lib/MLDSAKernelsPorted.eas"
+#include "../src/lib/MLDSAKeyCalldata.eas"
+#include "../src/lib/MLDSAHCore.eas"
+#include "../src/lib/MLDSA65KZ.eas"
+
+#define K = 6          ; the rows of the matrix
+#define L = 5          ; its columns
+#define TAU = 49       ; the coefficients of c that are not zero
+#define BETA = 196     ; TAU times eta
+#define ZBITS = 20     ; GAMMA1 is 2^19
+#define OMEGA = 55     ; the most hints
+#define CT = 48        ; the bytes of c~
+#define W1ROW = 128    ; 128 bytes a row: w1 is below 16, 4 bits a coefficient
+#define PREFIX = 2     ; the bytes of M' before the message: 0, and the length of the context, 0
+#define SQ_BYTES = 24  ; the bytes of a block of SHAKE256's output that SampleInBall reads: a test
+
+;;; The kernels: each at the address that tools/kernels.py computes from its code (src/MLDSAForward.hex,
+;;; src/MLDSA65Matrix.hex), and checks here.
+
+#define FORWARD = 0xeadb48bccea858725cf85230a6a34ef081e78f5b
+#define MATRIX = 0x716a3aef59dc3cef42d0458caacaf924e87d94ba
+
+;;; The polynomials of z; their transforms and that of c; the rows.
+
+#define %ZPolys {      ; [bad]
+    %ZPoly(0)          ; [bad]
+    %ZPoly(1)          ; [bad]
+    %ZPoly(2)          ; [bad]
+    %ZPoly(3)          ; [bad]
+    %ZPoly(4)          ; [bad]
+}
+
+#define %Forwards {    ; [ok]
+    %Forward(0)        ; [ok]
+    %Forward(1)        ; [ok]
+    %Forward(2)        ; [ok]
+    %Forward(3)        ; [ok]
+    %Forward(4)        ; [ok]
+    %Forward(5)        ; [ok]
+}
+
+#define %Rows {        ; [ok]
+    %Row(0)            ; [ok]
+    %Row(1)            ; [ok]
+    %Row(2)            ; [ok]
+    %Row(3)            ; [ok]
+    %Row(4)            ; [ok]
+    %Row(5)            ; [ok]
+}
+
+;;; The words of the signature that c~ is in: two, of which the second has 16 bytes of it.
+
+#define %CtLanes {     ; [..]
+    %CtWord(0)         ; [..]
+    %CtWord(32)        ; [..]
+}
+
+    %MLDSAHVerify
+    %MLDSAHRoutines
+    %KeccakRoutine
+    %KeccakTable

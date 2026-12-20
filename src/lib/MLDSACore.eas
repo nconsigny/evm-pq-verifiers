@@ -1,0 +1,2222 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA: the verification of a signature on the EVM, in geas (github.com/fjl/geas). This file emits no code
+;;; where it is included: it defines the constants and the macros that the three verifiers are made of,
+;;;
+;;;     MLDSA44.eas, MLDSA65.eas, MLDSA87.eas
+;;;
+;;; each of which defines the parameters of its set and places %MLDSAVerify (the program, which ends by a
+;;; return), %MLDSARoutines (what it jumps to), Keccak4x.eas's routine, and the tables.
+;;;
+;;; What is computed is ML-DSA.Verify of FIPS 204 (Algorithm 3, then Algorithm 8) for an empty context: the input
+;;; is pk || sig || M, and the answer is the word 1 if sig is a signature of M for pk, and the word 0 if not,
+;;; which includes an input shorter than a key and a signature. The message is all that follows them.
+;;;
+;;; The steps are those of Algorithm 8, in another order, each said where it is done in %MLDSAVerify:
+;;;
+;;;     1. z is unpacked from the signature, its range checked, NTT(z) written 5 bytes a coefficient
+;;;     2. c = SampleInBall(c~), and -NTT(c) written 3 bytes a coefficient
+;;;     3. for each row, NTT(t1 2^d), and its products by -NTT(c), which start the accumulators of the row
+;;;     4. ExpandA, each coefficient of A multiplied by that of NTT(z) as it is sampled and added to the
+;;;        accumulators of its row (the matrix is not stored), and tr = H(pk)
+;;;     5. mu = H(tr || M'), M' being 0, 0 (an empty context) and M
+;;;     6. w = NTT^-1 of the accumulators
+;;;     7. the hints are read, and applied to the coefficients they name
+;;;     8. w1Encode of the high bits, c~' = H(mu || w1Encode), and the comparison with c~
+;;;
+;;; What differs from a plain reading of the standard, and why it is the same function:
+;;;
+;;; - Arithmetic modulo Q is done on four coefficients at once, the four lanes of a word, with Montgomery
+;;;   reductions (%Mont), and lanes are not reduced to [0, Q) until that is needed: the bounds are said at each
+;;;   place. z and t1 2^d carry a factor 2^32 after their transform (Pack5), which the reduction of the
+;;;   accumulators removes (NttInv), and -c carries none.
+;;; - A product of two coefficients is one lane of the product of two words that have their coefficients at
+;;;   different spacings (%Mac8), so that a multiplication gives two of the products that are wanted.
+;;; - Keccak4x.eas permutes four states at once. SHAKE256 is the state 3 (Absorb, Shake256), on bytes that are
+;;;   in memory. The SHAKE128 streams of A's polynomials are sampled four at a time on the four states, or three
+;;;   at a time on the states 0 to 2 while the state 3 absorbs the public key, a block before each permutation:
+;;;   tr costs no permutation of its own. The key is at most 20 blocks, a batch of streams is at least 5
+;;;   permutations (a polynomial needs more than the 224 candidates of 4 blocks), and the matrix is 5, 9 and 15
+;;;   batches for the three sets, of which the key takes 2, 3 and 4: tr is known before the matrix is. (For a
+;;;   set where it would not be, this code would be wrong: nothing absorbs the rest of the key.)
+;;; - The candidates of a stream are taken 8 at a time when all 8 are below Q and all are needed, and one by
+;;;   one if not (`Slow`), in the order of the stream: the coefficients are those of RejNTTPoly, whatever is
+;;;   rejected and however many blocks a stream needs.
+;;; - UseHint is the high bits of w for the coefficients without a hint, on four lanes at once (%HighBits, the
+;;;   division of the reference implementation by a multiplication); a coefficient with a hint is first replaced
+;;;   by w1 2 GAMMA2, w1 being what UseHint makes of it, whose high bits are w1.
+;;;
+;;; Two of the constants that a program defines are not parameters of the scheme: PREFIX, the bytes of M' before
+;;; the message, which is 2, and A_BELOW, the bound of RejNTTPoly, which is Q. The tests have programs that
+;;; change them (units/MLDSA*Internal.eas, units/MLDSA*Rejections.eas).
+;;;
+;;; Memory, in this order: the word at TR (where the next block of the key is), the slots of the four streams
+;;; (pz, pa, zlow each: %Stream), the lanes of rho, Keccak4x.eas's three places, the tables, then
+;;;
+;;;     WORK     a polynomial, 8 bytes a coefficient (64 bytes before it are written and not read)
+;;;     C3       -NTT(c), 3 bytes a coefficient
+;;;     T5       NTT(t1 2^d) of the row at hand, 5 bytes a coefficient
+;;;     Z5       NTT(z), 5 bytes a coefficient, each polynomial after 32 bytes that are written and not read
+;;;     ACC      the K rows of accumulators, 8 bytes a coefficient, then w, at a multiple of 2048
+;;;     MSG      what SHAKE256 hashes: c~, then the key, then tr and M', then mu and w1Encode
+;;;
+;;; The gas is that of the permutations first: 34, 54 and 86 of them for a message of 32 bytes (5, 9 and 15
+;;; batches of 5, then one for SampleInBall, one for mu, and 7, 7 and 9 for c~'), about 53,700 gas each, of
+;;; 3.1, 4.7 and 7.3 million. A longer message adds one for every 136 bytes.
+;;;
+;;; Every instruction is followed by the stack that it leaves, top first; `..` is what the macro leaves alone.
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; The scheme. A program defines K, L, TAU, BETA, ZBITS (the bits of a packed coefficient of z, one more than
+;;; those of GAMMA1), GAMMA2, OMEGA, CT (the bytes of c~), W1BITS and W1GROUP (the bits of a coefficient of w1,
+;;; and the words of w, 8 or 16, whose w1 fill whole bytes: 24 or 32), HB_C, HB_A and HB_S (%HighBits), and
+;;; PREFIX and A_BELOW.
+
+#define Q = 8380417
+#define D = 13                         ; the bits dropped from t
+#define GAMMA1 = 1 << (ZBITS - 1)
+#define HINT_M = (Q - 1) / (2 * GAMMA2) ; the values of w1
+
+#define PK = 32 + 320*K                ; the bytes of a public key: rho, then t1, 10 bits a coefficient
+#define ZPOLY = 32 * ZBITS             ; the bytes of a polynomial of z
+#define SIG = CT + L*ZPOLY + OMEGA + K ; the bytes of a signature: c~, z, the hints
+#define HINTS = PK + CT + L*ZPOLY      ; where the hints are in the input
+
+;;; Montgomery's R, and the numbers that go with it.
+
+#define R = 1 << 32
+#define QP = 4236238847                  ; -1 / Q mod R
+#define R_MOD_Q = 4193792              ; R mod Q
+#define R2 = 2365951                    ; R^2 mod Q
+#define INV256 = 16382                ; R / 256 mod Q
+
+;;; Masks: the low bits of a word, and words that have the same bits in each of their parts.
+
+#define M23 = (1 << 23) - 1
+#define M24 = (1 << 24) - 1
+#define M40 = (1 << 40) - 1
+#define M48 = (1 << 48) - 1
+#define M64 = (1 << 64) - 1
+#define M128 = (1 << 128) - 1
+#define TOP64 = M64 << 192              ; the high lane
+#define Lanes(x) = ONES * $x           ; x in each of the four lanes
+#define LOW32 = Lanes(R - 1)
+#define EVERY8 = 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
+#define EVERY16 = 0x0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff
+#define EVERY32 = Lanes(R - 1)
+#define EVERY64 = M64 * (1 + (1 << 128))
+#define EVERY24 = 1 + (1 << 24) + (1 << 48) + (1 << 72) + (1 << 96) + (1 << 120) + (1 << 144) + (1 << 168)
+#define M23X8 = M23 * EVERY24          ; the 23 bits of each of the 8 candidates of 24 bytes
+
+;;; %Spread's arguments for fields of b bits.
+
+#define FieldsA(b) = ((1 << $b) - 1) * (1 + (1 << (2 * $b)))
+#define FieldsB(b) = ((1 << $b) - 1) * ((1 << $b) + (1 << (3 * $b)))
+#define SpreadA(b) = 1 + (1 << (2 * (64 - $b)))
+#define SpreadB(b) = (1 << (64 - $b)) + (1 << (3 * (64 - $b)))
+
+;;; %Mac8's masks: the coefficients 0 and 2, and 1 and 3, of each factor, and their products.
+
+#define C02 = M23 * (1 + (1 << 48))
+#define C13 = M23 * ((1 << 24) + (1 << 72))
+#define Z02 = M24 * (1 + (1 << 80))
+#define Z13 = M24 * ((1 << 40) + (1 << 120))
+#define P02 = M48 * (1 + (1 << 128))
+#define P13 = M48 * ((1 << 64) + (1 << 192))
+
+;;; What moves the four lanes of w1 next to each other (step 8).
+
+#define W1_PACK = 1 + (1 << (64 - W1BITS)) + (1 << (2 * (64 - W1BITS))) + (1 << (3 * (64 - W1BITS)))
+
+;;; Memory.
+
+#define TR = 0
+#define SLOTS = 0x20
+#define RHO = 0x1a0
+#define KECCAK_A = 0x240
+#define KECCAK_B = 0x560
+#define KECCAK_RC = 0x880
+#define TABLES = 0xb80
+#define TABLES_SIZE = 4600
+#define ZETAS_FWD = TABLES             ; 63 zetas of 4 bytes, then 64 entries of 32
+#define ZETAS_INV = TABLES + 2300      ; 64 entries of 32 bytes, then 63 zetas of 4
+#define WORK = 0x1e00
+#define WORK_END = WORK + 2048
+#define C3 = 0x2640
+#define C3_END = C3 + 768
+#define T5_END = 0x2e80
+#define Z5 = 0x2e80
+#define Z5_STRIDE = 1312
+#define ACC = ((Z5 + L*Z5_STRIDE + 32 + 2047) / 2048) * 2048
+#define MSG = ACC + 2048*K
+#define TR_END = MSG + 136 * (PK / 136 + 1) ; where the last block of the padded key ends
+;;; -------------------------------------------------------------------------------------------------------------
+;;; Lanes.
+;;; A word holds four numbers below 2^64, one in each of its lanes, as the words of Keccak4x.eas do; Lanes(x) is x in
+;;; each. Sums and differences of words are those of their lanes as long as no lane carries or borrows, and the
+;;; product of a word by a number is the products of its lanes as long as each is below 2^64.
+;;;
+;;; %Mont: the Montgomery reduction of each lane, for R = 2^32. T is below Q 2^32 in each lane; t is T / R modulo Q,
+;;; below 2 Q, in each. m = T QP mod R makes T + m Q a multiple of R (QP = -1/Q mod R), and the sum is below
+;;; 2 Q 2^32: nothing leaves a lane, and the quotient by R leaves the high half of each lane zero.
+#define %Mont {                             ; [T, ..]
+    dup1                                    ; [T, T, ..]
+    push LOW32                              ; [LOW32, T, T, ..]
+    and                                     ; [T mod R, T, ..]
+    push QP                                 ; [QP, T mod R, T, ..]
+    mul                                     ; [T QP, T, ..]
+    push LOW32                              ; [LOW32, T QP, T, ..]
+    and                                     ; [m, T, ..]
+    push Q                                  ; [Q, m, T, ..]
+    mul                                     ; [m Q, T, ..]
+    add                                     ; [T + m Q, ..]
+    push 32                                 ; [32, T + m Q, ..]
+    shr                                     ; [t, ..]
+}
+;;; %Swap(mask, bits): each group of 2 `bits` bits of a word has its two halves exchanged; `mask` has the low half of
+;;; each group. Three of them, for 8, 16 and 32 bits, reverse the 8 bytes of each lane; two more reverse the 32 bytes
+;;; of the word.
+#define %Swap(mask, bits) {                 ; [w, ..]
+    dup1                                    ; [w, w, ..]
+    push $mask                              ; [$mask, w, w, ..]
+    and                                     ; [low, w, ..]
+    push $bits                              ; [$bits, low, w, ..]
+    shl                                     ; [low << bits, w, ..]
+    swap1                                   ; [w, low << bits, ..]
+    push $bits                              ; [$bits, w, low << bits, ..]
+    shr                                     ; [w >> bits, low << bits, ..]
+    push $mask                              ; [$mask, w >> bits, low << bits, ..]
+    and                                     ; [high, low << bits, ..]
+    or                                      ; [w, ..]
+}
+;;; %Spread(fa, ka, fb, kb, lanes): the four fields of b bits at the bottom of X, the bits b j to b j + b - 1 for
+;;; j = 0 to 3, each to the bottom of lane j. The fields 0 and 2 (the mask fa) are multiplied by ka = 1 + 2^(2 (64 -
+;;; b)), which leaves field 0 at 0 and puts a copy of field 2 at 128; the fields 1 and 3 (fb) by kb = 2^(64 - b) +
+;;; 2^(3 (64 - b)), which puts a copy of field 1 at 64 and one of field 3 at 192. The other copies fall between the
+;;; lanes' low b bits, which `lanes` keeps: for b = 10, 18 and 20, the widths used, no copy overlaps a kept field, and
+;;; the only two that overlap each other (b = 18 and 20) end below the next lane.
+#define %Spread(fa, ka, fb, kb, lanes) {    ; [X, ..]
+    dup1                                    ; [X, X, ..]
+    push $fa                                ; [$fa, X, X, ..]
+    and                                     ; [f0 f2, X, ..]
+    push $ka                                ; [$ka, f0 f2, X, ..]
+    mul                                     ; [A, X, ..]
+    swap1                                   ; [X, A, ..]
+    push $fb                                ; [$fb, X, A, ..]
+    and                                     ; [f1 f3, A, ..]
+    push $kb                                ; [$kb, f1 f3, A, ..]
+    mul                                     ; [B, A, ..]
+    add                                     ; [A + B, ..]
+    push $lanes                             ; [$lanes, A + B, ..]
+    and                                     ; [T, ..]
+}
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; Bytes.
+;;; Keccak's lanes, the packed coefficients of a key and of a signature, and the bytes that are hashed are all
+;;; little-endian, and the EVM's words are big-endian. Swap8: the 8 bytes of each lane of w reversed, which makes of
+;;; 32 bytes of a message four lanes (the first 8 bytes in the high lane), and of four lanes 32 bytes. Swap32: the 32
+;;; bytes of w reversed, which makes of 32 bytes the number that they are in little-endian.
+#define %Swap8Routine {
+Swap8:                                      ; [w, back]
+    %Swap(EVERY8, 8)                        ; [w, back]
+    %Swap(EVERY16, 16)                      ; [w, back]
+    %Swap(EVERY32, 32)                      ; [w, back]
+    swap1                                   ; [back, w]
+    jump                                    ; [w]
+}
+#define %Swap32Routine {
+Swap32:                                     ; [w, back]
+    %Swap(EVERY8, 8)                        ; [w, back]
+    %Swap(EVERY16, 16)                      ; [w, back]
+    %Swap(EVERY32, 32)                      ; [w, back]
+    %Swap(EVERY64, 64)                      ; [w, back]
+    dup1                                    ; [w, w, back]
+    push 128                                ; [128, w, w, back]
+    shl                                     ; [w << 128, w, back]
+    swap1                                   ; [w, w << 128, back]
+    push 128                                ; [128, w, w << 128, back]
+    shr                                     ; [w >> 128, w << 128, back]
+    or                                      ; [number, back]
+    swap1                                   ; [back, number]
+    jump                                    ; [number]
+}
+;;; -------------------------------------------------------------------------------------------------------------
+;;; SHAKE256.
+;;; SHAKE256 runs on the state 3 of Keccak4x.eas, the high lane of each word; the other three are those of
+;;; SHAKE128's streams, or hold what was left in them.
+;;;
+;;; Absorb: the 136 bytes at p, a block, are added to the lanes 0 to 16 of the state 3. Four words of the message
+;;; give 16 lanes: the bytes of a word are reversed in each of its lanes (%Swap, three times), and each lane in turn
+;;; is shifted to the high one and added to its word of the state. The seventeenth is the last 8 bytes of the
+;;; block, the low lane of the word that ends there.
+#define %AbsorbRoutine {
+Absorb:                                     ; [p, back]
+    push KECCAK_A                           ; [s, p, back]
+AbsorbWords:                                ; [s, p, back]
+    ;; the word of the message that the lanes at s are: the 32 bytes at p + (s - KECCAK_A) / 4
+    dup1                                    ; [s, s, p, back]
+    push KECCAK_A                           ; [KECCAK_A, s, s, p, back]
+    swap1                                   ; [s, KECCAK_A, s, p, back]
+    sub                                     ; [s - KECCAK_A, s, p, back]
+    push 2                                  ; [2, s - KECCAK_A, s, p, back]
+    shr                                     ; [offset, s, p, back]
+    dup3                                    ; [p, offset, s, p, back]
+    add                                     ; [at, s, p, back]
+    mload                                   ; [w, s, p, back]
+    %Swap(EVERY8, 8)                        ; [w, s, p, back]
+    %Swap(EVERY16, 16)                      ; [w, s, p, back]
+    %Swap(EVERY32, 32)                      ; [w, s, p, back]
+    ;; the lane 0 of the four
+    dup1                                    ; [w, w, s, p, back]
+    push TOP64                              ; [TOP64, w, w, s, p, back]
+    and                                     ; [lane, w, s, p, back]
+    dup3                                    ; [s, lane, w, s, p, back]
+    mload                                   ; [lanes, lane, w, s, p, back]
+    xor                                     ; [lanes, w, s, p, back]
+    dup3                                    ; [s, lanes, w, s, p, back]
+    mstore                                  ; [w, s, p, back]
+    ;; the lane 1 of the four
+    dup1                                    ; [w, w, s, p, back]
+    push 64                                 ; [64, w, w, s, p, back]
+    shl                                     ; [w << 64, w, s, p, back]
+    push TOP64                              ; [TOP64, w << 64, w, s, p, back]
+    and                                     ; [lane, w, s, p, back]
+    dup3                                    ; [s, lane, w, s, p, back]
+    push 32                                 ; [32, s, lane, w, s, p, back]
+    add                                     ; [s + 32, lane, w, s, p, back]
+    mload                                   ; [lanes, lane, w, s, p, back]
+    xor                                     ; [lanes, w, s, p, back]
+    dup3                                    ; [s, lanes, w, s, p, back]
+    push 32                                 ; [32, s, lanes, w, s, p, back]
+    add                                     ; [s + 32, lanes, w, s, p, back]
+    mstore                                  ; [w, s, p, back]
+    ;; the lane 2 of the four
+    dup1                                    ; [w, w, s, p, back]
+    push 128                                ; [128, w, w, s, p, back]
+    shl                                     ; [w << 128, w, s, p, back]
+    push TOP64                              ; [TOP64, w << 128, w, s, p, back]
+    and                                     ; [lane, w, s, p, back]
+    dup3                                    ; [s, lane, w, s, p, back]
+    push 64                                 ; [64, s, lane, w, s, p, back]
+    add                                     ; [s + 64, lane, w, s, p, back]
+    mload                                   ; [lanes, lane, w, s, p, back]
+    xor                                     ; [lanes, w, s, p, back]
+    dup3                                    ; [s, lanes, w, s, p, back]
+    push 64                                 ; [64, s, lanes, w, s, p, back]
+    add                                     ; [s + 64, lanes, w, s, p, back]
+    mstore                                  ; [w, s, p, back]
+    ;; the lane 3 of the four
+    push 192                                ; [192, w, s, p, back]
+    shl                                     ; [w << 192, s, p, back]
+    dup2                                    ; [s, w << 192, s, p, back]
+    push 96                                 ; [96, s, w << 192, s, p, back]
+    add                                     ; [s + 96, w << 192, s, p, back]
+    mload                                   ; [lanes, w << 192, s, p, back]
+    xor                                     ; [lanes, s, p, back]
+    dup2                                    ; [s, lanes, s, p, back]
+    push 96                                 ; [96, s, lanes, s, p, back]
+    add                                     ; [s + 96, lanes, s, p, back]
+    mstore                                  ; [s, p, back]
+    push 128                                ; [128, s, p, back]
+    add                                     ; [s, p, back]
+    dup1                                    ; [s, s, p, back]
+    push KECCAK_A + 512                     ; [KECCAK_A + 512, s, s, p, back]
+    xor                                     ; [s != end, s, p, back]
+    jumpi @AbsorbWords                      ; [s, p, back]
+    ;; the lane 16
+    pop                                     ; [p, back]
+    push 104                                ; [104, p, back]
+    add                                     ; [p + 104, back]
+    mload                                   ; [w, back]
+    %Swap(EVERY8, 8)                        ; [w, back]
+    %Swap(EVERY16, 16)                      ; [w, back]
+    %Swap(EVERY32, 32)                      ; [w, back]
+    push 192                                ; [192, w, back]
+    shl                                     ; [lane, back]
+    push KECCAK_A + 32*16                   ; [KECCAK_A + 32*16, lane, back]
+    mload                                   ; [lanes, lane, back]
+    xor                                     ; [lanes, back]
+    push KECCAK_A + 32*16                   ; [KECCAK_A + 32*16, lanes, back]
+    mstore                                  ; [back]
+    jump                                    ; []
+}
+;;; Shake256: the state after SHAKE256 has absorbed the `len` bytes at p: its first 136 bytes of output are the
+;;; lanes 0 to 16 of the state 3. The four states are first set to zero. The padding is written in memory after the
+;;; message: the byte 0x1f, zeros to the end of the block, and 0x80 added to the last byte of the block. So up to
+;;; 136 bytes after the message are written.
+#define %Shake256Routine {
+Shake256:                                   ; [p, len, back]
+    ;; the state is zero: the bytes past the calldata are
+    push 800                                ; [800, p, len, back]
+    calldatasize                            ; [size, 800, p, len, back]
+    push KECCAK_A                           ; [KECCAK_A, size, 800, p, len, back]
+    calldatacopy                            ; [p, len, back]
+    ;; the padding: zeros after the message, then 0x1f after it
+    dup2                                    ; [len, p, len, back]
+    dup2                                    ; [p, len, p, len, back]
+    add                                     ; [end, p, len, back]
+    push 136                                ; [136, end, p, len, back]
+    calldatasize                            ; [size, 136, end, p, len, back]
+    dup3                                    ; [end, size, 136, end, p, len, back]
+    calldatacopy                            ; [end, p, len, back]
+    push 0x1f                               ; [0x1f, end, p, len, back]
+    dup2                                    ; [end, 0x1f, end, p, len, back]
+    mstore8                                 ; [end, p, len, back]
+    ;; stop, where the last block ends: p + 136 (len / 136 + 1)
+    swap2                                   ; [len, p, end, back]
+    push 136                                ; [136, len, p, end, back]
+    swap1                                   ; [len, 136, p, end, back]
+    div                                     ; [len / 136, p, end, back]
+    push 1                                  ; [1, len / 136, p, end, back]
+    add                                     ; [blocks, p, end, back]
+    push 136                                ; [136, blocks, p, end, back]
+    mul                                     ; [136 blocks, p, end, back]
+    dup2                                    ; [p, 136 blocks, p, end, back]
+    add                                     ; [stop, p, end, back]
+    ;; 0x80 in the last byte of the last block, which is the byte 0x1f if the message ends one byte before a block does
+    push 1                                  ; [1, stop, p, end, back]
+    dup2                                    ; [stop, 1, stop, p, end, back]
+    sub                                     ; [last, stop, p, end, back]
+    dup1                                    ; [last, last, stop, p, end, back]
+    mload                                   ; [word, last, stop, p, end, back]
+    push 248                                ; [248, word, last, stop, p, end, back]
+    shr                                     ; [byte, last, stop, p, end, back]
+    push 0x80                               ; [0x80, byte, last, stop, p, end, back]
+    or                                      ; [byte | 0x80, last, stop, p, end, back]
+    swap1                                   ; [last, byte | 0x80, stop, p, end, back]
+    mstore8                                 ; [stop, p, end, back]
+    swap2                                   ; [end, p, stop, back]
+    pop                                     ; [p, stop, back]
+ShakeBlock:                                 ; [p, stop, back]
+    push @ShakeAbsorbed                     ; [@ShakeAbsorbed, p, stop, back]
+    dup2                                    ; [p, @ShakeAbsorbed, p, stop, back]
+    jump @Absorb                            ; [p, @ShakeAbsorbed, p, stop, back]
+ShakeAbsorbed:                              ; [p, stop, back]
+    push @ShakeNext                         ; [@ShakeNext, p, stop, back]
+    jump @KeccakF                           ; [@ShakeNext, p, stop, back]
+ShakeNext:                                  ; [p, stop, back]
+    push 136                                ; [136, p, stop, back]
+    add                                     ; [p, stop, back]
+    dup2                                    ; [stop, p, stop, back]
+    dup2                                    ; [p, stop, p, stop, back]
+    lt                                      ; [p < stop, p, stop, back]
+    jumpi @ShakeBlock                       ; [p, stop, back]
+    pop                                     ; [stop, back]
+    pop                                     ; [back]
+    jump                                    ; []
+}
+;;; %Output(i): the bytes 32 i to 32 i + 31 of the output, as a word: the high lanes of four words of the state,
+;;; each at its place, and the bytes of each reversed.
+#define %Output(i) {                        ; [..]
+    push @swapped                           ; [@swapped, ..]
+    push KECCAK_A + 32*(4*$i)               ; [KECCAK_A + 32*(4*$i), @swapped, ..]
+    mload                                   ; [lanes, @swapped, ..]
+    push TOP64                              ; [TOP64, lanes, @swapped, ..]
+    and                                     ; [w, @swapped, ..]
+    push KECCAK_A + 32*(4*$i + 1)           ; [KECCAK_A + 32*(4*$i + 1), w, @swapped, ..]
+    mload                                   ; [lanes, w, @swapped, ..]
+    push 64                                 ; [64, lanes, w, @swapped, ..]
+    shr                                     ; [lanes >> 64, w, @swapped, ..]
+    push M64 << 128                         ; [M64 << 128, lanes >> 64, w, @swapped, ..]
+    and                                     ; [lane, w, @swapped, ..]
+    or                                      ; [w, @swapped, ..]
+    push KECCAK_A + 32*(4*$i + 2)           ; [KECCAK_A + 32*(4*$i + 2), w, @swapped, ..]
+    mload                                   ; [lanes, w, @swapped, ..]
+    push 128                                ; [128, lanes, w, @swapped, ..]
+    shr                                     ; [lanes >> 128, w, @swapped, ..]
+    push M64 << 64                          ; [M64 << 64, lanes >> 128, w, @swapped, ..]
+    and                                     ; [lane, w, @swapped, ..]
+    or                                      ; [w, @swapped, ..]
+    push KECCAK_A + 32*(4*$i + 3)           ; [KECCAK_A + 32*(4*$i + 3), w, @swapped, ..]
+    mload                                   ; [lanes, w, @swapped, ..]
+    push 192                                ; [192, lanes, w, @swapped, ..]
+    shr                                     ; [lanes >> 192, w, @swapped, ..]
+    or                                      ; [w, @swapped, ..]
+    jump @Swap8                             ; [w, @swapped, ..]
+swapped:                                    ; [bytes, ..]
+}
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; The NTT.
+;;; A polynomial is 64 words at WORK: the coefficient n is the lane n mod 4 of the word n / 4, and the word J is at
+;;; WORK_END - 32 (J + 1): the polynomial is the number that is the sum of its coefficients times 2^(64 n), written
+;;; in 2048 bytes. So a butterfly of two coefficients that are 4 or more apart is one of two words, on their four
+;;; lanes at once, with one zeta: the product of a word by zeta (below 2^23 by a lane below 2^32), %Mont, a sum and
+;;; a difference. Nothing is reduced further between the layers: each adds at most 2 Q to a coefficient, and the
+;;; coefficients, which enter below 2^24, stay below 2^24 + 16 Q, which is below 2^29.
+;;;
+;;; The zetas are in Montgomery form (zeta 2^32 mod Q), so that %Mont of a product by one is the product modulo Q.
+;;; They are in a table in the order in which the code uses them, which is that of the addresses: the words of a
+;;; block J of a layer are at lower addresses than those of the block J - 1.
+;;;
+;;; NttFwd: Algorithm 41 of FIPS 204. Its layers of length 128 to 4 pair the words at pb and pb + D, D being 1024 to
+;;; 32 bytes: the word at pb is the coefficient w[j + len] of the standard, the word at pb + D its w[j]. Its layers
+;;; of length 2 and 1 are inside a word, and are done together, word by word: an entry of the table has the zeta of
+;;; the word's block of length 2 at its bit 192 and the two of its blocks of length 1 at the bits 0 and 128, where
+;;; the product by each leaves the two halves of the word apart.
+#define %NttFwdRoutine {
+NttFwd:                                     ; [back]
+    push ZETAS_FWD                          ; [zp, back]
+    push 1024                               ; [D, zp, back]
+FwdLayer:                                   ; [D, zp, back]
+    push WORK                               ; [pb, D, zp, back]
+FwdBlock:                                   ; [pb, D, zp, back]
+    ;; the zeta of the block, 4 bytes of the table
+    dup3                                    ; [zp, pb, D, zp, back]
+    mload                                   ; [word, pb, D, zp, back]
+    push 224                                ; [224, word, pb, D, zp, back]
+    shr                                     ; [zeta, pb, D, zp, back]
+    swap3                                   ; [zp, pb, D, zeta, back]
+    push 4                                  ; [4, zp, pb, D, zeta, back]
+    add                                     ; [zp, pb, D, zeta, back]
+    swap3                                   ; [zeta, pb, D, zp, back]
+    dup3                                    ; [D, zeta, pb, D, zp, back]
+    dup3                                    ; [pb, D, zeta, pb, D, zp, back]
+    add                                     ; [end, zeta, pb, D, zp, back]
+    swap2                                   ; [pb, zeta, end, D, zp, back]
+FwdWord:                                    ; [pb, zeta, end, D, zp, back]
+    ;; t = zeta b
+    dup1                                    ; [pb, pb, zeta, end, D, zp, back]
+    mload                                   ; [b, pb, zeta, end, D, zp, back]
+    dup3                                    ; [zeta, b, pb, zeta, end, D, zp, back]
+    mul                                     ; [zeta b, pb, zeta, end, D, zp, back]
+    %Mont                                   ; [t, pb, zeta, end, D, zp, back]
+    ;; a + t, where a is
+    dup5                                    ; [D, t, pb, zeta, end, D, zp, back]
+    dup3                                    ; [pb, D, t, pb, zeta, end, D, zp, back]
+    add                                     ; [pa, t, pb, zeta, end, D, zp, back]
+    dup1                                    ; [pa, pa, t, pb, zeta, end, D, zp, back]
+    mload                                   ; [a, pa, t, pb, zeta, end, D, zp, back]
+    dup3                                    ; [t, a, pa, t, pb, zeta, end, D, zp, back]
+    dup2                                    ; [a, t, a, pa, t, pb, zeta, end, D, zp, back]
+    add                                     ; [a + t, a, pa, t, pb, zeta, end, D, zp, back]
+    dup3                                    ; [pa, a + t, a, pa, t, pb, zeta, end, D, zp, back]
+    mstore                                  ; [a, pa, t, pb, zeta, end, D, zp, back]
+    ;; a - t, with 2 Q in each lane, where b is
+    swap1                                   ; [pa, a, t, pb, zeta, end, D, zp, back]
+    pop                                     ; [a, t, pb, zeta, end, D, zp, back]
+    push Lanes(2 * Q)                       ; [Lanes(2 * Q), a, t, pb, zeta, end, D, zp, back]
+    add                                     ; [a + 2 Q, t, pb, zeta, end, D, zp, back]
+    sub                                     ; [a - t, pb, zeta, end, D, zp, back]
+    dup2                                    ; [pb, a - t, pb, zeta, end, D, zp, back]
+    mstore                                  ; [pb, zeta, end, D, zp, back]
+    push 32                                 ; [32, pb, zeta, end, D, zp, back]
+    add                                     ; [pb, zeta, end, D, zp, back]
+    dup3                                    ; [end, pb, zeta, end, D, zp, back]
+    dup2                                    ; [pb, end, pb, zeta, end, D, zp, back]
+    lt                                      ; [pb < end, pb, zeta, end, D, zp, back]
+    jumpi @FwdWord                          ; [pb, zeta, end, D, zp, back]
+    ;; the next block is after the words that this one was paired with
+    swap1                                   ; [zeta, pb, end, D, zp, back]
+    pop                                     ; [pb, end, D, zp, back]
+    swap1                                   ; [end, pb, D, zp, back]
+    pop                                     ; [pb, D, zp, back]
+    dup2                                    ; [D, pb, D, zp, back]
+    add                                     ; [pb, D, zp, back]
+    push WORK_END                           ; [WORK_END, pb, D, zp, back]
+    dup2                                    ; [pb, WORK_END, pb, D, zp, back]
+    lt                                      ; [pb < WORK_END, pb, D, zp, back]
+    jumpi @FwdBlock                         ; [pb, D, zp, back]
+    pop                                     ; [D, zp, back]
+    push 1                                  ; [1, D, zp, back]
+    shr                                     ; [D, zp, back]
+    dup1                                    ; [D, D, zp, back]
+    push 16                                 ; [16, D, D, zp, back]
+    lt                                      ; [16 < D, D, zp, back]
+    jumpi @FwdLayer                         ; [D, zp, back]
+    pop                                     ; [zp, back]
+    ;; the layers of length 2 and 1: zp is at the entries of the words, which follow the zetas of the blocks
+    push WORK                               ; [p, zp, back]
+FwdInside:                                  ; [p, zp, back]
+    dup2                                    ; [zp, p, zp, back]
+    mload                                   ; [e, p, zp, back]
+    dup2                                    ; [p, e, p, zp, back]
+    mload                                   ; [w, e, p, zp, back]
+    ;; length 2: the high half of the word times the zeta at bit 192 of the entry
+    dup1                                    ; [w, w, e, p, zp, back]
+    push M128                               ; [M128, w, w, e, p, zp, back]
+    and                                     ; [lo, w, e, p, zp, back]
+    swap1                                   ; [w, lo, e, p, zp, back]
+    push 128                                ; [128, w, lo, e, p, zp, back]
+    shr                                     ; [hi, lo, e, p, zp, back]
+    dup3                                    ; [e, hi, lo, e, p, zp, back]
+    push 192                                ; [192, e, hi, lo, e, p, zp, back]
+    shr                                     ; [zeta, hi, lo, e, p, zp, back]
+    mul                                     ; [zeta hi, lo, e, p, zp, back]
+    %Mont                                   ; [t, lo, e, p, zp, back]
+    dup1                                    ; [t, t, lo, e, p, zp, back]
+    dup3                                    ; [lo, t, t, lo, e, p, zp, back]
+    add                                     ; [lo', t, lo, e, p, zp, back]
+    swap2                                   ; [lo, t, lo', e, p, zp, back]
+    push 2 * Q * (1 + (1 << 64))            ; [2 * Q * (1 + (1 << 64)), lo, t, lo', e, p, zp, back]
+    add                                     ; [lo + 2 Q, t, lo', e, p, zp, back]
+    sub                                     ; [hi', lo', e, p, zp, back]
+    ;; length 1: the high lane of each half times its zeta, the two products 128 bits apart
+    dup1                                    ; [hi', hi', lo', e, p, zp, back]
+    push 64                                 ; [64, hi', hi', lo', e, p, zp, back]
+    shr                                     ; [b3, hi', lo', e, p, zp, back]
+    dup4                                    ; [e, b3, hi', lo', e, p, zp, back]
+    push M64 << 128                         ; [M64 << 128, e, b3, hi', lo', e, p, zp, back]
+    and                                     ; [zeta3 << 128, b3, hi', lo', e, p, zp, back]
+    mul                                     ; [T3 << 128, hi', lo', e, p, zp, back]
+    dup3                                    ; [lo', T3 << 128, hi', lo', e, p, zp, back]
+    push 64                                 ; [64, lo', T3 << 128, hi', lo', e, p, zp, back]
+    shr                                     ; [b1, T3 << 128, hi', lo', e, p, zp, back]
+    dup5                                    ; [e, b1, T3 << 128, hi', lo', e, p, zp, back]
+    push M64                                ; [M64, e, b1, T3 << 128, hi', lo', e, p, zp, back]
+    and                                     ; [zeta1, b1, T3 << 128, hi', lo', e, p, zp, back]
+    mul                                     ; [T1, T3 << 128, hi', lo', e, p, zp, back]
+    add                                     ; [T, hi', lo', e, p, zp, back]
+    %Mont                                   ; [r, hi', lo', e, p, zp, back]
+    ;; the low lane of each half, 128 bits apart
+    swap2                                   ; [lo', hi', r, e, p, zp, back]
+    push M64                                ; [M64, lo', hi', r, e, p, zp, back]
+    and                                     ; [a1, hi', r, e, p, zp, back]
+    swap1                                   ; [hi', a1, r, e, p, zp, back]
+    push M64                                ; [M64, hi', a1, r, e, p, zp, back]
+    and                                     ; [a3, a1, r, e, p, zp, back]
+    push 128                                ; [128, a3, a1, r, e, p, zp, back]
+    shl                                     ; [a3 << 128, a1, r, e, p, zp, back]
+    or                                      ; [A, r, e, p, zp, back]
+    ;; A + r are the coefficients 0 and 2 of the word, A - r its 1 and 3
+    dup2                                    ; [r, A, r, e, p, zp, back]
+    dup2                                    ; [A, r, A, r, e, p, zp, back]
+    add                                     ; [even, A, r, e, p, zp, back]
+    swap2                                   ; [r, A, even, e, p, zp, back]
+    swap1                                   ; [A, r, even, e, p, zp, back]
+    push 2 * Q * (1 + (1 << 128))           ; [2 * Q * (1 + (1 << 128)), A, r, even, e, p, zp, back]
+    add                                     ; [A + 2 Q, r, even, e, p, zp, back]
+    sub                                     ; [odd, even, e, p, zp, back]
+    push 64                                 ; [64, odd, even, e, p, zp, back]
+    shl                                     ; [odd << 64, even, e, p, zp, back]
+    or                                      ; [w, e, p, zp, back]
+    dup3                                    ; [p, w, e, p, zp, back]
+    mstore                                  ; [e, p, zp, back]
+    pop                                     ; [p, zp, back]
+    push 32                                 ; [32, p, zp, back]
+    add                                     ; [p, zp, back]
+    swap1                                   ; [zp, p, back]
+    push 32                                 ; [32, zp, p, back]
+    add                                     ; [zp, p, back]
+    swap1                                   ; [p, zp, back]
+    dup1                                    ; [p, p, zp, back]
+    push WORK_END                           ; [WORK_END, p, p, zp, back]
+    gt                                      ; [p < WORK_END, p, zp, back]
+    jumpi @FwdInside                        ; [p, zp, back]
+    pop                                     ; [zp, back]
+    pop                                     ; [back]
+    jump                                    ; []
+}
+;;; NttInv: Algorithm 42, on accumulators. A lane that enters is below Q 2^32 and is first reduced (%Mont): what it
+;;; then holds, below 2 Q, is the coefficient that the standard's algorithm is given. The layers of length 1 and 2
+;;; are inside a word; those of length 4 to 128 pair words. A butterfly is a + b and (a - b) zeta, where zeta is
+;;; minus the zeta of the standard's table: a + b is not reduced, so a coefficient is below 2^(s + 1) Q after s
+;;; layers, and the difference is taken with that bound of b, C, in each lane: it is below 2^32 through the 8
+;;; layers (2^9 Q is). The last pass multiplies by 1 / 256 and leaves each coefficient in [0, Q).
+#define %NttInvRoutine {
+NttInv:                                     ; [back]
+    push ZETAS_INV                          ; [zp, back]
+    push WORK                               ; [p, zp, back]
+InvInside:                                  ; [p, zp, back]
+    dup2                                    ; [zp, p, zp, back]
+    mload                                   ; [e, p, zp, back]
+    dup2                                    ; [p, e, p, zp, back]
+    mload                                   ; [acc, e, p, zp, back]
+    %Mont                                   ; [w, e, p, zp, back]
+    ;; length 1: the lanes 0 and 2 are a, the lanes 1 and 3 are b
+    dup1                                    ; [w, w, e, p, zp, back]
+    push M64 * (1 + (1 << 128))             ; [M64 * (1 + (1 << 128)), w, w, e, p, zp, back]
+    and                                     ; [A, w, e, p, zp, back]
+    swap1                                   ; [w, A, e, p, zp, back]
+    push 64                                 ; [64, w, A, e, p, zp, back]
+    shr                                     ; [w >> 64, A, e, p, zp, back]
+    push M64 * (1 + (1 << 128))             ; [M64 * (1 + (1 << 128)), w >> 64, A, e, p, zp, back]
+    and                                     ; [B, A, e, p, zp, back]
+    dup1                                    ; [B, B, A, e, p, zp, back]
+    dup3                                    ; [A, B, B, A, e, p, zp, back]
+    add                                     ; [A + B, B, A, e, p, zp, back]
+    swap2                                   ; [A, B, A + B, e, p, zp, back]
+    push 2 * Q * (1 + (1 << 128))           ; [2 * Q * (1 + (1 << 128)), A, B, A + B, e, p, zp, back]
+    add                                     ; [A + 2 Q, B, A + B, e, p, zp, back]
+    sub                                     ; [d, A + B, e, p, zp, back]
+    dup1                                    ; [d, d, A + B, e, p, zp, back]
+    push M64                                ; [M64, d, d, A + B, e, p, zp, back]
+    and                                     ; [d0, d, A + B, e, p, zp, back]
+    dup4                                    ; [e, d0, d, A + B, e, p, zp, back]
+    push M64                                ; [M64, e, d0, d, A + B, e, p, zp, back]
+    and                                     ; [zeta1, d0, d, A + B, e, p, zp, back]
+    mul                                     ; [T1, d, A + B, e, p, zp, back]
+    swap1                                   ; [d, T1, A + B, e, p, zp, back]
+    push 128                                ; [128, d, T1, A + B, e, p, zp, back]
+    shr                                     ; [d2, T1, A + B, e, p, zp, back]
+    dup4                                    ; [e, d2, T1, A + B, e, p, zp, back]
+    push M64 << 128                         ; [M64 << 128, e, d2, T1, A + B, e, p, zp, back]
+    and                                     ; [zeta3 << 128, d2, T1, A + B, e, p, zp, back]
+    mul                                     ; [T3 << 128, T1, A + B, e, p, zp, back]
+    add                                     ; [T, A + B, e, p, zp, back]
+    %Mont                                   ; [r, A + B, e, p, zp, back]
+    push 64                                 ; [64, r, A + B, e, p, zp, back]
+    shl                                     ; [r << 64, A + B, e, p, zp, back]
+    or                                      ; [w, e, p, zp, back]
+    ;; length 2: the low half is a, the high half is b
+    dup1                                    ; [w, w, e, p, zp, back]
+    push M128                               ; [M128, w, w, e, p, zp, back]
+    and                                     ; [lo, w, e, p, zp, back]
+    swap1                                   ; [w, lo, e, p, zp, back]
+    push 128                                ; [128, w, lo, e, p, zp, back]
+    shr                                     ; [hi, lo, e, p, zp, back]
+    dup1                                    ; [hi, hi, lo, e, p, zp, back]
+    dup3                                    ; [lo, hi, hi, lo, e, p, zp, back]
+    add                                     ; [lo + hi, hi, lo, e, p, zp, back]
+    swap2                                   ; [lo, hi, lo + hi, e, p, zp, back]
+    push 4 * Q * (1 + (1 << 64))            ; [4 * Q * (1 + (1 << 64)), lo, hi, lo + hi, e, p, zp, back]
+    add                                     ; [lo + 4 Q, hi, lo + hi, e, p, zp, back]
+    sub                                     ; [d, lo + hi, e, p, zp, back]
+    dup3                                    ; [e, d, lo + hi, e, p, zp, back]
+    push 192                                ; [192, e, d, lo + hi, e, p, zp, back]
+    shr                                     ; [zeta, d, lo + hi, e, p, zp, back]
+    mul                                     ; [zeta d, lo + hi, e, p, zp, back]
+    %Mont                                   ; [t, lo + hi, e, p, zp, back]
+    push 128                                ; [128, t, lo + hi, e, p, zp, back]
+    shl                                     ; [t << 128, lo + hi, e, p, zp, back]
+    or                                      ; [w, e, p, zp, back]
+    dup3                                    ; [p, w, e, p, zp, back]
+    mstore                                  ; [e, p, zp, back]
+    pop                                     ; [p, zp, back]
+    push 32                                 ; [32, p, zp, back]
+    add                                     ; [p, zp, back]
+    swap1                                   ; [zp, p, back]
+    push 32                                 ; [32, zp, p, back]
+    add                                     ; [zp, p, back]
+    swap1                                   ; [p, zp, back]
+    dup1                                    ; [p, p, zp, back]
+    push WORK_END                           ; [WORK_END, p, p, zp, back]
+    gt                                      ; [p < WORK_END, p, zp, back]
+    jumpi @InvInside                        ; [p, zp, back]
+    pop                                     ; [zp, back]
+    ;; the layers of length 4 to 128
+    push Lanes(8 * Q)                       ; [C, zp, back]
+    push 32                                 ; [D, C, zp, back]
+InvLayer:                                   ; [D, C, zp, back]
+    push WORK                               ; [pb, D, C, zp, back]
+InvBlock:                                   ; [pb, D, C, zp, back]
+    dup4                                    ; [zp, pb, D, C, zp, back]
+    mload                                   ; [word, pb, D, C, zp, back]
+    push 224                                ; [224, word, pb, D, C, zp, back]
+    shr                                     ; [zeta, pb, D, C, zp, back]
+    swap4                                   ; [zp, pb, D, C, zeta, back]
+    push 4                                  ; [4, zp, pb, D, C, zeta, back]
+    add                                     ; [zp, pb, D, C, zeta, back]
+    swap4                                   ; [zeta, pb, D, C, zp, back]
+    dup3                                    ; [D, zeta, pb, D, C, zp, back]
+    dup3                                    ; [pb, D, zeta, pb, D, C, zp, back]
+    add                                     ; [end, zeta, pb, D, C, zp, back]
+    swap2                                   ; [pb, zeta, end, D, C, zp, back]
+InvWord:                                    ; [pb, zeta, end, D, C, zp, back]
+    dup1                                    ; [pb, pb, zeta, end, D, C, zp, back]
+    mload                                   ; [b, pb, zeta, end, D, C, zp, back]
+    dup5                                    ; [D, b, pb, zeta, end, D, C, zp, back]
+    dup3                                    ; [pb, D, b, pb, zeta, end, D, C, zp, back]
+    add                                     ; [pa, b, pb, zeta, end, D, C, zp, back]
+    dup1                                    ; [pa, pa, b, pb, zeta, end, D, C, zp, back]
+    mload                                   ; [a, pa, b, pb, zeta, end, D, C, zp, back]
+    ;; a + b, where a is
+    dup3                                    ; [b, a, pa, b, pb, zeta, end, D, C, zp, back]
+    dup2                                    ; [a, b, a, pa, b, pb, zeta, end, D, C, zp, back]
+    add                                     ; [a + b, a, pa, b, pb, zeta, end, D, C, zp, back]
+    dup3                                    ; [pa, a + b, a, pa, b, pb, zeta, end, D, C, zp, back]
+    mstore                                  ; [a, pa, b, pb, zeta, end, D, C, zp, back]
+    ;; (a - b) zeta, where b is
+    swap1                                   ; [pa, a, b, pb, zeta, end, D, C, zp, back]
+    pop                                     ; [a, b, pb, zeta, end, D, C, zp, back]
+    dup7                                    ; [C, a, b, pb, zeta, end, D, C, zp, back]
+    add                                     ; [a + C, b, pb, zeta, end, D, C, zp, back]
+    sub                                     ; [a - b, pb, zeta, end, D, C, zp, back]
+    dup3                                    ; [zeta, a - b, pb, zeta, end, D, C, zp, back]
+    mul                                     ; [zeta (a - b), pb, zeta, end, D, C, zp, back]
+    %Mont                                   ; [t, pb, zeta, end, D, C, zp, back]
+    dup2                                    ; [pb, t, pb, zeta, end, D, C, zp, back]
+    mstore                                  ; [pb, zeta, end, D, C, zp, back]
+    push 32                                 ; [32, pb, zeta, end, D, C, zp, back]
+    add                                     ; [pb, zeta, end, D, C, zp, back]
+    dup3                                    ; [end, pb, zeta, end, D, C, zp, back]
+    dup2                                    ; [pb, end, pb, zeta, end, D, C, zp, back]
+    lt                                      ; [pb < end, pb, zeta, end, D, C, zp, back]
+    jumpi @InvWord                          ; [pb, zeta, end, D, C, zp, back]
+    swap1                                   ; [zeta, pb, end, D, C, zp, back]
+    pop                                     ; [pb, end, D, C, zp, back]
+    swap1                                   ; [end, pb, D, C, zp, back]
+    pop                                     ; [pb, D, C, zp, back]
+    dup2                                    ; [D, pb, D, C, zp, back]
+    add                                     ; [pb, D, C, zp, back]
+    push WORK_END                           ; [WORK_END, pb, D, C, zp, back]
+    dup2                                    ; [pb, WORK_END, pb, D, C, zp, back]
+    lt                                      ; [pb < WORK_END, pb, D, C, zp, back]
+    jumpi @InvBlock                         ; [pb, D, C, zp, back]
+    pop                                     ; [D, C, zp, back]
+    swap1                                   ; [C, D, zp, back]
+    push 1                                  ; [1, C, D, zp, back]
+    shl                                     ; [C, D, zp, back]
+    swap1                                   ; [D, C, zp, back]
+    push 1                                  ; [1, D, C, zp, back]
+    shl                                     ; [D, C, zp, back]
+    dup1                                    ; [D, D, C, zp, back]
+    push 2048                               ; [2048, D, D, C, zp, back]
+    gt                                      ; [D < 2048, D, C, zp, back]
+    jumpi @InvLayer                         ; [D, C, zp, back]
+    pop                                     ; [C, zp, back]
+    pop                                     ; [zp, back]
+    pop                                     ; [back]
+    ;; times 1 / 256, and Q less where the lane is not below Q
+    push WORK                               ; [p, back]
+InvLast:                                    ; [p, back]
+    dup1                                    ; [p, p, back]
+    mload                                   ; [w, p, back]
+    push INV256                             ; [INV256, w, p, back]
+    mul                                     ; [w R / 256, p, back]
+    %Mont                                   ; [y, p, back]
+    dup1                                    ; [y, y, p, back]
+    push Lanes(R - Q)                       ; [Lanes(R - Q), y, y, p, back]
+    add                                     ; [y + R - Q, y, p, back]
+    push 32                                 ; [32, y + R - Q, y, p, back]
+    shr                                     ; [carries, y, p, back]
+    push ONES                               ; [ONES, carries, y, p, back]
+    and                                     ; [y >= Q, y, p, back]
+    push Q                                  ; [Q, y >= Q, y, p, back]
+    mul                                     ; [Q or 0, y, p, back]
+    swap1                                   ; [y, Q or 0, p, back]
+    sub                                     ; [y, p, back]
+    dup2                                    ; [p, y, p, back]
+    mstore                                  ; [p, back]
+    push 32                                 ; [32, p, back]
+    add                                     ; [p, back]
+    dup1                                    ; [p, p, back]
+    push WORK_END                           ; [WORK_END, p, p, back]
+    gt                                      ; [p < WORK_END, p, back]
+    jumpi @InvLast                          ; [p, back]
+    pop                                     ; [back]
+    jump                                    ; []
+}
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; Products of coefficients.
+;;; The products of the verification are of two polynomials in the NTT domain, coefficient by coefficient: those of
+;;; the matrix A by z, and c by t1 2^d. One factor is given 3 bytes a coefficient (the bytes of SHAKE128 that A is
+;;; sampled from are; c is written so), the other is written 5 bytes a coefficient, and the products are added to
+;;; accumulators of 8 bytes a coefficient. All three are numbers written in memory as the polynomials at WORK are:
+;;; the coefficient n is the bits 24 n, 40 n or 64 n and up, so that it is at the address end - 3 (n + 1), end - 5 (n +
+;;; 1) or end - 8 (n + 1), and a word read at end - 3 n - 32, end - 5 n - 32 or end - 8 n - 32 has the coefficient n
+;;; at its bit 0 and the next ones above it.
+;;;
+;;; Pack5: the polynomial at WORK, each coefficient times 2^32 modulo Q and below 2 Q (%Mont of its product by 2^64
+;;; mod Q), written 5 bytes a coefficient; o is where the word of the coefficients 0 to 3 is written, 32 bytes
+;;; before the end. A word is written for every four coefficients, 20 bytes after 12 zeros, in the order of the
+;;; coefficients: the zeros fall where the next word is then written, and those of the last one on the 12 bytes
+;;; before the polynomial.
+#define %Pack5Routine {
+Pack5:                                      ; [o, back]
+    push WORK_END - 32                      ; [p, o, back]
+Pack5Word:                                  ; [p, o, back]
+    dup1                                    ; [p, p, o, back]
+    mload                                   ; [w, p, o, back]
+    push R2                                 ; [R2, w, p, o, back]
+    mul                                     ; [w R^2, p, o, back]
+    %Mont                                   ; [y, p, o, back]
+    ;; the lanes, 64 bits apart, to 40 bits apart
+    dup1                                    ; [y, y, p, o, back]
+    push M64                                ; [M64, y, y, p, o, back]
+    and                                     ; [x, y, p, o, back]
+    dup2                                    ; [y, x, y, p, o, back]
+    push 24                                 ; [24, y, x, y, p, o, back]
+    shr                                     ; [y >> 24, x, y, p, o, back]
+    push M40 << 40                          ; [M40 << 40, y >> 24, x, y, p, o, back]
+    and                                     ; [lane 1, x, y, p, o, back]
+    or                                      ; [x, y, p, o, back]
+    dup2                                    ; [y, x, y, p, o, back]
+    push 48                                 ; [48, y, x, y, p, o, back]
+    shr                                     ; [y >> 48, x, y, p, o, back]
+    push M40 << 80                          ; [M40 << 80, y >> 48, x, y, p, o, back]
+    and                                     ; [lane 2, x, y, p, o, back]
+    or                                      ; [x, y, p, o, back]
+    swap1                                   ; [y, x, p, o, back]
+    push 72                                 ; [72, y, x, p, o, back]
+    shr                                     ; [y >> 72, x, p, o, back]
+    push M40 << 120                         ; [M40 << 120, y >> 72, x, p, o, back]
+    and                                     ; [lane 3, x, p, o, back]
+    or                                      ; [x, p, o, back]
+    dup3                                    ; [o, x, p, o, back]
+    mstore                                  ; [p, o, back]
+    swap1                                   ; [o, p, back]
+    push 20                                 ; [20, o, p, back]
+    swap1                                   ; [o, 20, p, back]
+    sub                                     ; [o, p, back]
+    swap1                                   ; [p, o, back]
+    push 32                                 ; [32, p, o, back]
+    swap1                                   ; [p, 32, o, back]
+    sub                                     ; [p, o, back]
+    push WORK - 32                          ; [WORK - 32, p, o, back]
+    dup2                                    ; [p, WORK - 32, p, o, back]
+    gt                                      ; [p >= WORK, p, o, back]
+    jumpi @Pack5Word                        ; [p, o, back]
+    pop                                     ; [o, back]
+    pop                                     ; [back]
+    jump                                    ; []
+}
+;;; %Mac8: eight products, added to their accumulators. V has eight coefficients of 23 bits, 24 bits apart (the bit
+;;; 23 of each is not read); pz is where the word of the other factor is for the first of them, and pa where that of
+;;; its accumulator is. Four are done at a time, by two products of words. The coefficients 0 and 2 of V (at the bits
+;;; 0 and 48) times the coefficients 0 and 2 of the other factor (at 0 and 80): the two products wanted are at 0 and
+;;; 128, the low bits of the lanes 0 and 2, and the two others at 48 and 80, clear of the 48 bits kept at 0 and at
+;;; 128. The coefficients 1 and 3 (at 24 and 72, and at 40 and 120): the products wanted are at 64 and 192, the
+;;; others at 112 and 144. A product is below 2^23 2 Q, which is below 2^48.
+#define %Mac8 {                             ; [V, pz, pa, ..]
+    ;; the coefficients 0 to 3
+    dup2                                    ; [pz, V, pz, pa, ..]
+    mload                                   ; [z, V, pz, pa, ..]
+    dup1                                    ; [z, z, V, pz, pa, ..]
+    push Z02                                ; [Z02, z, z, V, pz, pa, ..]
+    and                                     ; [z0 z2, z, V, pz, pa, ..]
+    dup3                                    ; [V, z0 z2, z, V, pz, pa, ..]
+    push C02                                ; [C02, V, z0 z2, z, V, pz, pa, ..]
+    and                                     ; [c0 c2, z0 z2, z, V, pz, pa, ..]
+    mul                                     ; [products, z, V, pz, pa, ..]
+    push P02                                ; [P02, products, z, V, pz, pa, ..]
+    and                                     ; [p0 p2, z, V, pz, pa, ..]
+    swap1                                   ; [z, p0 p2, V, pz, pa, ..]
+    push Z13                                ; [Z13, z, p0 p2, V, pz, pa, ..]
+    and                                     ; [z1 z3, p0 p2, V, pz, pa, ..]
+    dup3                                    ; [V, z1 z3, p0 p2, V, pz, pa, ..]
+    push C13                                ; [C13, V, z1 z3, p0 p2, V, pz, pa, ..]
+    and                                     ; [c1 c3, z1 z3, p0 p2, V, pz, pa, ..]
+    mul                                     ; [products, p0 p2, V, pz, pa, ..]
+    push P13                                ; [P13, products, p0 p2, V, pz, pa, ..]
+    and                                     ; [p1 p3, p0 p2, V, pz, pa, ..]
+    add                                     ; [p, V, pz, pa, ..]
+    dup4                                    ; [pa, p, V, pz, pa, ..]
+    mload                                   ; [acc, p, V, pz, pa, ..]
+    add                                     ; [acc, V, pz, pa, ..]
+    dup4                                    ; [pa, acc, V, pz, pa, ..]
+    mstore                                  ; [V, pz, pa, ..]
+    ;; the coefficients 4 to 7: 12 bytes further in V, 20 in the other factor, 32 in the accumulators
+    push 96                                 ; [96, V, pz, pa, ..]
+    shr                                     ; [V >> 96, pz, pa, ..]
+    push 20                                 ; [20, V >> 96, pz, pa, ..]
+    dup3                                    ; [pz, 20, V >> 96, pz, pa, ..]
+    sub                                     ; [pz - 20, V >> 96, pz, pa, ..]
+    mload                                   ; [z, V >> 96, pz, pa, ..]
+    dup1                                    ; [z, z, V >> 96, pz, pa, ..]
+    push Z02                                ; [Z02, z, z, V >> 96, pz, pa, ..]
+    and                                     ; [z0 z2, z, V >> 96, pz, pa, ..]
+    dup3                                    ; [V >> 96, z0 z2, z, V >> 96, pz, pa, ..]
+    push C02                                ; [C02, V >> 96, z0 z2, z, V >> 96, pz, pa, ..]
+    and                                     ; [c0 c2, z0 z2, z, V >> 96, pz, pa, ..]
+    mul                                     ; [products, z, V >> 96, pz, pa, ..]
+    push P02                                ; [P02, products, z, V >> 96, pz, pa, ..]
+    and                                     ; [p0 p2, z, V >> 96, pz, pa, ..]
+    swap1                                   ; [z, p0 p2, V >> 96, pz, pa, ..]
+    push Z13                                ; [Z13, z, p0 p2, V >> 96, pz, pa, ..]
+    and                                     ; [z1 z3, p0 p2, V >> 96, pz, pa, ..]
+    swap2                                   ; [V >> 96, p0 p2, z1 z3, pz, pa, ..]
+    push C13                                ; [C13, V >> 96, p0 p2, z1 z3, pz, pa, ..]
+    and                                     ; [c1 c3, p0 p2, z1 z3, pz, pa, ..]
+    swap1                                   ; [p0 p2, c1 c3, z1 z3, pz, pa, ..]
+    swap2                                   ; [z1 z3, c1 c3, p0 p2, pz, pa, ..]
+    mul                                     ; [products, p0 p2, pz, pa, ..]
+    push P13                                ; [P13, products, p0 p2, pz, pa, ..]
+    and                                     ; [p1 p3, p0 p2, pz, pa, ..]
+    add                                     ; [p, pz, pa, ..]
+    push 32                                 ; [32, p, pz, pa, ..]
+    dup4                                    ; [pa, 32, p, pz, pa, ..]
+    sub                                     ; [pa - 32, p, pz, pa, ..]
+    swap1                                   ; [p, pa - 32, pz, pa, ..]
+    dup2                                    ; [pa - 32, p, pa - 32, pz, pa, ..]
+    mload                                   ; [acc, p, pa - 32, pz, pa, ..]
+    add                                     ; [acc, pa - 32, pz, pa, ..]
+    swap1                                   ; [pa - 32, acc, pz, pa, ..]
+    mstore                                  ; [pz, pa, ..]
+}
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; The parts of the verification.
+
+;;; %ZWord: the four coefficients of z that are at the bottom of X, to the word at wp. A coefficient is packed as
+;;; GAMMA1 - z, in ZBITS bits. The signature is refused unless every |z| is below GAMMA1 - BETA, that is unless
+;;; BETA < GAMMA1 - z < 2 GAMMA1 - BETA: the bit 32 of each lane of the two sums says so, and `ok` keeps those of
+;;; all the words. The word stored is Q + z in each lane, which is positive and below 2^24.
+#define %ZWord {                            ; [X, wp, src, ok, ..]
+    dup1                                    ; [X, X, wp, src, ok, ..]
+    %Spread(FieldsA(ZBITS), SpreadA(ZBITS), FieldsB(ZBITS), SpreadB(ZBITS), Lanes((1 << ZBITS) - 1)) ; [T, X, wp, src, ok, ..]
+    dup1                                    ; [T, T, X, wp, src, ok, ..]
+    push Lanes(R - BETA - 1)                ; [Lanes(R - BETA - 1), T, T, X, wp, src, ok, ..]
+    add                                     ; [T - BETA - 1, T, X, wp, src, ok, ..]
+    dup2                                    ; [T, T - BETA - 1, T, X, wp, src, ok, ..]
+    push Lanes(R + 2*GAMMA1 - BETA - 1)     ; [Lanes(R + 2*GAMMA1 - BETA - 1), T, T - BETA - 1, T, X, wp, src, ok, ..]
+    sub                                     ; [2 GAMMA1 - BETA - 1 - T, T - BETA - 1, T, X, wp, src, ok, ..]
+    and                                     ; [in range, T, X, wp, src, ok, ..]
+    dup6                                    ; [ok, in range, T, X, wp, src, ok, ..]
+    and                                     ; [ok, T, X, wp, src, ok, ..]
+    swap5                                   ; [ok, T, X, wp, src, ok, ..]
+    pop                                     ; [T, X, wp, src, ok, ..]
+    push Lanes(Q + GAMMA1)                  ; [Lanes(Q + GAMMA1), T, X, wp, src, ok, ..]
+    sub                                     ; [Q + z, X, wp, src, ok, ..]
+    dup3                                    ; [wp, Q + z, X, wp, src, ok, ..]
+    mstore                                  ; [X, wp, src, ok, ..]
+}
+
+;;; %TWord: the four coefficients of t1 that are at the bottom of X, times 2^d, to the word at wp; then X and wp
+;;; at the next four. A coefficient is 10 bits, and t1 2^d is below Q.
+#define %TWord {                            ; [X, wp, ..]
+    dup1                                    ; [X, X, wp, ..]
+    %Spread(FieldsA(10), SpreadA(10), FieldsB(10), SpreadB(10), Lanes(1023)) ; [t1, X, wp, ..]
+    push D                                  ; [D, t1, X, wp, ..]
+    shl                                     ; [t1 2^d, X, wp, ..]
+    dup3                                    ; [wp, t1 2^d, X, wp, ..]
+    mstore                                  ; [X, wp, ..]
+    push 40                                 ; [40, X, wp, ..]
+    shr                                     ; [X >> 40, wp, ..]
+    swap1                                   ; [wp, X >> 40, ..]
+    push 32                                 ; [32, wp, X >> 40, ..]
+    swap1                                   ; [wp, 32, X >> 40, ..]
+    sub                                     ; [wp, X >> 40, ..]
+    swap1                                   ; [X >> 40, wp, ..]
+}
+
+;;; %HighBits: the high bits of each lane of w, which is in [0, Q): r1 of Decompose (Algorithm 36). As the
+;;; reference implementation computes it: a = ceil(w / 128), then (a HB_C + HB_A) >> HB_S, which is r1, or m
+;;; where r1 is 0 because w - r0 = Q - 1; m is taken off where it is reached (the bit 7 of a + 128 - m).
+#define %HighBits {                         ; [w, ..]
+    push Lanes(127)                         ; [Lanes(127), w, ..]
+    add                                     ; [w + 127, ..]
+    push 7                                  ; [7, w + 127, ..]
+    shr                                     ; [(w + 127) >> 7, ..]
+    push LOW32                              ; [LOW32, (w + 127) >> 7, ..]
+    and                                     ; [a, ..]
+    push HB_C                               ; [HB_C, a, ..]
+    mul                                     ; [a HB_C, ..]
+    push Lanes(HB_A)                        ; [Lanes(HB_A), a HB_C, ..]
+    add                                     ; [a HB_C + HB_A, ..]
+    push HB_S                               ; [HB_S, a HB_C + HB_A, ..]
+    shr                                     ; [quotient, ..]
+    push Lanes(63)                          ; [Lanes(63), quotient, ..]
+    and                                     ; [a, ..]
+    dup1                                    ; [a, a, ..]
+    push Lanes(128 - HINT_M)                ; [Lanes(128 - HINT_M), a, a, ..]
+    add                                     ; [a + 128 - m, a, ..]
+    push 7                                  ; [7, a + 128 - m, a, ..]
+    shr                                     ; [carries, a, ..]
+    push ONES                               ; [ONES, carries, a, ..]
+    and                                     ; [a == m, a, ..]
+    push HINT_M                             ; [HINT_M, a == m, a, ..]
+    mul                                     ; [m or 0, a, ..]
+    swap1                                   ; [a, m or 0, ..]
+    sub                                     ; [w1, ..]
+}
+
+;;; %Stream(s): the stream s of the four that are sampled together, the first of which is the stream idx of the
+;;; matrix, row by row: its bytes of the state, and its three slots.
+#define %Stream(s) {                        ; [lane4, free, idx, ok]
+    ;; the stream idx + s is that of the polynomial A[row][col]
+    dup3                                    ; [idx, lane4, free, idx, ok]
+    push $s                                 ; [$s, idx, lane4, free, idx, ok]
+    add                                     ; [i, lane4, free, idx, ok]
+    dup1                                    ; [i, i, lane4, free, idx, ok]
+    push L                                  ; [L, i, i, lane4, free, idx, ok]
+    swap1                                   ; [i, L, i, lane4, free, idx, ok]
+    mod                                     ; [col, i, lane4, free, idx, ok]
+    swap1                                   ; [i, col, lane4, free, idx, ok]
+    push L                                  ; [L, i, col, lane4, free, idx, ok]
+    swap1                                   ; [i, L, col, lane4, free, idx, ok]
+    div                                     ; [row, col, lane4, free, idx, ok]
+    ;; its bytes 32 to 34: col, row and SHAKE's 0x1f, in the lane 4 of its state
+    dup1                                    ; [row, row, col, lane4, free, idx, ok]
+    push 8                                  ; [8, row, row, col, lane4, free, idx, ok]
+    shl                                     ; [row << 8, row, col, lane4, free, idx, ok]
+    dup3                                    ; [col, row << 8, row, col, lane4, free, idx, ok]
+    or                                      ; [col | row << 8, row, col, lane4, free, idx, ok]
+    push 0x1f0000                           ; [0x1f0000, col | row << 8, row, col, lane4, free, idx, ok]
+    or                                      ; [lane, row, col, lane4, free, idx, ok]
+    push 64 * $s                            ; [64 * $s, lane, row, col, lane4, free, idx, ok]
+    shl                                     ; [lane << 64 s, row, col, lane4, free, idx, ok]
+    dup4                                    ; [lane4, lane << 64 s, row, col, lane4, free, idx, ok]
+    or                                      ; [lane4, row, col, lane4, free, idx, ok]
+    swap3                                   ; [lane4, row, col, lane4, free, idx, ok]
+    pop                                     ; [row, col, lane4, free, idx, ok]
+    ;; pa: the word of the coefficients 0 to 3 of the accumulators of the row
+    push 11                                 ; [11, row, col, lane4, free, idx, ok]
+    shl                                     ; [2048 row, col, lane4, free, idx, ok]
+    push ACC + 2048 - 32                    ; [ACC + 2048 - 32, 2048 row, col, lane4, free, idx, ok]
+    add                                     ; [pa, col, lane4, free, idx, ok]
+    push SLOTS + 96*$s + 32                 ; [SLOTS + 96*$s + 32, pa, col, lane4, free, idx, ok]
+    mstore                                  ; [col, lane4, free, idx, ok]
+    ;; zlow: where pz is once the 256 coefficients are taken; pz: at the first coefficient of z[col], or at zlow if
+    ;; there is no such stream: the matrix has no polynomial idx + s, or the state s is not free
+    push Z5_STRIDE                          ; [Z5_STRIDE, col, lane4, free, idx, ok]
+    mul                                     ; [Z5_STRIDE col, lane4, free, idx, ok]
+    push Z5 + Z5_STRIDE - 32 - 1280         ; [Z5 + Z5_STRIDE - 32 - 1280, Z5_STRIDE col, lane4, free, idx, ok]
+    add                                     ; [zlow, lane4, free, idx, ok]
+    dup1                                    ; [zlow, zlow, lane4, free, idx, ok]
+    push SLOTS + 96*$s + 64                 ; [SLOTS + 96*$s + 64, zlow, zlow, lane4, free, idx, ok]
+    mstore                                  ; [zlow, lane4, free, idx, ok]
+    push K * L                              ; [K * L, zlow, lane4, free, idx, ok]
+    dup5                                    ; [idx, K * L, zlow, lane4, free, idx, ok]
+    push $s                                 ; [$s, idx, K * L, zlow, lane4, free, idx, ok]
+    add                                     ; [i, K * L, zlow, lane4, free, idx, ok]
+    lt                                      ; [i < K L, zlow, lane4, free, idx, ok]
+    dup4                                    ; [free, i < K L, zlow, lane4, free, idx, ok]
+    push 64 * $s + 63                       ; [64 * $s + 63, free, i < K L, zlow, lane4, free, idx, ok]
+    shr                                     ; [free >> 64 s + 63, i < K L, zlow, lane4, free, idx, ok]
+    and                                     ; [stream, zlow, lane4, free, idx, ok]
+    push 1280                               ; [1280, stream, zlow, lane4, free, idx, ok]
+    mul                                     ; [1280 or 0, zlow, lane4, free, idx, ok]
+    add                                     ; [pz, lane4, free, idx, ok]
+    push SLOTS + 96*$s                      ; [SLOTS + 96*$s, pz, lane4, free, idx, ok]
+    mstore                                  ; [lane4, free, idx, ok]
+}
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; The verification.
+
+#define %MLDSAVerify {                      ; []
+    ;; the tables, to memory
+    %KeccakInit                             ; []
+    push TABLES_SIZE                        ; [TABLES_SIZE]
+    push @.MldsaTables                      ; [@.MldsaTables, TABLES_SIZE]
+    push TABLES                             ; [TABLES, @.MldsaTables, TABLES_SIZE]
+    codecopy                                ; []
+    ;; an input shorter than a public key and a signature is refused
+    push PK + SIG                           ; [PK + SIG]
+    calldatasize                            ; [size, PK + SIG]
+    lt                                      ; [size < PK + SIG]
+    jumpi @Reject                           ; []
+
+    ;; 1. z: each polynomial is unpacked, checked, transformed, and written 5 bytes a coefficient
+    push Z5 + Z5_STRIDE - 32                ; [o]
+    push 0                                  ; [0, o]
+    not                                     ; [ok, o]
+    push PK + CT                            ; [src, ok, o]
+ZPoly:                                      ; [src, ok, o]
+    push WORK_END - 32                      ; [wp, src, ok, o]
+ZThree:                                     ; [wp, src, ok, o]
+    ;; 32 bytes of the signature, as a number: 12 coefficients, of which the first is at the bottom
+    push @ZThreeRead                        ; [@ZThreeRead, wp, src, ok, o]
+    dup3                                    ; [src, @ZThreeRead, wp, src, ok, o]
+    calldataload                            ; [bytes, @ZThreeRead, wp, src, ok, o]
+    jump @Swap32                            ; [bytes, @ZThreeRead, wp, src, ok, o]
+ZThreeRead:                                 ; [X, wp, src, ok, o]
+    %ZWord                                  ; [X, wp, src, ok, o]
+    push 4 * ZBITS                          ; [4 * ZBITS, X, wp, src, ok, o]
+    shr                                     ; [X, wp, src, ok, o]
+    swap1                                   ; [wp, X, src, ok, o]
+    push 32                                 ; [32, wp, X, src, ok, o]
+    swap1                                   ; [wp, 32, X, src, ok, o]
+    sub                                     ; [wp, X, src, ok, o]
+    swap1                                   ; [X, wp, src, ok, o]
+    %ZWord                                  ; [X, wp, src, ok, o]
+    push 4 * ZBITS                          ; [4 * ZBITS, X, wp, src, ok, o]
+    shr                                     ; [X, wp, src, ok, o]
+    swap1                                   ; [wp, X, src, ok, o]
+    push 32                                 ; [32, wp, X, src, ok, o]
+    swap1                                   ; [wp, 32, X, src, ok, o]
+    sub                                     ; [wp, X, src, ok, o]
+    swap1                                   ; [X, wp, src, ok, o]
+    %ZWord                                  ; [X, wp, src, ok, o]
+    pop                                     ; [wp, src, ok, o]
+    push 32                                 ; [32, wp, src, ok, o]
+    swap1                                   ; [wp, 32, src, ok, o]
+    sub                                     ; [wp, src, ok, o]
+    swap1                                   ; [src, wp, ok, o]
+    push 3 * ZBITS / 2                      ; [3 * ZBITS / 2, src, wp, ok, o]
+    add                                     ; [src, wp, ok, o]
+    swap1                                   ; [wp, src, ok, o]
+    push WORK                               ; [WORK, wp, src, ok, o]
+    dup2                                    ; [wp, WORK, wp, src, ok, o]
+    gt                                      ; [wp > WORK, wp, src, ok, o]
+    jumpi @ZThree                           ; [wp, src, ok, o]
+    ;; the last four coefficients
+    push @ZLastRead                         ; [@ZLastRead, wp, src, ok, o]
+    dup3                                    ; [src, @ZLastRead, wp, src, ok, o]
+    calldataload                            ; [bytes, @ZLastRead, wp, src, ok, o]
+    jump @Swap32                            ; [bytes, @ZLastRead, wp, src, ok, o]
+ZLastRead:                                  ; [X, wp, src, ok, o]
+    %ZWord                                  ; [X, wp, src, ok, o]
+    pop                                     ; [wp, src, ok, o]
+    pop                                     ; [src, ok, o]
+    push ZBITS / 2                          ; [ZBITS / 2, src, ok, o]
+    add                                     ; [src, ok, o]
+    push @ZTransformed                      ; [@ZTransformed, src, ok, o]
+    jump @NttFwd                            ; [@ZTransformed, src, ok, o]
+ZTransformed:                               ; [src, ok, o]
+    push @ZPacked                           ; [@ZPacked, src, ok, o]
+    dup4                                    ; [o, @ZPacked, src, ok, o]
+    jump @Pack5                             ; [o, @ZPacked, src, ok, o]
+ZPacked:                                    ; [src, ok, o]
+    swap2                                   ; [o, ok, src]
+    push Z5_STRIDE                          ; [Z5_STRIDE, o, ok, src]
+    add                                     ; [o, ok, src]
+    swap2                                   ; [src, ok, o]
+    push Z5 + L*Z5_STRIDE                   ; [Z5 + L*Z5_STRIDE, src, ok, o]
+    dup4                                    ; [o, Z5 + L*Z5_STRIDE, src, ok, o]
+    lt                                      ; [o < end, src, ok, o]
+    jumpi @ZPoly                            ; [src, ok, o]
+    pop                                     ; [ok, o]
+    swap1                                   ; [o, ok]
+    pop                                     ; [ok]
+
+    ;; 2. c = SampleInBall(c~), transformed, and -c written 3 bytes a coefficient
+    push CT                                 ; [CT, ok]
+    push PK                                 ; [PK, CT, ok]
+    push MSG                                ; [MSG, PK, CT, ok]
+    calldatacopy                            ; [ok]
+    push @BallHashed                        ; [@BallHashed, ok]
+    push CT                                 ; [CT, @BallHashed, ok]
+    push MSG                                ; [MSG, CT, @BallHashed, ok]
+    jump @Shake256                          ; [MSG, CT, @BallHashed, ok]
+BallHashed:                                 ; [ok]
+    push 2048                               ; [2048, ok]
+    calldatasize                            ; [size, 2048, ok]
+    push WORK                               ; [WORK, size, 2048, ok]
+    calldatacopy                            ; [ok]
+    ;; h: the first 8 bytes of the output, the signs; bc: the next byte to read, among the 136 of the state
+    push KECCAK_A                           ; [KECCAK_A, ok]
+    mload                                   ; [lanes, ok]
+    push 192                                ; [192, lanes, ok]
+    shr                                     ; [h, ok]
+    push 8                                  ; [bc, h, ok]
+    push 256 - TAU                          ; [i, bc, h, ok]
+    jump @BallByte                          ; [i, bc, h, ok]
+BallSkip:                                   ; [j, i, bc, h, ok]
+    pop                                     ; [i, bc, h, ok]
+BallByte:                                   ; [i, bc, h, ok]
+    dup2                                    ; [bc, i, bc, h, ok]
+    push 136                                ; [136, bc, i, bc, h, ok]
+    xor                                     ; [bc != 136, i, bc, h, ok]
+    jumpi @BallHave                         ; [i, bc, h, ok]
+    push @BallMore                          ; [@BallMore, i, bc, h, ok]
+    jump @KeccakF                           ; [@BallMore, i, bc, h, ok]
+BallMore:                                   ; [i, bc, h, ok]
+    swap1                                   ; [bc, i, h, ok]
+    pop                                     ; [i, h, ok]
+    push 0                                  ; [bc, i, h, ok]
+    swap1                                   ; [i, bc, h, ok]
+BallHave:                                   ; [i, bc, h, ok]
+    ;; j: the byte bc of the output, in the lane bc / 8 of the state 3
+    dup2                                    ; [bc, i, bc, h, ok]
+    push 3                                  ; [3, bc, i, bc, h, ok]
+    shr                                     ; [bc / 8, i, bc, h, ok]
+    push 5                                  ; [5, bc / 8, i, bc, h, ok]
+    shl                                     ; [32 (bc / 8), i, bc, h, ok]
+    push KECCAK_A                           ; [KECCAK_A, 32 (bc / 8), i, bc, h, ok]
+    add                                     ; [at, i, bc, h, ok]
+    mload                                   ; [lanes, i, bc, h, ok]
+    dup3                                    ; [bc, lanes, i, bc, h, ok]
+    push 7                                  ; [7, bc, lanes, i, bc, h, ok]
+    and                                     ; [bc mod 8, lanes, i, bc, h, ok]
+    push 3                                  ; [3, bc mod 8, lanes, i, bc, h, ok]
+    shl                                     ; [8 (bc mod 8), lanes, i, bc, h, ok]
+    push 192                                ; [192, 8 (bc mod 8), lanes, i, bc, h, ok]
+    add                                     ; [192 + 8 (bc mod 8), lanes, i, bc, h, ok]
+    shr                                     ; [lane >> 8 (bc mod 8), i, bc, h, ok]
+    push 0xff                               ; [0xff, lane >> 8 (bc mod 8), i, bc, h, ok]
+    and                                     ; [j, i, bc, h, ok]
+    swap2                                   ; [bc, i, j, h, ok]
+    push 1                                  ; [1, bc, i, j, h, ok]
+    add                                     ; [bc, i, j, h, ok]
+    swap2                                   ; [j, i, bc, h, ok]
+    dup2                                    ; [i, j, i, bc, h, ok]
+    dup2                                    ; [j, i, j, i, bc, h, ok]
+    gt                                      ; [j > i, j, i, bc, h, ok]
+    jumpi @BallSkip                         ; [j, i, bc, h, ok]
+    ;; c[i] = c[j]: c[i] is still zero, and c[j] is added to it
+    push 3                                  ; [3, j, i, bc, h, ok]
+    shl                                     ; [8 j, i, bc, h, ok]
+    push WORK_END - 32                      ; [WORK_END - 32, 8 j, i, bc, h, ok]
+    sub                                     ; [aj, i, bc, h, ok]
+    dup1                                    ; [aj, aj, i, bc, h, ok]
+    mload                                   ; [word, aj, i, bc, h, ok]
+    push M64                                ; [M64, word, aj, i, bc, h, ok]
+    and                                     ; [c[j], aj, i, bc, h, ok]
+    dup3                                    ; [i, c[j], aj, i, bc, h, ok]
+    push 3                                  ; [3, i, c[j], aj, i, bc, h, ok]
+    shl                                     ; [8 i, c[j], aj, i, bc, h, ok]
+    push WORK_END - 32                      ; [WORK_END - 32, 8 i, c[j], aj, i, bc, h, ok]
+    sub                                     ; [ai, c[j], aj, i, bc, h, ok]
+    swap1                                   ; [c[j], ai, aj, i, bc, h, ok]
+    dup2                                    ; [ai, c[j], ai, aj, i, bc, h, ok]
+    mload                                   ; [word, c[j], ai, aj, i, bc, h, ok]
+    add                                     ; [word, ai, aj, i, bc, h, ok]
+    swap1                                   ; [ai, word, aj, i, bc, h, ok]
+    mstore                                  ; [aj, i, bc, h, ok]
+    ;; c[j] = 1, or Q - 1 if the sign bit of i is set
+    dup1                                    ; [aj, aj, i, bc, h, ok]
+    mload                                   ; [word, aj, i, bc, h, ok]
+    push (1 << 256) - (1 << 64)             ; [(1 << 256) - (1 << 64), word, aj, i, bc, h, ok]
+    and                                     ; [word, aj, i, bc, h, ok]
+    dup5                                    ; [h, word, aj, i, bc, h, ok]
+    push 1                                  ; [1, h, word, aj, i, bc, h, ok]
+    and                                     ; [sign, word, aj, i, bc, h, ok]
+    push Q - 2                              ; [Q - 2, sign, word, aj, i, bc, h, ok]
+    mul                                     ; [Q - 2 or 0, word, aj, i, bc, h, ok]
+    push 1                                  ; [1, Q - 2 or 0, word, aj, i, bc, h, ok]
+    add                                     ; [c[j], word, aj, i, bc, h, ok]
+    or                                      ; [word, aj, i, bc, h, ok]
+    swap1                                   ; [aj, word, i, bc, h, ok]
+    mstore                                  ; [i, bc, h, ok]
+    swap2                                   ; [h, bc, i, ok]
+    push 1                                  ; [1, h, bc, i, ok]
+    shr                                     ; [h, bc, i, ok]
+    swap2                                   ; [i, bc, h, ok]
+    push 1                                  ; [1, i, bc, h, ok]
+    add                                     ; [i, bc, h, ok]
+    dup1                                    ; [i, i, bc, h, ok]
+    push 256                                ; [256, i, i, bc, h, ok]
+    xor                                     ; [i != 256, i, bc, h, ok]
+    jumpi @BallByte                         ; [i, bc, h, ok]
+    pop                                     ; [bc, h, ok]
+    pop                                     ; [h, ok]
+    pop                                     ; [ok]
+    push @BallTransformed                   ; [@BallTransformed, ok]
+    jump @NttFwd                            ; [@BallTransformed, ok]
+BallTransformed:                            ; [ok]
+    ;; each coefficient reduced to [0, Q) (%Mont of its product by 2^32 mod Q, then Q less if it is not below Q),
+    ;; then Q minus it, the four of a word written 24 bits apart: 12 bytes after 20 zeros, as Pack5 writes
+    push C3_END - 32                        ; [o, ok]
+    push WORK_END - 32                      ; [p, o, ok]
+BallWord:                                   ; [p, o, ok]
+    dup1                                    ; [p, p, o, ok]
+    mload                                   ; [w, p, o, ok]
+    push R_MOD_Q                            ; [R_MOD_Q, w, p, o, ok]
+    mul                                     ; [w R, p, o, ok]
+    %Mont                                   ; [y, p, o, ok]
+    dup1                                    ; [y, y, p, o, ok]
+    push Lanes(R - Q)                       ; [Lanes(R - Q), y, y, p, o, ok]
+    add                                     ; [y + R - Q, y, p, o, ok]
+    push 32                                 ; [32, y + R - Q, y, p, o, ok]
+    shr                                     ; [carries, y, p, o, ok]
+    push ONES                               ; [ONES, carries, y, p, o, ok]
+    and                                     ; [y >= Q, y, p, o, ok]
+    push Q                                  ; [Q, y >= Q, y, p, o, ok]
+    mul                                     ; [Q or 0, y, p, o, ok]
+    swap1                                   ; [y, Q or 0, p, o, ok]
+    sub                                     ; [y, p, o, ok]
+    push Lanes(Q)                           ; [Lanes(Q), y, p, o, ok]
+    sub                                     ; [n, p, o, ok]
+    dup1                                    ; [n, n, p, o, ok]
+    push M64                                ; [M64, n, n, p, o, ok]
+    and                                     ; [x, n, p, o, ok]
+    dup2                                    ; [n, x, n, p, o, ok]
+    push 40                                 ; [40, n, x, n, p, o, ok]
+    shr                                     ; [n >> 40, x, n, p, o, ok]
+    push M24 << 24                          ; [M24 << 24, n >> 40, x, n, p, o, ok]
+    and                                     ; [lane 1, x, n, p, o, ok]
+    or                                      ; [x, n, p, o, ok]
+    dup2                                    ; [n, x, n, p, o, ok]
+    push 80                                 ; [80, n, x, n, p, o, ok]
+    shr                                     ; [n >> 80, x, n, p, o, ok]
+    push M24 << 48                          ; [M24 << 48, n >> 80, x, n, p, o, ok]
+    and                                     ; [lane 2, x, n, p, o, ok]
+    or                                      ; [x, n, p, o, ok]
+    swap1                                   ; [n, x, p, o, ok]
+    push 120                                ; [120, n, x, p, o, ok]
+    shr                                     ; [n >> 120, x, p, o, ok]
+    push M24 << 72                          ; [M24 << 72, n >> 120, x, p, o, ok]
+    and                                     ; [lane 3, x, p, o, ok]
+    or                                      ; [x, p, o, ok]
+    dup3                                    ; [o, x, p, o, ok]
+    mstore                                  ; [p, o, ok]
+    swap1                                   ; [o, p, ok]
+    push 12                                 ; [12, o, p, ok]
+    swap1                                   ; [o, 12, p, ok]
+    sub                                     ; [o, p, ok]
+    swap1                                   ; [p, o, ok]
+    push 32                                 ; [32, p, o, ok]
+    swap1                                   ; [p, 32, o, ok]
+    sub                                     ; [p, o, ok]
+    push WORK - 32                          ; [WORK - 32, p, o, ok]
+    dup2                                    ; [p, WORK - 32, p, o, ok]
+    gt                                      ; [p >= WORK, p, o, ok]
+    jumpi @BallWord                         ; [p, o, ok]
+    pop                                     ; [o, ok]
+    pop                                     ; [ok]
+
+    ;; 3. t1: each polynomial is unpacked, times 2^d, transformed, written 5 bytes a coefficient, and its
+    ;; products by -c are the first that the accumulators of its row are given
+    push ACC + 2048 - 32                    ; [ae, ok]
+    push 32                                 ; [src, ae, ok]
+TPoly:                                      ; [src, ae, ok]
+    push WORK_END - 32                      ; [wp, src, ae, ok]
+TSix:                                       ; [wp, src, ae, ok]
+    ;; 32 bytes of the key, as a number: 24 coefficients of 10 bits. The 64 words of a polynomial are 11 times 6,
+    ;; less 2: the last two words written are below WORK, and are not read
+    push @TSixRead                          ; [@TSixRead, wp, src, ae, ok]
+    dup3                                    ; [src, @TSixRead, wp, src, ae, ok]
+    calldataload                            ; [bytes, @TSixRead, wp, src, ae, ok]
+    jump @Swap32                            ; [bytes, @TSixRead, wp, src, ae, ok]
+TSixRead:                                   ; [X, wp, src, ae, ok]
+    %TWord                                  ; [X, wp, src, ae, ok]
+    %TWord                                  ; [X, wp, src, ae, ok]
+    %TWord                                  ; [X, wp, src, ae, ok]
+    %TWord                                  ; [X, wp, src, ae, ok]
+    %TWord                                  ; [X, wp, src, ae, ok]
+    %TWord                                  ; [X, wp, src, ae, ok]
+    pop                                     ; [wp, src, ae, ok]
+    swap1                                   ; [src, wp, ae, ok]
+    push 30                                 ; [30, src, wp, ae, ok]
+    add                                     ; [src, wp, ae, ok]
+    swap1                                   ; [wp, src, ae, ok]
+    push WORK - 32                          ; [WORK - 32, wp, src, ae, ok]
+    dup2                                    ; [wp, WORK - 32, wp, src, ae, ok]
+    gt                                      ; [wp > WORK - 32, wp, src, ae, ok]
+    jumpi @TSix                             ; [wp, src, ae, ok]
+    pop                                     ; [src, ae, ok]
+    push 10                                 ; [10, src, ae, ok]
+    swap1                                   ; [src, 10, ae, ok]
+    sub                                     ; [src, ae, ok]
+    push @TTransformed                      ; [@TTransformed, src, ae, ok]
+    jump @NttFwd                            ; [@TTransformed, src, ae, ok]
+TTransformed:                               ; [src, ae, ok]
+    push @TPacked                           ; [@TPacked, src, ae, ok]
+    push T5_END - 32                        ; [T5_END - 32, @TPacked, src, ae, ok]
+    jump @Pack5                             ; [T5_END - 32, @TPacked, src, ae, ok]
+TPacked:                                    ; [src, ae, ok]
+    push C3_END - 32                        ; [pc, src, ae, ok]
+    dup3                                    ; [pa, pc, src, ae, ok]
+    push T5_END - 32                        ; [pz, pa, pc, src, ae, ok]
+TProducts:                                  ; [pz, pa, pc, src, ae, ok]
+    dup3                                    ; [pc, pz, pa, pc, src, ae, ok]
+    mload                                   ; [V, pz, pa, pc, src, ae, ok]
+    %Mac8                                   ; [pz, pa, pc, src, ae, ok]
+    push 40                                 ; [40, pz, pa, pc, src, ae, ok]
+    swap1                                   ; [pz, 40, pa, pc, src, ae, ok]
+    sub                                     ; [pz, pa, pc, src, ae, ok]
+    swap1                                   ; [pa, pz, pc, src, ae, ok]
+    push 64                                 ; [64, pa, pz, pc, src, ae, ok]
+    swap1                                   ; [pa, 64, pz, pc, src, ae, ok]
+    sub                                     ; [pa, pz, pc, src, ae, ok]
+    swap1                                   ; [pz, pa, pc, src, ae, ok]
+    swap2                                   ; [pc, pa, pz, src, ae, ok]
+    push 24                                 ; [24, pc, pa, pz, src, ae, ok]
+    swap1                                   ; [pc, 24, pa, pz, src, ae, ok]
+    sub                                     ; [pc, pa, pz, src, ae, ok]
+    swap2                                   ; [pz, pa, pc, src, ae, ok]
+    push T5_END - 32 - 1280                 ; [T5_END - 32 - 1280, pz, pa, pc, src, ae, ok]
+    dup2                                    ; [pz, T5_END - 32 - 1280, pz, pa, pc, src, ae, ok]
+    gt                                      ; [pz > end, pz, pa, pc, src, ae, ok]
+    jumpi @TProducts                        ; [pz, pa, pc, src, ae, ok]
+    pop                                     ; [pa, pc, src, ae, ok]
+    pop                                     ; [pc, src, ae, ok]
+    pop                                     ; [src, ae, ok]
+    swap1                                   ; [ae, src, ok]
+    push 2048                               ; [2048, ae, src, ok]
+    add                                     ; [ae, src, ok]
+    swap1                                   ; [src, ae, ok]
+    push ACC + 2048*K                       ; [ACC + 2048*K, src, ae, ok]
+    dup3                                    ; [ae, ACC + 2048*K, src, ae, ok]
+    lt                                      ; [ae < end, src, ae, ok]
+    jumpi @TPoly                            ; [src, ae, ok]
+    pop                                     ; [ae, ok]
+    pop                                     ; [ok]
+
+    ;; 4. A z, and tr = H(pk), which is absorbed by the state 3 while the three others sample the first of A
+    ;; the key, padded as Shake256 pads: TR_END is where its last block ends, and the word at TR where the next block is
+    push PK                                 ; [PK, ok]
+    push 0                                  ; [0, PK, ok]
+    push MSG                                ; [MSG, 0, PK, ok]
+    calldatacopy                            ; [ok]
+    push TR_END - MSG - PK                  ; [TR_END - MSG - PK, ok]
+    calldatasize                            ; [size, TR_END - MSG - PK, ok]
+    push MSG + PK                           ; [MSG + PK, size, TR_END - MSG - PK, ok]
+    calldatacopy                            ; [ok]
+    push 0x1f                               ; [0x1f, ok]
+    push MSG + PK                           ; [MSG + PK, 0x1f, ok]
+    mstore8                                 ; [ok]
+    push TR_END - 1                         ; [TR_END - 1, ok]
+    mload                                   ; [word, ok]
+    push 248                                ; [248, word, ok]
+    shr                                     ; [byte, ok]
+    push 0x80                               ; [0x80, byte, ok]
+    or                                      ; [byte | 0x80, ok]
+    push TR_END - 1                         ; [TR_END - 1, byte | 0x80, ok]
+    mstore8                                 ; [ok]
+    push MSG                                ; [MSG, ok]
+    push TR                                 ; [TR, MSG, ok]
+    mstore                                  ; [ok]
+    push 800                                ; [800, ok]
+    calldatasize                            ; [size, 800, ok]
+    push KECCAK_A                           ; [KECCAK_A, size, 800, ok]
+    calldatacopy                            ; [ok]
+    ;; rho, the first 32 bytes of the key: the lanes 0 to 3 of each stream's state
+    push @RhoLanes                          ; [@RhoLanes, ok]
+    push 0                                  ; [0, @RhoLanes, ok]
+    calldataload                            ; [rho, @RhoLanes, ok]
+    jump @Swap8                             ; [rho, @RhoLanes, ok]
+RhoLanes:                                   ; [rho, ok]
+    dup1                                    ; [rho, rho, ok]
+    push 192                                ; [192, rho, rho, ok]
+    shr                                     ; [rho >> 192, rho, ok]
+    push ONES                               ; [ONES, rho >> 192, rho, ok]
+    mul                                     ; [lanes, rho, ok]
+    push RHO + 32*0                         ; [RHO + 32*0, lanes, rho, ok]
+    mstore                                  ; [rho, ok]
+    dup1                                    ; [rho, rho, ok]
+    push 128                                ; [128, rho, rho, ok]
+    shr                                     ; [rho >> 128, rho, ok]
+    push M64                                ; [M64, rho >> 128, rho, ok]
+    and                                     ; [lane, rho, ok]
+    push ONES                               ; [ONES, lane, rho, ok]
+    mul                                     ; [lanes, rho, ok]
+    push RHO + 32*1                         ; [RHO + 32*1, lanes, rho, ok]
+    mstore                                  ; [rho, ok]
+    dup1                                    ; [rho, rho, ok]
+    push 64                                 ; [64, rho, rho, ok]
+    shr                                     ; [rho >> 64, rho, ok]
+    push M64                                ; [M64, rho >> 64, rho, ok]
+    and                                     ; [lane, rho, ok]
+    push ONES                               ; [ONES, lane, rho, ok]
+    mul                                     ; [lanes, rho, ok]
+    push RHO + 32*2                         ; [RHO + 32*2, lanes, rho, ok]
+    mstore                                  ; [rho, ok]
+    push M64                                ; [M64, rho, ok]
+    and                                     ; [lane, ok]
+    push ONES                               ; [ONES, lane, ok]
+    mul                                     ; [lanes, ok]
+    push RHO + 32*3                         ; [RHO + 32*3, lanes, ok]
+    mstore                                  ; [ok]
+    push 0                                  ; [idx, ok]
+Batch:                                      ; [idx, ok]
+    ;; keep: the lanes of the state 3 if it still absorbs the key, none if not; the others are cleared
+    push TR_END                             ; [TR_END, idx, ok]
+    push TR                                 ; [TR, TR_END, idx, ok]
+    mload                                   ; [tp, TR_END, idx, ok]
+    xor                                     ; [tp != TR_END, idx, ok]
+    iszero                                  ; [tp == TR_END, idx, ok]
+    iszero                                  ; [absorbing, idx, ok]
+    push TOP64                              ; [TOP64, absorbing, idx, ok]
+    mul                                     ; [keep, idx, ok]
+    push KECCAK_A                           ; [p, keep, idx, ok]
+BatchClear:                                 ; [p, keep, idx, ok]
+    dup1                                    ; [p, p, keep, idx, ok]
+    mload                                   ; [lanes, p, keep, idx, ok]
+    dup3                                    ; [keep, lanes, p, keep, idx, ok]
+    and                                     ; [kept, p, keep, idx, ok]
+    dup2                                    ; [p, kept, p, keep, idx, ok]
+    mstore                                  ; [p, keep, idx, ok]
+    push 32                                 ; [32, p, keep, idx, ok]
+    add                                     ; [p, keep, idx, ok]
+    dup1                                    ; [p, p, keep, idx, ok]
+    push KECCAK_A + 800                     ; [KECCAK_A + 800, p, p, keep, idx, ok]
+    xor                                     ; [p != end, p, keep, idx, ok]
+    jumpi @BatchClear                       ; [p, keep, idx, ok]
+    pop                                     ; [keep, idx, ok]
+    not                                     ; [free, idx, ok]
+    ;; the states that are free: rho, the two bytes of the polynomial and 0x1f, zeros, and 0x80 in the byte 167
+    push RHO + 32*0                         ; [RHO + 32*0, free, idx, ok]
+    mload                                   ; [rho, free, idx, ok]
+    dup2                                    ; [free, rho, free, idx, ok]
+    and                                     ; [rho, free, idx, ok]
+    push KECCAK_A + 32*0                    ; [KECCAK_A + 32*0, rho, free, idx, ok]
+    mload                                   ; [lanes, rho, free, idx, ok]
+    or                                      ; [lanes, free, idx, ok]
+    push KECCAK_A + 32*0                    ; [KECCAK_A + 32*0, lanes, free, idx, ok]
+    mstore                                  ; [free, idx, ok]
+    push RHO + 32*1                         ; [RHO + 32*1, free, idx, ok]
+    mload                                   ; [rho, free, idx, ok]
+    dup2                                    ; [free, rho, free, idx, ok]
+    and                                     ; [rho, free, idx, ok]
+    push KECCAK_A + 32*1                    ; [KECCAK_A + 32*1, rho, free, idx, ok]
+    mload                                   ; [lanes, rho, free, idx, ok]
+    or                                      ; [lanes, free, idx, ok]
+    push KECCAK_A + 32*1                    ; [KECCAK_A + 32*1, lanes, free, idx, ok]
+    mstore                                  ; [free, idx, ok]
+    push RHO + 32*2                         ; [RHO + 32*2, free, idx, ok]
+    mload                                   ; [rho, free, idx, ok]
+    dup2                                    ; [free, rho, free, idx, ok]
+    and                                     ; [rho, free, idx, ok]
+    push KECCAK_A + 32*2                    ; [KECCAK_A + 32*2, rho, free, idx, ok]
+    mload                                   ; [lanes, rho, free, idx, ok]
+    or                                      ; [lanes, free, idx, ok]
+    push KECCAK_A + 32*2                    ; [KECCAK_A + 32*2, lanes, free, idx, ok]
+    mstore                                  ; [free, idx, ok]
+    push RHO + 32*3                         ; [RHO + 32*3, free, idx, ok]
+    mload                                   ; [rho, free, idx, ok]
+    dup2                                    ; [free, rho, free, idx, ok]
+    and                                     ; [rho, free, idx, ok]
+    push KECCAK_A + 32*3                    ; [KECCAK_A + 32*3, rho, free, idx, ok]
+    mload                                   ; [lanes, rho, free, idx, ok]
+    or                                      ; [lanes, free, idx, ok]
+    push KECCAK_A + 32*3                    ; [KECCAK_A + 32*3, lanes, free, idx, ok]
+    mstore                                  ; [free, idx, ok]
+    push Lanes(1 << 63)                     ; [Lanes(1 << 63), free, idx, ok]
+    dup2                                    ; [free, Lanes(1 << 63), free, idx, ok]
+    and                                     ; [last bytes, free, idx, ok]
+    push KECCAK_A + 32*20                   ; [KECCAK_A + 32*20, last bytes, free, idx, ok]
+    mload                                   ; [lanes, last bytes, free, idx, ok]
+    or                                      ; [lanes, free, idx, ok]
+    push KECCAK_A + 32*20                   ; [KECCAK_A + 32*20, lanes, free, idx, ok]
+    mstore                                  ; [free, idx, ok]
+    push 0                                  ; [lane4, free, idx, ok]
+    %Stream(0)                              ; [lane4, free, idx, ok]
+    %Stream(1)                              ; [lane4, free, idx, ok]
+    %Stream(2)                              ; [lane4, free, idx, ok]
+    %Stream(3)                              ; [lane4, free, idx, ok]
+    dup2                                    ; [free, lane4, free, idx, ok]
+    and                                     ; [lane4, free, idx, ok]
+    push KECCAK_A + 32*4                    ; [KECCAK_A + 32*4, lane4, free, idx, ok]
+    mload                                   ; [lanes, lane4, free, idx, ok]
+    or                                      ; [lanes, free, idx, ok]
+    push KECCAK_A + 32*4                    ; [KECCAK_A + 32*4, lanes, free, idx, ok]
+    mstore                                  ; [free, idx, ok]
+    ;; the next streams: three further, or four if the state 3 was free
+    push 255                                ; [255, free, idx, ok]
+    shr                                     ; [state 3 free, idx, ok]
+    push 3                                  ; [3, state 3 free, idx, ok]
+    add                                     ; [streams, idx, ok]
+    add                                     ; [idx, ok]
+Squeeze:                                    ; [idx, ok]
+    ;; the next block of the key, if one is left
+    push TR                                 ; [TR, idx, ok]
+    mload                                   ; [tp, idx, ok]
+    dup1                                    ; [tp, tp, idx, ok]
+    push TR_END                             ; [TR_END, tp, tp, idx, ok]
+    eq                                      ; [tp == TR_END, tp, idx, ok]
+    jumpi @Permute                          ; [tp, idx, ok]
+    push @Permute                           ; [@Permute, tp, idx, ok]
+    dup2                                    ; [tp, @Permute, tp, idx, ok]
+    jump @Absorb                            ; [tp, @Permute, tp, idx, ok]
+Permute:                                    ; [tp, idx, ok]
+    push @Squeezed                          ; [@Squeezed, tp, idx, ok]
+    jump @KeccakF                           ; [@Squeezed, tp, idx, ok]
+Squeezed:                                   ; [tp, idx, ok]
+    dup1                                    ; [tp, tp, idx, ok]
+    push TR_END                             ; [TR_END, tp, tp, idx, ok]
+    eq                                      ; [tp == TR_END, tp, idx, ok]
+    jumpi @Streams                          ; [tp, idx, ok]
+    push 136                                ; [136, tp, idx, ok]
+    add                                     ; [tp, idx, ok]
+    dup1                                    ; [tp, tp, idx, ok]
+    push TR                                 ; [TR, tp, tp, idx, ok]
+    mstore                                  ; [tp, idx, ok]
+    dup1                                    ; [tp, tp, idx, ok]
+    push TR_END                             ; [TR_END, tp, tp, idx, ok]
+    xor                                     ; [tp != TR_END, tp, idx, ok]
+    jumpi @Streams                          ; [tp, idx, ok]
+    ;; that was the last: tr is the first 64 bytes of the output, written where the key was
+    %Output(0)                              ; [tr[0:32], tp, idx, ok]
+    push MSG                                ; [MSG, tr[0:32], tp, idx, ok]
+    mstore                                  ; [tp, idx, ok]
+    %Output(1)                              ; [tr[32:64], tp, idx, ok]
+    push MSG + 32                           ; [MSG + 32, tr[32:64], tp, idx, ok]
+    mstore                                  ; [tp, idx, ok]
+Streams:                                    ; [tp, idx, ok]
+    pop                                     ; [idx, ok]
+    ;; more: whether a stream still needs coefficients; sl: the slots of the stream; sh: where its lanes are in a word
+    push 0                                  ; [more, idx, ok]
+    push SLOTS                              ; [sl, more, idx, ok]
+    push 0                                  ; [sh, sl, more, idx, ok]
+StreamBlock:                                ; [sh, sl, more, idx, ok]
+    dup2                                    ; [sl, sh, sl, more, idx, ok]
+    push 64                                 ; [64, sl, sh, sl, more, idx, ok]
+    add                                     ; [sl + 64, sh, sl, more, idx, ok]
+    mload                                   ; [zlow, sh, sl, more, idx, ok]
+    push KECCAK_A                           ; [wp, zlow, sh, sl, more, idx, ok]
+    dup4                                    ; [sl, wp, zlow, sh, sl, more, idx, ok]
+    push 32                                 ; [32, sl, wp, zlow, sh, sl, more, idx, ok]
+    add                                     ; [sl + 32, wp, zlow, sh, sl, more, idx, ok]
+    mload                                   ; [pa, wp, zlow, sh, sl, more, idx, ok]
+    dup5                                    ; [sl, pa, wp, zlow, sh, sl, more, idx, ok]
+    mload                                   ; [pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup4                                    ; [zlow, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup2                                    ; [pz, zlow, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    eq                                      ; [pz == zlow, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    jumpi @StreamEnd                        ; [pz, pa, wp, zlow, sh, sl, more, idx, ok]
+Group:                                      ; [pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    ;; V: 24 bytes of the stream, the lanes of three words: 8 candidates of 3 bytes
+    dup3                                    ; [wp, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    mload                                   ; [word, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup6                                    ; [sh, word, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    shr                                     ; [word >> sh, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push M64                                ; [M64, word >> sh, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    and                                     ; [V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup4                                    ; [wp, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push 32                                 ; [32, wp, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    add                                     ; [wp + 32, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    mload                                   ; [word, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup7                                    ; [sh, word, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    shr                                     ; [word >> sh, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push M64                                ; [M64, word >> sh, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    and                                     ; [lane, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push 64                                 ; [64, lane, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    shl                                     ; [lane << 64, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    or                                      ; [V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup4                                    ; [wp, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push 64                                 ; [64, wp, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    add                                     ; [wp + 64, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    mload                                   ; [word, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup7                                    ; [sh, word, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    shr                                     ; [word >> sh, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push M64                                ; [M64, word >> sh, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    and                                     ; [lane, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push 128                                ; [128, lane, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    shl                                     ; [lane << 128, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    or                                      ; [V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    ;; one by one if a candidate is not below Q (its 23 bits plus 2^23 - Q carry into the bit 23), or if fewer than
+    ;; 8 coefficients are still to be taken
+    dup1                                    ; [V, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push M23X8                              ; [M23X8, V, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    and                                     ; [candidates, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push (M23 + 1 - A_BELOW) * EVERY24      ; [(M23 + 1 - A_BELOW) * EVERY24, candidates, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    add                                     ; [sums, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push (M23 + 1) * EVERY24                ; [(M23 + 1) * EVERY24, sums, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    and                                     ; [not below Q, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup6                                    ; [zlow, not below Q, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push 40                                 ; [40, zlow, not below Q, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    add                                     ; [zlow + 40, not below Q, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup4                                    ; [pz, zlow + 40, not below Q, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    lt                                      ; [pz < zlow + 40, not below Q, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    or                                      ; [slow, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    jumpi @Slow                             ; [V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    %Mac8                                   ; [pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push 40                                 ; [40, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    swap1                                   ; [pz, 40, pa, wp, zlow, sh, sl, more, idx, ok]
+    sub                                     ; [pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    swap1                                   ; [pa, pz, wp, zlow, sh, sl, more, idx, ok]
+    push 64                                 ; [64, pa, pz, wp, zlow, sh, sl, more, idx, ok]
+    swap1                                   ; [pa, 64, pz, wp, zlow, sh, sl, more, idx, ok]
+    sub                                     ; [pa, pz, wp, zlow, sh, sl, more, idx, ok]
+    swap1                                   ; [pz, pa, wp, zlow, sh, sl, more, idx, ok]
+GroupNext:                                  ; [pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    swap2                                   ; [wp, pa, pz, zlow, sh, sl, more, idx, ok]
+    push 96                                 ; [96, wp, pa, pz, zlow, sh, sl, more, idx, ok]
+    add                                     ; [wp, pa, pz, zlow, sh, sl, more, idx, ok]
+    swap2                                   ; [pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push KECCAK_A + 32*21                   ; [KECCAK_A + 32*21, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup4                                    ; [wp, KECCAK_A + 32*21, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    lt                                      ; [wp < end, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    jumpi @Group                            ; [pz, pa, wp, zlow, sh, sl, more, idx, ok]
+StreamEnd:                                  ; [pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup4                                    ; [zlow, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup2                                    ; [pz, zlow, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    xor                                     ; [pz != zlow, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup8                                    ; [more, pz != zlow, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    or                                      ; [more, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    swap7                                   ; [more, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    pop                                     ; [pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup6                                    ; [sl, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    mstore                                  ; [pa, wp, zlow, sh, sl, more, idx, ok]
+    dup5                                    ; [sl, pa, wp, zlow, sh, sl, more, idx, ok]
+    push 32                                 ; [32, sl, pa, wp, zlow, sh, sl, more, idx, ok]
+    add                                     ; [sl + 32, pa, wp, zlow, sh, sl, more, idx, ok]
+    mstore                                  ; [wp, zlow, sh, sl, more, idx, ok]
+    pop                                     ; [zlow, sh, sl, more, idx, ok]
+    pop                                     ; [sh, sl, more, idx, ok]
+    push 64                                 ; [64, sh, sl, more, idx, ok]
+    add                                     ; [sh, sl, more, idx, ok]
+    swap1                                   ; [sl, sh, more, idx, ok]
+    push 96                                 ; [96, sl, sh, more, idx, ok]
+    add                                     ; [sl, sh, more, idx, ok]
+    swap1                                   ; [sh, sl, more, idx, ok]
+    dup1                                    ; [sh, sh, sl, more, idx, ok]
+    push 256                                ; [256, sh, sh, sl, more, idx, ok]
+    xor                                     ; [sh != 256, sh, sl, more, idx, ok]
+    jumpi @StreamBlock                      ; [sh, sl, more, idx, ok]
+    pop                                     ; [sl, more, idx, ok]
+    pop                                     ; [more, idx, ok]
+    jumpi @Squeeze                          ; [idx, ok]
+    push K * L                              ; [K * L, idx, ok]
+    dup2                                    ; [idx, K * L, idx, ok]
+    lt                                      ; [idx < K L, idx, ok]
+    jumpi @Batch                            ; [idx, ok]
+    pop                                     ; [ok]
+    jump @Expanded                          ; [ok]
+
+    ;; the 8 candidates of V one by one, m still to look at: none once the polynomial has its 256 coefficients
+Slow:                                       ; [V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push 8                                  ; [m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+SlowOne:                                    ; [m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup6                                    ; [zlow, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup4                                    ; [pz, zlow, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    eq                                      ; [pz == zlow, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    jumpi @SlowEnd                          ; [m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup2                                    ; [V, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push M23                                ; [M23, V, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    and                                     ; [c, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    swap2                                   ; [V, m, c, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push 24                                 ; [24, V, m, c, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    shr                                     ; [V, m, c, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    swap2                                   ; [c, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push A_BELOW                            ; [A_BELOW, c, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup2                                    ; [c, A_BELOW, c, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    lt                                      ; [c < Q, c, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    jumpi @SlowTake                         ; [c, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    pop                                     ; [m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    jump @SlowNext                          ; [m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+SlowTake:                                   ; [c, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup4                                    ; [pz, c, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    mload                                   ; [z, c, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push M24                                ; [M24, z, c, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    and                                     ; [z, c, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    mul                                     ; [c z, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup5                                    ; [pa, c z, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    mload                                   ; [acc, c z, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    add                                     ; [acc, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup5                                    ; [pa, acc, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    mstore                                  ; [m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    swap2                                   ; [pz, V, m, pa, wp, zlow, sh, sl, more, idx, ok]
+    push 5                                  ; [5, pz, V, m, pa, wp, zlow, sh, sl, more, idx, ok]
+    swap1                                   ; [pz, 5, V, m, pa, wp, zlow, sh, sl, more, idx, ok]
+    sub                                     ; [pz, V, m, pa, wp, zlow, sh, sl, more, idx, ok]
+    swap2                                   ; [m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    swap3                                   ; [pa, V, pz, m, wp, zlow, sh, sl, more, idx, ok]
+    push 8                                  ; [8, pa, V, pz, m, wp, zlow, sh, sl, more, idx, ok]
+    swap1                                   ; [pa, 8, V, pz, m, wp, zlow, sh, sl, more, idx, ok]
+    sub                                     ; [pa, V, pz, m, wp, zlow, sh, sl, more, idx, ok]
+    swap3                                   ; [m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+SlowNext:                                   ; [m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    push 1                                  ; [1, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    swap1                                   ; [m, 1, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    sub                                     ; [m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    dup1                                    ; [m, m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    jumpi @SlowOne                          ; [m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+SlowEnd:                                    ; [m, V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    pop                                     ; [V, pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    pop                                     ; [pz, pa, wp, zlow, sh, sl, more, idx, ok]
+    jump @GroupNext                         ; [pz, pa, wp, zlow, sh, sl, more, idx, ok]
+
+Expanded:                                   ; [ok]
+
+    ;; 5. mu = H(tr || M'), 64 bytes: M' is PREFIX zero bytes, the two of an empty context, then the message
+    push 0                                  ; [0, ok]
+    push MSG + 64                           ; [MSG + 64, 0, ok]
+    mstore                                  ; [ok]
+    push PK + SIG                           ; [PK + SIG, ok]
+    calldatasize                            ; [size, PK + SIG, ok]
+    sub                                     ; [length, ok]
+    dup1                                    ; [length, length, ok]
+    push PK + SIG                           ; [PK + SIG, length, length, ok]
+    push MSG + 64 + PREFIX                  ; [MSG + 64 + PREFIX, PK + SIG, length, length, ok]
+    calldatacopy                            ; [length, ok]
+    push 64 + PREFIX                        ; [64 + PREFIX, length, ok]
+    add                                     ; [len, ok]
+    push @MuHashed                          ; [@MuHashed, len, ok]
+    swap1                                   ; [len, @MuHashed, ok]
+    push MSG                                ; [MSG, len, @MuHashed, ok]
+    jump @Shake256                          ; [MSG, len, @MuHashed, ok]
+MuHashed:                                   ; [ok]
+    %Output(0)                              ; [mu[0:32], ok]
+    push MSG                                ; [MSG, mu[0:32], ok]
+    mstore                                  ; [ok]
+    %Output(1)                              ; [mu[32:64], ok]
+    push MSG + 32                           ; [MSG + 32, mu[32:64], ok]
+    mstore                                  ; [ok]
+
+    ;; 6. w = NTT^-1 of each row of accumulators, in its place
+    push ACC                                ; [as, ok]
+WPoly:                                      ; [as, ok]
+    push 2048                               ; [2048, as, ok]
+    dup2                                    ; [as, 2048, as, ok]
+    push WORK                               ; [WORK, as, 2048, as, ok]
+    mcopy                                   ; [as, ok]
+    push @WDone                             ; [@WDone, as, ok]
+    jump @NttInv                            ; [@WDone, as, ok]
+WDone:                                      ; [as, ok]
+    push 2048                               ; [2048, as, ok]
+    push WORK                               ; [WORK, 2048, as, ok]
+    dup3                                    ; [as, WORK, 2048, as, ok]
+    mcopy                                   ; [as, ok]
+    push 2048                               ; [2048, as, ok]
+    add                                     ; [as, ok]
+    push ACC + 2048*K                       ; [ACC + 2048*K, as, ok]
+    dup2                                    ; [as, ACC + 2048*K, as, ok]
+    lt                                      ; [as < end, as, ok]
+    jumpi @WPoly                            ; [as, ok]
+    pop                                     ; [ok]
+
+    ;; 7. the hints (Algorithm 21): each coefficient that has one is replaced by a number whose high bits are
+    ;; what UseHint makes of it
+    push 0                                  ; [i, ok]
+    push 0                                  ; [index, i, ok]
+HintPoly:                                   ; [index, i, ok]
+    ;; lim: the byte OMEGA + i, where the positions of the polynomial i end: not below index, not above OMEGA
+    dup2                                    ; [i, index, i, ok]
+    push HINTS + OMEGA                      ; [HINTS + OMEGA, i, index, i, ok]
+    add                                     ; [at, index, i, ok]
+    calldataload                            ; [bytes, index, i, ok]
+    push 248                                ; [248, bytes, index, i, ok]
+    shr                                     ; [lim, index, i, ok]
+    dup2                                    ; [index, lim, index, i, ok]
+    dup2                                    ; [lim, index, lim, index, i, ok]
+    lt                                      ; [lim < index, lim, index, i, ok]
+    push OMEGA                              ; [OMEGA, lim < index, lim, index, i, ok]
+    dup3                                    ; [lim, OMEGA, lim < index, lim, index, i, ok]
+    gt                                      ; [lim > OMEGA, lim < index, lim, index, i, ok]
+    or                                      ; [bad, lim, index, i, ok]
+    jumpi @Reject                           ; [lim, index, i, ok]
+    push 0                                  ; [least, lim, index, i, ok]
+HintOne:                                    ; [least, lim, index, i, ok]
+    dup2                                    ; [lim, least, lim, index, i, ok]
+    dup4                                    ; [index, lim, least, lim, index, i, ok]
+    lt                                      ; [index < lim, least, lim, index, i, ok]
+    iszero                                  ; [index >= lim, least, lim, index, i, ok]
+    jumpi @HintPolyEnd                      ; [least, lim, index, i, ok]
+    ;; pos: the byte `index`, which is above the position before it in the polynomial: not below `least`
+    dup3                                    ; [index, least, lim, index, i, ok]
+    push HINTS                              ; [HINTS, index, least, lim, index, i, ok]
+    add                                     ; [at, least, lim, index, i, ok]
+    calldataload                            ; [bytes, least, lim, index, i, ok]
+    push 248                                ; [248, bytes, least, lim, index, i, ok]
+    shr                                     ; [pos, least, lim, index, i, ok]
+    dup2                                    ; [least, pos, least, lim, index, i, ok]
+    dup2                                    ; [pos, least, pos, least, lim, index, i, ok]
+    lt                                      ; [pos < least, pos, least, lim, index, i, ok]
+    jumpi @Reject                           ; [pos, least, lim, index, i, ok]
+    swap1                                   ; [least, pos, lim, index, i, ok]
+    pop                                     ; [pos, lim, index, i, ok]
+    dup1                                    ; [pos, pos, lim, index, i, ok]
+    push 1                                  ; [1, pos, pos, lim, index, i, ok]
+    add                                     ; [least, pos, lim, index, i, ok]
+    swap1                                   ; [pos, least, lim, index, i, ok]
+    ;; r, the coefficient pos of w[i]: the low lane of the word at ACC + 2048 (i + 1) - 32 - 8 pos
+    push 3                                  ; [3, pos, least, lim, index, i, ok]
+    shl                                     ; [8 pos, least, lim, index, i, ok]
+    dup5                                    ; [i, 8 pos, least, lim, index, i, ok]
+    push 11                                 ; [11, i, 8 pos, least, lim, index, i, ok]
+    shl                                     ; [2048 i, 8 pos, least, lim, index, i, ok]
+    push ACC + 2048 - 32                    ; [ACC + 2048 - 32, 2048 i, 8 pos, least, lim, index, i, ok]
+    add                                     ; [end - 32, 8 pos, least, lim, index, i, ok]
+    sub                                     ; [at, least, lim, index, i, ok]
+    dup1                                    ; [at, at, least, lim, index, i, ok]
+    mload                                   ; [word, at, least, lim, index, i, ok]
+    dup1                                    ; [word, word, at, least, lim, index, i, ok]
+    push M64                                ; [M64, word, word, at, least, lim, index, i, ok]
+    and                                     ; [r, word, at, least, lim, index, i, ok]
+    ;; r = r1 2 GAMMA2 + r0, r0 = t or t - 2 GAMMA2: r1 is one more in the second case, and m is 0
+    push 2 * GAMMA2                         ; [2 * GAMMA2, r, word, at, least, lim, index, i, ok]
+    dup2                                    ; [r, 2 * GAMMA2, r, word, at, least, lim, index, i, ok]
+    mod                                     ; [t, r, word, at, least, lim, index, i, ok]
+    push 2 * GAMMA2                         ; [2 * GAMMA2, t, r, word, at, least, lim, index, i, ok]
+    dup3                                    ; [r, 2 * GAMMA2, t, r, word, at, least, lim, index, i, ok]
+    div                                     ; [r / 2 GAMMA2, t, r, word, at, least, lim, index, i, ok]
+    push GAMMA2                             ; [GAMMA2, r / 2 GAMMA2, t, r, word, at, least, lim, index, i, ok]
+    dup3                                    ; [t, GAMMA2, r / 2 GAMMA2, t, r, word, at, least, lim, index, i, ok]
+    gt                                      ; [t > GAMMA2, r / 2 GAMMA2, t, r, word, at, least, lim, index, i, ok]
+    add                                     ; [r1, t, r, word, at, least, lim, index, i, ok]
+    ;; UseHint: r1 + 1 if r0 > 0, which is 0 < t <= GAMMA2, and r1 - 1 if not, modulo m
+    swap1                                   ; [t, r1, r, word, at, least, lim, index, i, ok]
+    dup1                                    ; [t, t, r1, r, word, at, least, lim, index, i, ok]
+    iszero                                  ; [t == 0, t, r1, r, word, at, least, lim, index, i, ok]
+    iszero                                  ; [t != 0, t, r1, r, word, at, least, lim, index, i, ok]
+    swap1                                   ; [t, t != 0, r1, r, word, at, least, lim, index, i, ok]
+    push GAMMA2 + 1                         ; [GAMMA2 + 1, t, t != 0, r1, r, word, at, least, lim, index, i, ok]
+    gt                                      ; [t <= GAMMA2, t != 0, r1, r, word, at, least, lim, index, i, ok]
+    and                                     ; [r0 > 0, r1, r, word, at, least, lim, index, i, ok]
+    push 1                                  ; [1, r0 > 0, r1, r, word, at, least, lim, index, i, ok]
+    shl                                     ; [2 or 0, r1, r, word, at, least, lim, index, i, ok]
+    add                                     ; [r1 + 2 or 0, r, word, at, least, lim, index, i, ok]
+    push HINT_M - 1                         ; [HINT_M - 1, r1 + 2 or 0, r, word, at, least, lim, index, i, ok]
+    add                                     ; [r1 + m + 1 or - 1, r, word, at, least, lim, index, i, ok]
+    push HINT_M                             ; [HINT_M, r1 + m + 1 or - 1, r, word, at, least, lim, index, i, ok]
+    swap1                                   ; [r1 + m + 1 or - 1, HINT_M, r, word, at, least, lim, index, i, ok]
+    mod                                     ; [w1, r, word, at, least, lim, index, i, ok]
+    ;; w1 2 GAMMA2, whose high bits are w1, in the place of r
+    push 2 * GAMMA2                         ; [2 * GAMMA2, w1, r, word, at, least, lim, index, i, ok]
+    mul                                     ; [w1 2 GAMMA2, r, word, at, least, lim, index, i, ok]
+    swap2                                   ; [word, r, w1 2 GAMMA2, at, least, lim, index, i, ok]
+    sub                                     ; [word - r, w1 2 GAMMA2, at, least, lim, index, i, ok]
+    add                                     ; [word, at, least, lim, index, i, ok]
+    swap1                                   ; [at, word, least, lim, index, i, ok]
+    mstore                                  ; [least, lim, index, i, ok]
+    swap2                                   ; [index, lim, least, i, ok]
+    push 1                                  ; [1, index, lim, least, i, ok]
+    add                                     ; [index, lim, least, i, ok]
+    swap2                                   ; [least, lim, index, i, ok]
+    jump @HintOne                           ; [least, lim, index, i, ok]
+HintPolyEnd:                                ; [least, lim, index, i, ok]
+    pop                                     ; [lim, index, i, ok]
+    pop                                     ; [index, i, ok]
+    swap1                                   ; [i, index, ok]
+    push 1                                  ; [1, i, index, ok]
+    add                                     ; [i, index, ok]
+    swap1                                   ; [index, i, ok]
+    push K                                  ; [K, index, i, ok]
+    dup3                                    ; [i, K, index, i, ok]
+    lt                                      ; [i < K, index, i, ok]
+    jumpi @HintPoly                         ; [index, i, ok]
+    ;; the bytes from index to OMEGA - 1 are zero
+HintRest:                                   ; [index, i, ok]
+    push OMEGA                              ; [OMEGA, index, i, ok]
+    dup2                                    ; [index, OMEGA, index, i, ok]
+    lt                                      ; [index < OMEGA, index, i, ok]
+    iszero                                  ; [index >= OMEGA, index, i, ok]
+    jumpi @HintsRead                        ; [index, i, ok]
+    dup1                                    ; [index, index, i, ok]
+    push HINTS                              ; [HINTS, index, index, i, ok]
+    add                                     ; [at, index, i, ok]
+    calldataload                            ; [bytes, index, i, ok]
+    push 248                                ; [248, bytes, index, i, ok]
+    shr                                     ; [byte, index, i, ok]
+    jumpi @Reject                           ; [index, i, ok]
+    push 1                                  ; [1, index, i, ok]
+    add                                     ; [index, i, ok]
+    jump @HintRest                          ; [index, i, ok]
+HintsRead:                                  ; [index, i, ok]
+    pop                                     ; [i, ok]
+    pop                                     ; [ok]
+
+    ;; 8. w1Encode: the high bits of each coefficient, W1BITS bits each, after mu; X gathers those of W1GROUP
+    ;; words, which enter at its top and are whole bytes once the group is complete
+    push MSG + 64                           ; [out, ok]
+    push ACC + 2048 - 32                    ; [p, out, ok]
+    push 0                                  ; [X, p, out, ok]
+W1Word:                                     ; [X, p, out, ok]
+    push 4 * W1BITS                         ; [4 * W1BITS, X, p, out, ok]
+    shr                                     ; [X >> 4 W1BITS, p, out, ok]
+    dup2                                    ; [p, X >> 4 W1BITS, p, out, ok]
+    mload                                   ; [w, X >> 4 W1BITS, p, out, ok]
+    %HighBits                               ; [w1, X >> 4 W1BITS, p, out, ok]
+    ;; the four lanes, 64 bits apart, to W1BITS bits apart: each copy of the product moves one of them next to the others
+    push W1_PACK                            ; [W1_PACK, w1, X >> 4 W1BITS, p, out, ok]
+    mul                                     ; [copies, X >> 4 W1BITS, p, out, ok]
+    push 3 * (64 - W1BITS)                  ; [3 * (64 - W1BITS), copies, X >> 4 W1BITS, p, out, ok]
+    shr                                     ; [copies >> 3 (64 - W1BITS), X >> 4 W1BITS, p, out, ok]
+    push (1 << (4*W1BITS)) - 1              ; [(1 << (4*W1BITS)) - 1, copies >> 3 (64 - W1BITS), X >> 4 W1BITS, p, out, ok]
+    and                                     ; [four, X >> 4 W1BITS, p, out, ok]
+    push 4 * W1BITS * (W1GROUP - 1)         ; [4 * W1BITS * (W1GROUP - 1), four, X >> 4 W1BITS, p, out, ok]
+    shl                                     ; [four at the top, X >> 4 W1BITS, p, out, ok]
+    or                                      ; [X, p, out, ok]
+    dup2                                    ; [p, X, p, out, ok]
+    push 32*W1GROUP - 1                     ; [32*W1GROUP - 1, p, X, p, out, ok]
+    and                                     ; [more in the group, X, p, out, ok]
+    jumpi @W1Next                           ; [X, p, out, ok]
+    push @W1Bytes                           ; [@W1Bytes, X, p, out, ok]
+    swap1                                   ; [X, @W1Bytes, p, out, ok]
+    jump @Swap32                            ; [X, @W1Bytes, p, out, ok]
+W1Bytes:                                    ; [bytes, p, out, ok]
+    dup3                                    ; [out, bytes, p, out, ok]
+    mstore                                  ; [p, out, ok]
+    swap1                                   ; [out, p, ok]
+    push W1GROUP * W1BITS / 2               ; [W1GROUP * W1BITS / 2, out, p, ok]
+    add                                     ; [out, p, ok]
+    swap1                                   ; [p, out, ok]
+    ;; after the last word of a polynomial, which is at a multiple of 2048, the first of the next is 4096 - 32 further
+    dup1                                    ; [p, p, out, ok]
+    push 2047                               ; [2047, p, p, out, ok]
+    and                                     ; [p mod 2048, p, out, ok]
+    iszero                                  ; [last, p, out, ok]
+    push 4096                               ; [4096, last, p, out, ok]
+    mul                                     ; [4096 or 0, p, out, ok]
+    add                                     ; [p, out, ok]
+    push 0                                  ; [X, p, out, ok]
+W1Next:                                     ; [X, p, out, ok]
+    swap1                                   ; [p, X, out, ok]
+    push 32                                 ; [32, p, X, out, ok]
+    swap1                                   ; [p, 32, X, out, ok]
+    sub                                     ; [p, X, out, ok]
+    swap1                                   ; [X, p, out, ok]
+    push ACC + 2048*K                       ; [ACC + 2048*K, X, p, out, ok]
+    dup3                                    ; [p, ACC + 2048*K, X, p, out, ok]
+    lt                                      ; [p < end, X, p, out, ok]
+    jumpi @W1Word                           ; [X, p, out, ok]
+    pop                                     ; [p, out, ok]
+    pop                                     ; [out, ok]
+    ;; c~' = H(mu || w1Encode), compared with c~ on its CT bytes: the second word is shifted out if CT is 32
+    push MSG                                ; [MSG, out, ok]
+    swap1                                   ; [out, MSG, ok]
+    sub                                     ; [len, ok]
+    push @Hashed                            ; [@Hashed, len, ok]
+    swap1                                   ; [len, @Hashed, ok]
+    push MSG                                ; [MSG, len, @Hashed, ok]
+    jump @Shake256                          ; [MSG, len, @Hashed, ok]
+Hashed:                                     ; [ok]
+    %Output(0)                              ; [c~'[0:32], ok]
+    push PK                                 ; [PK, c~'[0:32], ok]
+    calldataload                            ; [c~[0:32], c~'[0:32], ok]
+    xor                                     ; [differ, ok]
+    %Output(1)                              ; [c~'[32:64], differ, ok]
+    push PK + 32                            ; [PK + 32, c~'[32:64], differ, ok]
+    calldataload                            ; [c~[32:64], c~'[32:64], differ, ok]
+    xor                                     ; [differ, differ, ok]
+    push 8 * (64 - CT)                      ; [8 * (64 - CT), differ, differ, ok]
+    shr                                     ; [differ in CT bytes, differ, ok]
+    or                                      ; [differ, ok]
+    iszero                                  ; [same, ok]
+    ;; and every |z| was in range
+    swap1                                   ; [ok, same]
+    push Lanes(R)                           ; [Lanes(R), ok, same]
+    and                                     ; [bits, same]
+    push Lanes(R)                           ; [Lanes(R), bits, same]
+    eq                                      ; [in range, same]
+    and                                     ; [valid]
+    push 0                                  ; [0, valid]
+    mstore                                  ; []
+    push 32                                 ; [32]
+    push 0                                  ; [0, 32]
+    return                                  ; []
+
+;;; 0: not a signature of the message.
+Reject:                                     ; [..]
+    push 0                                  ; [0, ..]
+    push 0                                  ; [0, 0, ..]
+    mstore                                  ; [..]
+    push 32                                 ; [32, ..]
+    push 0                                  ; [0, 32, ..]
+    return                                  ; [..]
+}
+
+;;; What %MLDSAVerify jumps to.
+#define %MLDSARoutines {
+    %Swap8Routine
+    %Swap32Routine
+    %AbsorbRoutine
+    %Shake256Routine
+    %NttFwdRoutine
+    %NttInvRoutine
+    %Pack5Routine
+}
+
+;;; The tables of the NTT, zetas times 2^32 mod Q: for NttFwd the 63 of its layers of words, 4 bytes each, then
+;;; an entry of 32 bytes for each word; for NttInv the entries of the words, then the 63 of its layers of words.
+#define %MLDSATables {
+#bytes MldsaTables: 0x000064f70077f5040058110300071e24007281290074011900039e440028e527
+#bytes 0x002f7a490053db0a002f9a75005ff480007a64ae0023e92b001bde2b000445c5
+#bytes 0x003d3201007f9423001ad035004ddc99006a84f80044fae8005f8dd7005fb37c
+#bytes 0x0027f968006ecaa100777d910036b788006f65a5000fa0700029965800552f2e
+#bytes 0x001f9d540058dc31003b8534003b3853000e8f7600081b9a000c63a80038738c
+#bytes 0x0067745d005f36180035843f00458f5a00357e1e0066cad70065f23e0077a55e
+#bytes 0x0023d69c007b4a4e0036040000541e4200368a9600516e7d0044f586003bbeaf
+#bytes 0x005927d50049102d006685040035dec5002ef4cd0001762000294a6700000000
+#bytes 0x003a97d900000000001e29ce0000000000000000000000000072f6b700000000
+#bytes 0x004880580000000000155e68000000000000000000000000003c15ca00000000
+#bytes 0x0044a79d00000000006b16e0000000000000000000000000007f234f00000000
+#bytes 0x0051cea300000000003bcf2c00000000000000000000000000776a5100000000
+#bytes 0x0069e803000000000049c5aa00000000000000000000000000189c2a00000000
+#bytes 0x00737945000000000070f8060000000000000000000000000002cc9300000000
+#bytes 0x0067b0e100000000005cfd0a000000000000000000000000007973de00000000
+#bytes 0x00139e2500000000005dc1b00000000000000000000000000053076500000000
+#bytes 0x001477920000000000455fdc000000000000000000000000007be5db00000000
+#bytes 0x0014130500000000006f063400000000000000000000000000666e9900000000
+#bytes 0x007d2ae100000000001d266800000000000000000000000000645caf00000000
+#bytes 0x005b1c9400000000001a4cd000000000000000000000000000795d4600000000
+#bytes 0x00639ff7000000000007340e000000000000000000000000001a35e700000000
+#bytes 0x003036c2000000000070fbf50000000000000000000000000021c4f700000000
+#bytes 0x0049a8090000000000041dc0000000000000000000000000003b011500000000
+#bytes 0x0002e46c000000000035c5390000000000000000000000000051813d00000000
+#bytes 0x006bc8090000000000646c3e0000000000000000000000000047816800000000
+#bytes 0x000b98a1000000000019379a000000000000000000000000000c5ca500000000
+#bytes 0x007ca7e000000000002dfd710000000000000000000000000018aa0800000000
+#bytes 0x0024756c0000000000027c1c000000000000000000000000004f4cbf00000000
+#bytes 0x004e49c100000000006d73a80000000000000000000000000002d4bb00000000
+#bytes 0x001939480000000000336898000000000000000000000000001ddd9800000000
+#bytes 0x007fbe7f00000000007d5c90000000000000000000000000002573b700000000
+#bytes 0x00470bcb0000000000251d8b0000000000000000000000000061265900000000
+#bytes 0x003c675a0000000000463e20000000000000000000000000000910d800000000
+#bytes 0x000dcd440000000000470c130000000000000000000000000058711c00000000
+#bytes 0x006f16bf000000000063b15800000000000000000000000000665ff900000000
+#bytes 0x0000ad00000000000054aa0d0000000000000000000000000077993500000000
+#bytes 0x002f4588000000000033f8cf00000000000000000000000000221de800000000
+#bytes 0x0007c41700000000000bdbe70000000000000000000000000016e40500000000
+#bytes 0x00040af000000000006ae5ae0000000000000000000000000059057900000000
+#bytes 0x004cdbea00000000001d4099000000000000000000000000006c595400000000
+#bytes 0x006a0c63000000000061ed6f0000000000000000000000000032728300000000
+#bytes 0x001c456300000000001406c70000000000000000000000000078fde500000000
+#bytes 0x001495d400000000006a0d30000000000000000000000000004d3e3f00000000
+#bytes 0x007a0bde000000000012e11b000000000000000000000000006b88bf00000000
+#bytes 0x006be9f800000000006fd6a7000000000000000000000000001d0b4b00000000
+#bytes 0x007f863c00000000001c853f0000000000000000000000000052308a00000000
+#bytes 0x006d2114000000000049bb910000000000000000000000000028389100000000
+#bytes 0x0075a28300000000001314be0000000000000000000000000046651900000000
+#bytes 0x005a140a0000000000185a460000000000000000000000000025f05100000000
+#bytes 0x00799a6e0000000000130984000000000000000000000000003de11c00000000
+#bytes 0x0047844c0000000000134d7100000000000000000000000000585a3b00000000
+#bytes 0x005297a40000000000291199000000000000000000000000002b5ee500000000
+#bytes 0x00296e9f0000000000031924000000000000000000000000001a7cc700000000
+#bytes 0x0020c63800000000004ce03c000000000000000000000000003472e700000000
+#bytes 0x0070de8600000000003eb01b000000000000000000000000005aad4200000000
+#bytes 0x003410f2000000000004610c0000000000000000000000000005391900000000
+#bytes 0x0001efca00000000004901c30000000000000000000000000074259300000000
+#bytes 0x004870e1000000000077dcd70000000000000000000000000049997e00000000
+#bytes 0x004fb2af000000000030ef86000000000000000000000000001f008400000000
+#bytes 0x004f32810000000000503af70000000000000000000000000075e02200000000
+#bytes 0x00709cf7000000000077e6fd000000000000000000000000007f370500000000
+#bytes 0x00419073000000000067428b00000000000000000000000000078f8300000000
+#bytes 0x001d977200000000000c7f5a000000000000000000000000000de0e600000000
+#bytes 0x006caf7600000000001c5e1a000000000000000000000000000dbe5e00000000
+#bytes 0x0067afbc00000000004f25df000000000000000000000000006d9b5700000000
+#bytes 0x002135c700000000004682fd000000000000000000000000004a28a100000000
+#bytes 0x003509ee0000000000359b5d000000000000000000000000006d04f100000000
+#bytes 0x0069b65e0000000000252587000000000000000000000000000412f500000000
+#bytes 0x0051781a0000000000498423000000000000000000000000005a8ba000000000
+#bytes 0x0047c1d00000000000223dfb000000000000000000000000004cdf7300000000
+#bytes 0x00688c8200000000003a41f8000000000000000000000000002358d400000000
+#bytes 0x0043e6e6000000000033ff5a000000000000000000000000001fea9300000000
+#bytes 0x003bf91b00000000005ff56e000000000000000000000000004be0a700000000
+#bytes 0x0017537f00000000005c872d00000000000000000000000000459e0900000000
+#bytes 0x00381e31000000000033008e000000000000000000000000005da20600000000
+#bytes 0x002e67e7000000000025546100000000000000000000000000365bde00000000
+#bytes 0x001629a300000000007bcd0c000000000000000000000000005aba7a00000000
+#bytes 0x004ad613000000000012db10000000000000000000000000004a44a400000000
+#bytes 0x005eaa3a000000000035b76000000000000000000000000000395d0400000000
+#bytes 0x0018304500000000001244aa0000000000000000000000000030ba2200000000
+#bytes 0x0013308b00000000007221a3000000000000000000000000006381e700000000
+#bytes 0x0062488f000000000071ff1b000000000000000000000000007360a700000000
+#bytes 0x003e4f8e000000000078507e00000000000000000000000000189d7600000000
+#bytes 0x000f430a000000000000a8fc0000000000000000000000000007f90400000000
+#bytes 0x0030ad80000000000009ffdf000000000000000000000000002fa50a00000000
+#bytes 0x00302d52000000000060df7d000000000000000000000000004ef07b00000000
+#bytes 0x00376f2000000000003646830000000000000000000000000008032a00000000
+#bytes 0x007df03700000000000bba6e0000000000000000000000000036de3e00000000
+#bytes 0x004bcf0f00000000007aa6e8000000000000000000000000007b7ef500000000
+#bytes 0x000f017b00000000002532bf00000000000000000000000000412fe600000000
+#bytes 0x005f19c900000000004b6d1a0000000000000000000000000032ffc500000000
+#bytes 0x00567162000000000065633a000000000000000000000000007cc6dd00000000
+#bytes 0x002d485d000000000054811c0000000000000000000000000056ce6800000000
+#bytes 0x00385bb500000000002785c6000000000000000000000000006c929000000000
+#bytes 0x00064593000000000041fee5000000000000000000000000006cd67d00000000
+#bytes 0x0025cbf7000000000059efb0000000000000000000000000006785bb00000000
+#bytes 0x000a3d7e0000000000397ae8000000000000000000000000006ccb4300000000
+#bytes 0x0012beed000000000057a7700000000000000000000000000036247000000000
+#bytes 0x000059c500000000002daf7700000000000000000000000000635ac200000000
+#bytes 0x0013f609000000000062d4b60000000000000000000000000010095a00000000
+#bytes 0x0005d4230000000000145742000000000000000000000000006cfee600000000
+#bytes 0x006b4a2d000000000032a1c20000000000000000000000000015d2d100000000
+#bytes 0x00639a9e000000000006e21c000000000000000000000000006bd93a00000000
+#bytes 0x0015d39e00000000004d6d7e000000000000000000000000001df29200000000
+#bytes 0x0033041700000000001386ad00000000000000000000000000629f6800000000
+#bytes 0x007bd511000000000026da880000000000000000000000000014fa5300000000
+#bytes 0x00781bea000000000068fbfc0000000000000000000000000074041a00000000
+#bytes 0x00509a7900000000005dc219000000000000000000000000004be73200000000
+#bytes 0x007f330100000000000846cc000000000000000000000000002b35f400000000
+#bytes 0x0010c9420000000000198008000000000000000000000000001c2ea900000000
+#bytes 0x007212bd0000000000276ee50000000000000000000000000038d3ee00000000
+#bytes 0x004378a7000000000076cf290000000000000000000000000039a1e100000000
+#bytes 0x0038d43600000000001eb9a8000000000000000000000000005ac27600000000
+#bytes 0x0000218200000000005a6c4a0000000000000000000000000002837100000000
+#bytes 0x0066a6b90000000000620269000000000000000000000000004c776900000000
+#bytes 0x0031964000000000007d0b4600000000000000000000000000126c5900000000
+#bytes 0x005b6a950000000000309342000000000000000000000000007d63e500000000
+#bytes 0x0003382100000000006735f90000000000000000000000000051e29000000000
+#bytes 0x00744760000000000073835c0000000000000000000000000066a86700000000
+#bytes 0x001417f80000000000385e99000000000000000000000000001b73c300000000
+#bytes 0x007cfb9500000000002e5ec4000000000000000000000000004a1ac800000000
+#bytes 0x003637f8000000000044deec000000000000000000000000007bc24100000000
+#bytes 0x004fa93f00000000005e1b0a000000000000000000000000000ee40c00000000
+#bytes 0x001c400a000000000065aa1a0000000000000000000000000078abf300000000
+#bytes 0x0024c36d00000000000682bb0000000000000000000000000065933100000000
+#bytes 0x0002b52000000000001b83520000000000000000000000000062b99900000000
+#bytes 0x006bccfc00000000001971680000000000000000000000000010d9cd00000000
+#bytes 0x006b686f000000000003fa26000000000000000000000000003a802500000000
+#bytes 0x006c41dc00000000002cd89c00000000000000000000000000221e5100000000
+#bytes 0x00182f200000000000066c230000000000000000000000000022e2f700000000
+#bytes 0x000c66bc00000000007d136e000000000000000000000000000ee7fb00000000
+#bytes 0x0015f7fe00000000006743d700000000000000000000000000361a5700000000
+#bytes 0x002e115e00000000000875b0000000000000000000000000004410d500000000
+#bytes 0x003b3864000000000000bcb20000000000000000000000000014c92100000000
+#bytes 0x00375fa9000000000043ca37000000000000000000000000006a819900000000
+#bytes 0x0045482800000000000ce94a0000000000000000000000000061b6330056959a
+#bytes 0x007e69e10050eb34004a013c00195afd0036cfd40026b82c00442152003aea7b
+#bytes 0x002e71840049556b002bc1bf0049dc01000495b3005c096500083aa30019edc3
+#bytes 0x0019152a004a61e3003a50a7004a5bc20020a9e900186ba400476c7500737c59
+#bytes 0x0077c4670071508b0044a7ae00445acd002703d0006042ad002ab0d3005649a9
+#bytes 0x00703f9100107a5c0049287900086270001115600057e69900202c850020522a
+#bytes 0x003ae51900155b090032036800650fcc00004bde0042ae00007b9a3c006401d6
+#bytes 0x005bf6d600057b53001feb810050458c002c04f7005065b80056fada007c41bd
+#bytes 0x000bdee8000d5ed80078c1dd0027cefe0007eafd007f7b0a
+}

@@ -1,0 +1,33 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; src/MLDSA87X.eas with PREFIX = 0: ML-DSA.Verify_internal (Algorithm 8 of FIPS 204) on an expanded key. The
+;;; input is xpk || sig || M', M' being the formatted message, which the caller makes. units/test_mldsa_x.py runs
+;;; it on NIST's vectors of the internal interface and of the external one with any context.
+
+#pragma target "cancun"
+
+#include "../src/lib/Keccak1x.eas"
+#include "../src/lib/MLDSAXCore.eas"
+#include "../src/lib/MLDSA87XCells.eas"
+
+#define K = 8                          ; the rows of the matrix
+#define L = 7                          ; its columns
+#define TAU = 60                       ; the coefficients of c that are not zero
+#define BETA = 120                    ; TAU times eta
+#define ZBITS = 20                     ; GAMMA1 is 2^19
+#define GAMMA2 = (Q - 1) / 32
+#define OMEGA = 75                     ; the most hints
+#define CT = 64                        ; the bytes of c~
+#define W1BITS = 4                     ; w1 is below 16
+#define W1GROUP = 16                  ; coefficients of w1 that fill 8 bytes
+#define HB_C = 1025                   ; %HighBits: (a 1025 + 2^21) >> 22
+#define HB_A = 1 << 21
+#define HB_S = 22
+#define PREFIX = 0                     ; the bytes of M' before the message: none, the input has M'
+#define WORDS0 = 8                     ; the words of the key for a pair of coefficients, in the first batch of rows
+#define WORDS1 = 8                     ; and in the second
+
+    %MLDSAXVerify
+    %MLDSAXRoutines
+    %Keccak1Routine
+    %MLDSAXTables
+    %Keccak1Table

@@ -1,0 +1,71 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; mu given to an ML-DSA verifier with junctions: what the plans of lib/MLDSAJCore.eas (lib/MLDSAJTwo.eas,
+;;; lib/MLDSAJThree.eas) take of the message. A program includes this file after its plan, or
+;;; lib/MLDSAJMessage.eas, which has the same names for a verifier that hashes the message.
+;;;
+;;; The input ends with 64 bytes, mu = H(tr || M', 64), computed by whoever calls: FIPS 204 lets mu be computed
+;;; in another module than the one that verifies (Algorithm 7, line 6; Algorithm 8, line 7). The verifier hashes
+;;; no message and does not read tr; it is ML-DSA.Verify_internal from its line 8 on. What it answers is of mu:
+;;; that mu is the hash of the key's tr and of a message is not something that it can tell.
+;;;
+;;;     %JInput             refuses an input that is not a key (or its addresses), a signature, the junctions and
+;;;                         64 bytes exactly
+;;;     %JMuTwo             two waves: the lanes of mu, to XL
+;;;     %JMuThreeBefore     three waves: the lane 0 of the first wave has no state; its words are made zero, and
+;;;                         what it is after the wave is not read
+;;;     %JMuThreeAfter      and the lanes of mu, to XL
+;;;     %MLDSAJRoutines     what %MLDSAJVerify jumps to, but for the permutations (%JHashRoutines): nothing
+;;;                         absorbs
+;;;
+;;; No state is permuted alone but for a second block of SHAKE256(c~), whatever the set.
+;;;
+;;; Every instruction is followed by the stack that it leaves, top first.
+
+#define %JInput {          ; []
+    %KeyCheck(J_MSG + 64)  ; []
+    calldatasize           ; [size]
+    push J_MSG + 64        ; [J_MSG + 64, size]
+    xor                    ; [longer]
+    jumpi @Reject          ; []
+}
+
+;;; The 64 bytes of mu are 8 lanes: each is made a number, 8 bytes from the highest, as the blocks are read.
+#define %JMuGiven {        ; []
+    push EVERY32           ; [m32]
+    push EVERY16           ; [m16, m32]
+    push EVERY8            ; [m8, m16, m32]
+    push XL                ; [XL, m8, m16, m32]
+    push J_MSG             ; [J_MSG, XL, m8, m16, m32]
+    calldataload           ; [w, XL, m8, m16, m32]
+    %JTurnStore            ; [XL, m8, m16, m32]
+    push 32                ; [32, XL, m8, m16, m32]
+    add                    ; [XL + 32, m8, m16, m32]
+    push J_MSG + 32        ; [J_MSG + 32, XL + 32, m8, m16, m32]
+    calldataload           ; [w, XL + 32, m8, m16, m32]
+    %JTurnStore            ; [XL + 32, m8, m16, m32]
+    pop                    ; [m8, m16, m32]
+    pop                    ; [m16, m32]
+    pop                    ; [m32]
+    pop                    ; []
+}
+
+#define %JMuTwo {          ; []
+    %JMuGiven              ; []
+}
+
+#define %JMuThreeBefore {  ; []
+    push 800               ; [800]
+    calldatasize           ; [size, 800]
+    push KECCAK_A          ; [KECCAK_A, size, 800]
+    calldatacopy           ; []
+}
+
+#define %JMuThreeAfter {   ; []
+    %JMuGiven              ; []
+}
+
+#define %MLDSAJRoutines {
+    %ZDecodeRoutine
+    %JBallRoutine
+    %HintLadder
+}

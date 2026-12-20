@@ -1,0 +1,45 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; Two parts of src/MLDSA87K2.eas run alone, with blocks of 24 bytes of SHAKE256's output in the place of 136, so that SampleInBall asks for more than one: the hints (%Hints) and SampleInBall
+;;; (%Ball), on an input laid out as the verifier's (c~ after where the key is, the hints after where z is). The
+;;; output is c, 64 words, then the word of hints of each row; or nothing, if the hints are refused.
+;;; units/test_mldsa_2.py compares it with ref/mldsa.py.
+
+#pragma target "cancun"
+
+#include "../src/lib/MLDSAHashKeccak1y.eas"
+#include "../src/lib/MLDSAKCore.eas"
+#include "../src/lib/MLDSAKernels2.eas"
+#include "../src/lib/MLDSAKeyCalldata.eas"
+#include "../src/lib/MLDSA87KZ.eas"
+
+#define K = 8                           ; the rows of the matrix
+#define L = 7                           ; its columns
+#define TAU = 60                        ; the coefficients of c that are not zero
+#define BETA = 120                      ; TAU times eta
+#define ZBITS = 20                      ; GAMMA1 is 2^19
+#define OMEGA = 75                      ; the most hints
+#define CT = 64                         ; the bytes of c~
+#define W1ROW = 128                     ; 128 bytes a row: w1 is below 16, 4 bits a coefficient
+#define PREFIX = 2                      ; the bytes of M' before the message: 0, and the length of the context, 0
+#define SQ_BYTES = 24                   ; in the place of 136: SampleInBall reads the first 24 bytes of each block
+
+    %Keccak1Init                        ; []
+    %Hints                              ; []
+    %Ball                               ; []
+    push 32 * K                         ; [size]
+    push HM                             ; [HM, size]
+    push ZS + PLACE*L + POLY_AT + 2048  ; [to, HM, size]
+    mcopy                               ; []
+    push 2048 + 32*K                    ; [size]
+    push ZS + PLACE*L + POLY_AT         ; [from, size]
+    return                              ; []
+
+Reject:                                 ; [..]
+    push 0                              ; [0, ..]
+    push 0                              ; [0, 0, ..]
+    return                              ; [..]
+
+    %BallRoutine
+    %HintLadder
+    %Keccak1Routine
+    %Keccak1Table

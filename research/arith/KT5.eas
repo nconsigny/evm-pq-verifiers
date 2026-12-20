@@ -1,0 +1,77 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; A kill test of research/ARITHMETIC-RESULTS.md, not a part of any verifier: one window of twelve coefficients of z read as the ported decoder reads it, with constant offsets (lever L5).
+;;;
+;;; The products are %ZProducts of src/lib/MLDSA44KZ.eas (ZKNox's, ported); what is around them is the %ZGroup of
+;;; src/lib/MLDSAKCore.eas with the places written as constants, as a kernel that read the signature itself
+;;; would have them. The input is the 6 bytes before the window and the window; the answer is its three words,
+;;; then the flags of the fields that are not in range.
+;;;
+;;; research/arith/test_arith.py runs it against Python and measures it.
+
+#pragma target "cancun"
+
+#include "../../src/lib/MLDSA44KZ.eas"
+
+#define ZBITS = 18
+#define BETA = 78
+#define Q = 8380417
+#define GAMMA1 = 1 << (ZBITS - 1)
+#define Lanes(x) = (1 + (1 << 64) + (1 << 128) + (1 << 192)) * $x
+#define EVERY8 = 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
+#define FIELD = (1 << ZBITS) - 1
+
+    push 0                                  ; [back]
+    push 0                                  ; [end, back]
+    push 0                                  ; [src, end, back]
+    push 0                                  ; [dst, src, end, back]
+    push 0                                  ; [bad, dst, src, end, back]
+    push 0                                  ; [0, bad, dst, src, end, back]
+    calldataload                            ; [bytes, bad, dst, src, end, back]
+    push EVERY8                             ; [EVERY8, bytes, bad, dst, src, end, back]
+    and                                     ; [odd bytes, bad, dst, src, end, back]
+    push 2                                  ; [2, odd bytes, bad, dst, src, end, back]
+    calldataload                            ; [bytes, odd bytes, bad, dst, src, end, back]
+    push EVERY8 << 8                        ; [EVERY8 << 8, bytes, odd bytes, bad, dst, src, end, back]
+    and                                     ; [even bytes, odd bytes, bad, dst, src, end, back]
+    add                                     ; [w, bad, dst, src, end, back]
+    %ZProducts                              ; [group, bad, dst, src, end, back]
+    dup1                                    ; [group, group, bad, dst, src, end, back]
+    push Lanes(FIELD)                       ; [Lanes(FIELD), group, group, bad, dst, src, end, back]
+    and                                     ; [f, group, bad, dst, src, end, back]
+    push Lanes(Q + GAMMA1)                  ; [Lanes(Q + GAMMA1), f, group, bad, dst, src, end, back]
+    sub                                     ; [z, group, bad, dst, src, end, back]
+    push 0                                  ; [0, z, group, bad, dst, src, end, back]
+    mstore                                  ; [group, bad, dst, src, end, back]
+    dup1                                    ; [group, group, bad, dst, src, end, back]
+    push Z_S1                               ; [Z_S1, group, group, bad, dst, src, end, back]
+    shr                                     ; [group >> Z_S1, group, bad, dst, src, end, back]
+    push Lanes(FIELD)                       ; [Lanes(FIELD), group >> Z_S1, group, bad, dst, src, end, back]
+    and                                     ; [f, group, bad, dst, src, end, back]
+    push Lanes(Q + GAMMA1)                  ; [Lanes(Q + GAMMA1), f, group, bad, dst, src, end, back]
+    sub                                     ; [z, group, bad, dst, src, end, back]
+    push 32                                 ; [32, z, group, bad, dst, src, end, back]
+    mstore                                  ; [group, bad, dst, src, end, back]
+    dup1                                    ; [group, group, bad, dst, src, end, back]
+    push Z_S2                               ; [Z_S2, group, group, bad, dst, src, end, back]
+    shr                                     ; [group >> Z_S2, group, bad, dst, src, end, back]
+    push Lanes(FIELD)                       ; [Lanes(FIELD), group >> Z_S2, group, bad, dst, src, end, back]
+    and                                     ; [f, group, bad, dst, src, end, back]
+    push Lanes(Q + GAMMA1)                  ; [Lanes(Q + GAMMA1), f, group, bad, dst, src, end, back]
+    sub                                     ; [z, group, bad, dst, src, end, back]
+    push 64                                 ; [64, z, group, bad, dst, src, end, back]
+    mstore                                  ; [group, bad, dst, src, end, back]
+    dup1                                    ; [group, group, bad, dst, src, end, back]
+    push Z_CA                               ; [Z_CA, group, group, bad, dst, src, end, back]
+    add                                     ; [group + bias, group, bad, dst, src, end, back]
+    swap1                                   ; [group, group + bias, bad, dst, src, end, back]
+    push Z_CB                               ; [Z_CB, group, group + bias, bad, dst, src, end, back]
+    sub                                     ; [bias - group, group + bias, bad, dst, src, end, back]
+    xor                                     ; [differ, bad, dst, src, end, back]
+    or                                      ; [bad, dst, src, end, back]
+    push Z_FLAGS                            ; [Z_FLAGS, bad, dst, src, end, back]
+    and                                     ; [flags, dst, src, end, back]
+    push 96                                 ; [96, flags, dst, src, end, back]
+    mstore                                  ; [dst, src, end, back]
+    push 128                                ; [128, dst, src, end, back]
+    push 0                                  ; [0, 128, dst, src, end, back]
+    return                                  ; [dst, src, end, back]
