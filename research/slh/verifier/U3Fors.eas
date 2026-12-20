@@ -1,0 +1,206 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; U3: one FORS tree of SLH-DSA-SHA2-128s (FIPS 205 Algorithm 14, one iteration of fors_pkFromSig): the leaf,
+;;; F of the secret, and the 12 levels up to the root, which is written where T_k will read it.
+;;;
+;;; What is measured, against %Climb of src/lib/SLHDSACore.eas (150 gas a level):
+;;;
+;;;   - the region hashed starts at memory 1 (so that in the WOTS+ ladder, where the stack is empty but for
+;;;     the flag, the success flag a call leaves, 1, is the next call's input offset; idea from
+;;;     ParallaxProtocol/slh-dsa-sha2-128s-evm, MIT). Here the stack is four deep under the flag, so
+;;;     `swap3` cannot reach it: the offset is pushed and the flag popped, 2 gas more than the ladder's.
+;;;   - the two places of the payload at every height of the tree are read out of two words with `byte`
+;;;     (%Slots), in place of a `mul` and an `add` a level (idea from leanSPHINCS's %Slots).
+;;;   - the height and the index of a node are one number F in the low 8 bytes of the address: a level takes
+;;;     F >> 1 and adds a constant, which is the whole step from a node to its parent (idea from leanSPHINCS).
+;;;   - the authentication node is placed by `calldatacopy`, which writes exactly 16 bytes, AFTER the call
+;;;     that put the node of the same height in the other place: that call writes 32 bytes, the 16 past the
+;;;     node falling on the place the authentication node then takes, or on the slack past the payload.
+;;;     (`mstore` would be 3 gas less but writes 32 bytes, and there is no order of the two in which its 16
+;;;     extra bytes are harmless: the payload holds the pair of the level below until the call reads it.)
+;;;
+;;; Memory: the hashed region is 1 .. 118, PK.seed (16) and zeros (48) at 1, ADRSc at 65, the payload's two
+;;; places at 87 and 103; 119 .. 134 is the slack an `mstore` at 103 spills into. The address is written as
+;;; the word at 55, whose 10 high bytes fall on zeros of the padding.
+;;;
+;;; Input: seed (16) || the 22 bytes of the tree's address, its height and index zero (22) || the index u of
+;;; the opened leaf, 4 bytes || the secret (16) || the 12 authentication nodes (16 each).
+;;; Output: the root, 16 bytes, read back from the buffer slot it was written to.
+;;; Gas: the instructions, plus 208 for each of the 13 calls.
+
+#pragma target "cancun"
+
+#define N = 16
+#define A = 12                          ; the height of a FORS tree
+#define ADRS_WORD = 55                  ; the word whose 22 low bytes are the address
+#define PAYLOAD = 87                    ; the first place of the payload
+#define STEP_BYTES = PAYLOAD + N - 1    ; what F hashes, from 1: 102
+#define NODE_BYTES = PAYLOAD + 2*N - 1  ; what H hashes, from 1: 118
+#define FIRST = ((1 << 128) - 1) << 128
+
+#define TBV = 246                       ; where the FORS roots go, 16 bytes each
+#define SECRET_AT = 42                  ; where the secret is in the input
+#define AUTH_AT = 58                    ; where the authentication nodes are
+
+;;; The places of the payload at each height z of the tree, from the index u of the opened leaf: in the low
+;;; byte of lane z of Tv, where the node of height z goes, and of Ts, where its sibling goes. (u SPREAD) &
+;;; SIDES is bit j of u at the bottom of lane j for j < LANES, because the exponents j + 15 k are distinct
+;;; for j, k < 15, so the product carries nothing from one lane to another.
+#define LANES = 13
+#define SIDES = ((1 << (16*LANES)) - 1) / 65535
+#define SPREAD = ((1 << (15*LANES)) - 1) / 32767
+#define lane(z) = 31 - 2*$z
+
+#define %Slots {                            ; [e]
+    push SPREAD                             ; [SPREAD, e]
+    mul                                     ; [e * SPREAD]
+    push SIDES                              ; [SIDES, e * SPREAD]
+    and                                     ; [bits]
+    push N                                  ; [N, bits]
+    mul                                     ; [N * bits]
+    push PAYLOAD * SIDES                    ; [PAYLOAD * SIDES, N * bits]
+    add                                     ; [Tv]
+    dup1                                    ; [Tv, Tv]
+    push (2*PAYLOAD + N) * SIDES            ; [(2 PAYLOAD + N) * SIDES, Tv, Tv]
+    sub                                     ; [Ts, Tv]
+}
+
+;;; The authentication node of height z, to the place of the payload where the node of that height is not.
+;;; It is placed before the call that puts the node of height z there, and that call writes 16 bytes: so the
+;;; 16 bytes this `mstore` writes past the node fall on the other place, which the call writes again.
+#define %auth(z) {                          ; [F, Ts, Tv, base]
+    push1 N                                 ; [16, F, Ts, Tv, base]
+    push2 AUTH_AT + N*$z                    ; [at, 16, F, Ts, Tv, base]
+    dup4                                    ; [Ts, at, 16, F, Ts, Tv, base]
+    push1 lane($z)                          ; [lane, Ts, at, 16, F, Ts, Tv, base]
+    byte                                    ; [other, at, 16, F, Ts, Tv, base]
+    calldatacopy                            ; [F, Ts, Tv, base]
+}
+
+;;; The hash of the region, to the place of the payload where the node of height z goes.
+#define %hash(z, bytes) {                   ; [F, Ts, Tv, base]
+    returndatasize                          ; [32, F, Ts, Tv, base]
+    dup4                                    ; [Tv, 32, F, Ts, Tv, base]
+    push1 lane($z)                          ; [lane, Tv, 32, F, Ts, Tv, base]
+    byte                                    ; [out, 32, F, Ts, Tv, base]
+    push1 $bytes                            ; [bytes, out, 32, F, Ts, Tv, base]
+    push1 1                                 ; [1, bytes, out, 32, F, Ts, Tv, base]
+    push1 2                                 ; [2, 1, bytes, out, 32, F, Ts, Tv, base]
+    gas                                     ; [gas, 2, 1, bytes, out, 32, F, Ts, Tv, base]
+    staticcall                              ; [ok, F, Ts, Tv, base]
+    pop                                     ; [F, Ts, Tv, base]
+}
+
+;;; The same, to a place the code knows: the root goes straight to its slot of the T_k buffer.
+#define %hashTo(at, bytes) {                ; [F, Ts, Tv, base]
+    returndatasize                          ; [32, F, Ts, Tv, base]
+    push2 $at                               ; [out, 32, F, Ts, Tv, base]
+    push1 $bytes                            ; [bytes, out, 32, F, Ts, Tv, base]
+    push1 1                                 ; [1, bytes, out, 32, F, Ts, Tv, base]
+    push1 2                                 ; [2, 1, bytes, out, 32, F, Ts, Tv, base]
+    gas                                     ; [gas, 2, 1, bytes, out, 32, F, Ts, Tv, base]
+    staticcall                              ; [ok, F, Ts, Tv, base]
+    pop                                     ; [F, Ts, Tv, base]
+}
+
+;;; A level of the tree: the height and the index of the parent of the node of height z, F >> 1 plus a
+;;; constant, and the address they make with the tree's.
+#define %level(z) {                         ; [F, Ts, Tv, base]
+    push1 1                                 ; [1, F, Ts, Tv, base]
+    shr                                     ; [F >> 1, Ts, Tv, base]
+    push5 ($z + 2) << 31                    ; [up, F >> 1, Ts, Tv, base]
+    add                                     ; [F, Ts, Tv, base]
+    dup1                                    ; [F, F, Ts, Tv, base]
+    dup5                                    ; [base, F, F, Ts, Tv, base]
+    or                                      ; [adrs, F, Ts, Tv, base]
+    push1 ADRS_WORD                         ; [ADRS_WORD, adrs, F, Ts, Tv, base]
+    mstore                                  ; [F, Ts, Tv, base]
+}
+
+0x0000:
+    ;; PK.seed and the zeros after it, at 1: the word written there has the seed in its 16 high bytes
+    push0                                   ; [0]
+    calldataload                            ; [pk]
+    push FIRST                              ; [FIRST, pk]
+    and                                     ; [seed]
+    push1 1                                 ; [1, seed]
+    mstore                                  ; []
+    ;; the address of the tree, without a height and an index
+    push1 16                                ; [16]
+    calldataload                            ; [a]
+    push1 80                                ; [80, a]
+    shr                                     ; [base]
+    ;; the index of the opened leaf, and the places of the payload at each height
+    push1 38                                ; [38, base]
+    calldataload                            ; [w, base]
+    push1 224                               ; [224, w, base]
+    shr                                     ; [F, base]            ; the leaf's height 0 and index u
+    dup1                                    ; [F, F, base]
+    push2 (1 << LANES) - 1                  ; [mask, F, F, base]  ; only the bits below LANES are %Slots's
+    and                                     ; [e, F, base]
+    %Slots                                  ; [Ts, Tv, F, base]
+    swap2                                   ; [F, Tv, Ts, base]
+    swap1                                   ; [Tv, F, Ts, base]
+    swap2                                   ; [Ts, F, Tv, base]
+    swap1                                   ; [F, Ts, Tv, base]
+
+    ;; the leaf: its address (height 0, index u), its secret, and F of the two
+    dup1                                    ; [F, F, Ts, Tv, base]
+    dup5                                    ; [base, F, F, Ts, Tv, base]
+    or                                      ; [adrs, F, Ts, Tv, base]
+    push1 ADRS_WORD                         ; [ADRS_WORD, adrs, F, Ts, Tv, base]
+    mstore                                  ; [F, Ts, Tv, base]
+    push1 SECRET_AT                         ; [SECRET_AT, F, Ts, Tv, base]
+    calldataload                            ; [secret, F, Ts, Tv, base]
+    push1 PAYLOAD                           ; [PAYLOAD, secret, F, Ts, Tv, base]
+    mstore                                  ; [F, Ts, Tv, base]
+    ;; one call of SHA-256 first, so that `returndatasize` is 32 (the program's H_msg does it)
+    push1 32                                ; [32, F, Ts, Tv, base]
+    push2 900                               ; [900, 32, F, Ts, Tv, base]
+    push0                                   ; [0, 900, 32, F, Ts, Tv, base]
+    push0                                   ; [0, 0, 900, 32, F, Ts, Tv, base]
+    push1 2                                 ; [2, 0, 0, 900, 32, F, Ts, Tv, base]
+    gas                                     ; [gas, 2, 0, 0, 900, 32, F, Ts, Tv, base]
+    staticcall                              ; [ok, F, Ts, Tv, base]
+    pop                                     ; [F, Ts, Tv, base]
+    %hash(0, STEP_BYTES)
+
+    %auth(0)
+    %level(0)
+    %hash(1, NODE_BYTES)
+    %auth(1)
+    %level(1)
+    %hash(2, NODE_BYTES)
+    %auth(2)
+    %level(2)
+    %hash(3, NODE_BYTES)
+    %auth(3)
+    %level(3)
+    %hash(4, NODE_BYTES)
+    %auth(4)
+    %level(4)
+    %hash(5, NODE_BYTES)
+    %auth(5)
+    %level(5)
+    %hash(6, NODE_BYTES)
+    %auth(6)
+    %level(6)
+    %hash(7, NODE_BYTES)
+    %auth(7)
+    %level(7)
+    %hash(8, NODE_BYTES)
+    %auth(8)
+    %level(8)
+    %hash(9, NODE_BYTES)
+    %auth(9)
+    %level(9)
+    %hash(10, NODE_BYTES)
+    %auth(10)
+    %level(10)
+    %hash(11, NODE_BYTES)
+    %auth(11)
+    %level(11)
+    %hashTo(TBV, NODE_BYTES)
+
+    push1 32                                ; [32, F, Ts, Tv, base]
+    push2 TBV                               ; [TBV, 32, F, Ts, Tv, base]
+    return                                  ; [F, Ts, Tv, base]

@@ -1,0 +1,288 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; U2: wots_pkFromSig of SLH-DSA-SHA2-128s (FIPS 205 Algorithm 8), the whole of it: the 35 digits of the
+;;; message and of its checksum, the table that says where each chain enters the ladder, the 35 chains, and
+;;; T_len of their ends.
+;;;
+;;; What is measured here, against the loop of src/lib/SLHDSACore.eas (%Hypertree's `chain:`), is
+;;;
+;;;   - the rung table. Chain i enters the ladder at LADDER + RUNG d_i, which is below 256 because the rung is
+;;;     16 bytes: so the 18 even digits, in the bytes of a word, give the 18 places by one `mul` and one `add`,
+;;;     and a chain reads its own with `byte` (3 gas) in place of a shift, a `mul` and an `add` (23).
+;;;   - the 35 chains written out, with the place of each value in the call and of each end in the buffer a
+;;;     constant of the code, in place of a loop with a counter, a `mul` and a `jumpi`.
+;;;
+;;; The digits (FIPS 205 Algorithm 7, base_2b with b = 4, and the checksum of Algorithm 8): the message is 32
+;;; nibbles d_0 .. d_31, and csum = sum (15 - d_i) = 480 - sum d_i, which is below 2^12 and whose three nibbles
+;;; are d_32, d_33, d_34 (the standard shifts csum left by (8 - (3*4 mod 8)) mod 8 = 4 bits and takes the first
+;;; three nibbles of the two bytes, which are the nibbles of csum). D4 = (message << 16) | (csum << 4) holds the
+;;; 36 nibbles d_0 .. d_34, 0 as 18 bytes: byte j is (d_2j, d_2j+1), so D4 & 0x0f.. has d_2j+1 in byte j and
+;;; (D4 >> 4) & 0x0f.. has d_2j (its byte j is (d_2j-1, d_2j), and d_-1 is nothing). Each is below 16, so
+;;; 16 d + 3 is below 256 and no byte of the table carries into the next.
+;;;
+;;; The sum of the digits is taken in lanes: the nibbles are added two by two into bytes (at most 30), the
+;;; bytes two by two into lanes of 16 bits (at most 60), and the product by a one in each of the 8 lanes has
+;;; the sum of all of them, at most 480, in the lane at bit 112, which holds it.
+;;;
+;;; Input: seed (16) || the 22 bytes of the chains' address, its chain and hash fields zero || the message (16)
+;;;        || the 35 values of the chains (16 each).
+;;; Output: the 16 bytes of the one-time public key.
+;;; Gas: the instructions, plus 208 for each chain step and 388 for the call of T_len (646 bytes).
+
+#pragma target "cancun"
+
+#define N = 16
+#define LEN = 35
+#define F_ADRS_WORD = 54
+#define F_PAYLOAD = 86
+#define STEP_BYTES = F_PAYLOAD + N
+#define CHAIN_BYTE = 81
+#define STEP_BYTE = 85
+#define LADDER = 3
+#define RUNG = 16
+#define FIRST = ((1 << 128) - 1) << 128
+
+#define TB = 160                        ; the buffer: PK.seed and zeros, an address, the 35 ends
+#define TBV = TB + 86
+#define TB_ADRS_WORD = TBV - 32
+#define TB_BYTES = 86 + LEN*N
+
+#define SIG_AT = 54                     ; where the values of the chains are in the input
+
+;;; A one in each of the 16 low bytes of a word, in each of their 8 pairs, and in each of 18 bytes.
+#define E8 = ((1 << 128) - 1) / 255
+#define E16 = ((1 << 128) - 1) / 65535
+#define E18 = ((1 << 144) - 1) / 255
+
+#define %step(j) {                          ; [back, SB, TO, TE]
+    jumpdest                                ; [back, SB, TO, TE]
+    push1 $j                                ; [j, back, SB, TO, TE]
+    dup3                                    ; [SB, j, back, SB, TO, TE]
+    mstore8                                 ; [back, SB, TO, TE]
+    returndatasize                          ; [32, back, SB, TO, TE]
+    push1 F_PAYLOAD                         ; [out, 32, back, SB, TO, TE]
+    push1 STEP_BYTES                        ; [bytes, out, 32, back, SB, TO, TE]
+    push0                                   ; [0, bytes, out, 32, back, SB, TO, TE]
+    push1 2                                 ; [2, 0, bytes, out, 32, back, SB, TO, TE]
+    gas                                     ; [gas, 2, 0, bytes, out, 32, back, SB, TO, TE]
+    staticcall                              ; [ok, back, SB, TO, TE]
+    pop                                     ; [back, SB, TO, TE]
+}
+
+;;; Chain i, i even: its byte of the address, its value at the payload, the jump into the ladder at the
+;;; place the table gives (byte 14 + i/2 of TE), and its end to the buffer.
+#define %chainE(i) {                        ; [SB, TO, TE]
+    push1 $i                                ; [i, SB, TO, TE]
+    push1 CHAIN_BYTE                        ; [CHAIN_BYTE, i, SB, TO, TE]
+    mstore8                                 ; [SB, TO, TE]
+    push2 SIG_AT + N*$i                     ; [at, SB, TO, TE]
+    calldataload                            ; [v, SB, TO, TE]
+    push1 F_PAYLOAD                         ; [F_PAYLOAD, v, SB, TO, TE]
+    mstore                                  ; [SB, TO, TE]
+    push2 @end                              ; [back, SB, TO, TE]
+    dup4                                    ; [TE, back, SB, TO, TE]
+    push1 14 + $i/2                         ; [lane, TE, back, SB, TO, TE]
+    byte                                    ; [rung, back, SB, TO, TE]
+    jump                                    ; [back, SB, TO, TE]
+end:                                        ; [SB, TO, TE]
+    jumpdest                                ; [SB, TO, TE]
+    push1 F_PAYLOAD                         ; [F_PAYLOAD, SB, TO, TE]
+    mload                                   ; [end, SB, TO, TE]
+    push2 TBV + N*$i                        ; [to, end, SB, TO, TE]
+    mstore                                  ; [SB, TO, TE]
+}
+
+;;; Chain i, i odd: the same, its digit in byte 14 + (i - 1) / 2 of TO.
+#define %chainO(i) {                        ; [SB, TO, TE]
+    push1 $i                                ; [i, SB, TO, TE]
+    push1 CHAIN_BYTE                        ; [CHAIN_BYTE, i, SB, TO, TE]
+    mstore8                                 ; [SB, TO, TE]
+    push2 SIG_AT + N*$i                     ; [at, SB, TO, TE]
+    calldataload                            ; [v, SB, TO, TE]
+    push1 F_PAYLOAD                         ; [F_PAYLOAD, v, SB, TO, TE]
+    mstore                                  ; [SB, TO, TE]
+    push2 @end                              ; [back, SB, TO, TE]
+    dup3                                    ; [TO, back, SB, TO, TE]
+    push1 14 + ($i - 1)/2                   ; [lane, TO, back, SB, TO, TE]
+    byte                                    ; [rung, back, SB, TO, TE]
+    jump                                    ; [back, SB, TO, TE]
+end:                                        ; [SB, TO, TE]
+    jumpdest                                ; [SB, TO, TE]
+    push1 F_PAYLOAD                         ; [F_PAYLOAD, SB, TO, TE]
+    mload                                   ; [end, SB, TO, TE]
+    push2 TBV + N*$i                        ; [to, end, SB, TO, TE]
+    mstore                                  ; [SB, TO, TE]
+}
+
+0x0000:
+    push1 @main                             ; [@main]
+    jump                                    ; []
+
+0x0003:
+    %step(0)
+    %step(1)
+    %step(2)
+    %step(3)
+    %step(4)
+    %step(5)
+    %step(6)
+    %step(7)
+    %step(8)
+    %step(9)
+    %step(10)
+    %step(11)
+    %step(12)
+    %step(13)
+    %step(14)
+0x00f3:
+    jumpdest                                ; [back, SB, TO, TE]
+    jump                                    ; [SB, TO, TE]
+
+0x00f5:
+main:                                       ; []
+    ;; PK.seed and the zeros after it, in the F region and in the buffer
+    push0                                   ; [0]
+    calldataload                            ; [pk]
+    push FIRST                              ; [FIRST, pk]
+    and                                     ; [seed]
+    dup1                                    ; [seed, seed]
+    push0                                   ; [0, seed, seed]
+    mstore                                  ; [seed]
+    push1 TB                                ; [TB, seed]
+    mstore                                  ; []
+    ;; the address of the chains, and that of the one-time public key, which is its type 1
+    push1 16                                ; [16]
+    calldataload                            ; [a]
+    push1 80                                ; [80, a]
+    shr                                     ; [adrs]
+    dup1                                    ; [adrs, adrs]
+    push1 F_ADRS_WORD                       ; [F_ADRS_WORD, adrs, adrs]
+    mstore                                  ; [adrs]
+    push13 1 << 96                          ; [type, adrs]
+    or                                      ; [pk adrs]
+    push1 TB_ADRS_WORD                      ; [TB_ADRS_WORD, pk adrs]
+    mstore                                  ; []
+    ;; the message, at the first place of the payload, where the one-time key reads what it signs
+    push1 38                                ; [38]
+    calldataload                            ; [m]
+    push1 F_PAYLOAD                         ; [F_PAYLOAD, m]
+    mstore                                  ; []
+
+    ;; -------------------------------------------------------------- the digits and the rung table
+    push1 F_PAYLOAD                         ; [F_PAYLOAD]
+    mload                                   ; [m]
+    push1 128                               ; [128, m]
+    shr                                     ; [code]
+    ;; the sum of its 32 nibbles
+    dup1                                    ; [code, code]
+    dup1                                    ; [code, code, code]
+    push E8 * 15                            ; [low 4, code, code, code]
+    and                                     ; [O, code, code]
+    swap1                                   ; [code, O, code]
+    push1 4                                 ; [4, code, O, code]
+    shr                                     ; [code >> 4, O, code]
+    push E8 * 15                            ; [low 4, code >> 4, O, code]
+    and                                     ; [E, O, code]
+    add                                     ; [pairs, code]
+    dup1                                    ; [pairs, pairs, code]
+    push E16 * 255                          ; [low 8, pairs, pairs, code]
+    and                                     ; [low, pairs, code]
+    swap1                                   ; [pairs, low, code]
+    push1 8                                 ; [8, pairs, low, code]
+    shr                                     ; [pairs >> 8, low, code]
+    push E16 * 255                          ; [low 8, pairs >> 8, low, code]
+    and                                     ; [high, low, code]
+    add                                     ; [fours, code]
+    push E16                                ; [E16, fours, code]
+    mul                                     ; [sums, code]
+    push1 112                               ; [112, sums, code]
+    shr                                     ; [sums >> 112, code]
+    push2 0xffff                            ; [0xffff, sums >> 112, code]
+    and                                     ; [sum, code]
+    push2 480                               ; [480, sum, code]
+    sub                                     ; [csum, code]
+    ;; the 36 nibbles d_0 .. d_34, 0 as 18 bytes
+    push1 4                                 ; [4, csum, code]
+    shl                                     ; [csum << 4, code]
+    swap1                                   ; [code, csum << 4]
+    push1 16                                ; [16, code, csum << 4]
+    shl                                     ; [code << 16, csum << 4]
+    or                                      ; [D4]
+    ;; the odd digits and the even ones, each in the low 4 bits of a byte, and their places in the ladder
+    dup1                                    ; [D4, D4]
+    push E18 * 15                           ; [low 4, D4, D4]
+    and                                     ; [O, D4]
+    swap1                                   ; [D4, O]
+    push1 4                                 ; [4, D4, O]
+    shr                                     ; [D4 >> 4, O]
+    push E18 * 15                           ; [low 4, D4 >> 4, O]
+    and                                     ; [E, O]
+    push1 RUNG                              ; [RUNG, E, O]
+    mul                                     ; [RUNG E, O]
+    push E18 * LADDER                       ; [LADDER everywhere, RUNG E, O]
+    add                                     ; [TE, O]
+    swap1                                   ; [O, TE]
+    push1 RUNG                              ; [RUNG, O, TE]
+    mul                                     ; [RUNG O, TE]
+    push E18 * LADDER                       ; [LADDER everywhere, RUNG O, TE]
+    add                                     ; [TO, TE]
+
+    ;; -------------------------------------------------------------- the 35 chains, to the buffer
+    push1 STEP_BYTE                         ; [SB, TO, TE]
+    ;; one call of SHA-256, so that `returndatasize` is 32 in the ladder
+    push1 32                                ; [32, SB, TO, TE]
+    push2 900                               ; [900, 32, SB, TO, TE]
+    push0                                   ; [0, 900, 32, SB, TO, TE]
+    push0                                   ; [0, 0, 900, 32, SB, TO, TE]
+    push1 2                                 ; [2, 0, 0, 900, 32, SB, TO, TE]
+    gas                                     ; [gas, 2, 0, 0, 900, 32, SB, TO, TE]
+    staticcall                              ; [ok, SB, TO, TE]
+    pop                                     ; [SB, TO, TE]
+
+    %chainE(0)
+    %chainO(1)
+    %chainE(2)
+    %chainO(3)
+    %chainE(4)
+    %chainO(5)
+    %chainE(6)
+    %chainO(7)
+    %chainE(8)
+    %chainO(9)
+    %chainE(10)
+    %chainO(11)
+    %chainE(12)
+    %chainO(13)
+    %chainE(14)
+    %chainO(15)
+    %chainE(16)
+    %chainO(17)
+    %chainE(18)
+    %chainO(19)
+    %chainE(20)
+    %chainO(21)
+    %chainE(22)
+    %chainO(23)
+    %chainE(24)
+    %chainO(25)
+    %chainE(26)
+    %chainO(27)
+    %chainE(28)
+    %chainO(29)
+    %chainE(30)
+    %chainO(31)
+    %chainE(32)
+    %chainO(33)
+    %chainE(34)
+
+    ;; -------------------------------------------------------------- T of the 35 ends
+    returndatasize                          ; [32, SB, TO, TE]
+    push1 F_PAYLOAD                         ; [out, 32, SB, TO, TE]
+    push2 TB_BYTES                          ; [bytes, out, 32, SB, TO, TE]
+    push1 TB                                ; [TB, bytes, out, 32, SB, TO, TE]
+    push1 2                                 ; [2, TB, bytes, out, 32, SB, TO, TE]
+    gas                                     ; [gas, 2, TB, bytes, out, 32, SB, TO, TE]
+    staticcall                              ; [ok, SB, TO, TE]
+    pop                                     ; [SB, TO, TE]
+    push1 32                                ; [32, SB, TO, TE]
+    push1 F_PAYLOAD                         ; [F_PAYLOAD, 32, SB, TO, TE]
+    return                                  ; [SB, TO, TE]

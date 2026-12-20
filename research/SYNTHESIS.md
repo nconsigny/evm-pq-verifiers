@@ -76,3 +76,25 @@ junction schedule on Keccak4y about 76,000.
 - Which configuration matters: accounts that verify often (key in code) or rarely (packed key in calldata)?
 - Whether to deploy a configuration on Sepolia and hegota-devnet-0 for receipts (the key's code alone is about
   33M gas for ML-DSA-44, the kernels and the verifier about 90M more, once for all keys).
+
+## SLH-DSA-SHA2-128s (2026-12-20)
+
+Status: measured (CLAIMS C23). `SLHDSA128s2` (geas, 16,498 bytes) costs 83,744 + 233.863 x chain steps:
+521,035 at the mean of all signatures, against 523,088 for the best public verifier found (ParallaxProtocol,
+Yul, commit 7790162) on the same 21 signatures, and 570,661 for the deployed `SLHDSA128s`. The margin is
+0.40%: both programs make the same SHA-256 precompile calls (438,276 gas on the first signature, 84% of the
+cost), and the chain step, the ladder and the tree level are ported from Parallax's MIT source. What is ours is
+the raw input, the FORS reading in place and the overheads.
+
+What remains, ranked:
+1. Signer-side grinding of the randomizer (standard signatures, any FIPS 205 verifier accepts them): lowers
+   the chain steps, modeled at about 494k on the old verifier; not built. Cheapest kill test: grind 2^16
+   randomizers for one message and measure the step distribution (research/slh/scheme has the model outputs).
+2. A stateful cache of verified upper layers (research/SLH-SCHEME.md): not the stateless verifier the user
+   asked for; set aside.
+3. About 250 gas of unrolling left in `SLHDSA2Core.eas` (builder's estimate, not measured).
+4. Formal verification (Lean), cf. lambdaclass/evm-fv-shake-slhdsa (SHAKE sets only): the user keeps it as a
+   later step.
+
+No lever was found that lowers the precompile cost while staying exact: 255 + S calls of SHA-256 on 102 or
+118 bytes are forced by FIPS 205, and MAX_VERIFY_GAS = 100,000 (CLAIMS C24) is below their floor.

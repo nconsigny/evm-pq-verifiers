@@ -1,0 +1,114 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; U1: the ladder of a WOTS+ chain for SLH-DSA-SHA2-128s, 16-byte rungs, entered at any digit.
+;;;
+;;; The whole point of the 16-byte rung is that LADDER + 15 * RUNG = 3 + 240 = 243 < 256: the place where a
+;;; chain enters the ladder fits in one byte, so it can be read out of a word with `byte` (the rung table of
+;;; %Rungs) instead of computed with a `mul` per chain.
+;;;
+;;; The rung is 16 bytes because (a) the offset of the step byte of the address is kept on the stack and reached
+;;; by `dup3` (1 byte) instead of pushed (2), and (b) the size of the call's output, 32, is `returndatasize`
+;;; (1 byte, 2 gas) and not `push1 32` (2 bytes, 3 gas): after any successful call of SHA-256 it is 32.
+;;;
+;;; Input: seed (16 bytes) || the 22 bytes of an address || the value (16) || one byte, the digit.
+;;; Output: the 16 bytes of the end of the chain, in the first bytes of a word.
+;;; Gas: the instructions of this unit, plus 208 for each of the 15 - digit calls.
+
+#pragma target "cancun"
+
+#define F_ADRS_WORD = 54
+#define F_PAYLOAD = 86
+#define STEP_BYTES = 102
+#define STEP_BYTE = 85
+#define LADDER = 3
+#define RUNG = 16
+#define FIRST = ((1 << 128) - 1) << 128
+
+;;; A step of a chain, at position j: the byte j at the step's place of the address, then F of the F region,
+;;; which the precompile reads and writes in place.
+#define %step(j) {                          ; [back, SB]
+    jumpdest                                ; [back, SB]
+    push1 $j                                ; [j, back, SB]
+    dup3                                    ; [SB, j, back, SB]
+    mstore8                                 ; [back, SB]
+    returndatasize                          ; [32, back, SB]
+    push1 F_PAYLOAD                         ; [out, 32, back, SB]
+    push1 STEP_BYTES                         ; [bytes, out, 32, back, SB]
+    push0                                   ; [0, bytes, out, 32, back, SB]
+    push1 2                                 ; [2, 0, bytes, out, 32, back, SB]
+    gas                                     ; [gas, 2, 0, bytes, out, 32, back, SB]
+    staticcall                              ; [ok, back, SB]
+    pop                                     ; [back, SB]
+}
+
+0x0000:
+    push1 @main                             ; [@main]
+    jump                                    ; []
+
+0x0003:
+    %step(0)
+    %step(1)
+    %step(2)
+    %step(3)
+    %step(4)
+    %step(5)
+    %step(6)
+    %step(7)
+    %step(8)
+    %step(9)
+    %step(10)
+    %step(11)
+    %step(12)
+    %step(13)
+    %step(14)
+0x00f3:
+    jumpdest                                ; [back, SB]
+    jump                                    ; [SB]
+
+0x00f5:
+main:                                       ; []
+    ;; the seed and the zeros after it
+    push0                                   ; [0]
+    calldataload                            ; [pk]
+    push FIRST                              ; [FIRST, pk]
+    and                                     ; [seed]
+    push0                                   ; [0, seed]
+    mstore                                  ; []
+    ;; the address, at its 22 low bytes of the word at F_ADRS_WORD
+    push1 16                                ; [16]
+    calldataload                            ; [a]
+    push1 80                                ; [80, a]
+    shr                                     ; [adrs]
+    push1 F_ADRS_WORD                       ; [F_ADRS_WORD, adrs]
+    mstore                                  ; []
+    ;; the value of the chain, at the payload
+    push1 38                                ; [38]
+    calldataload                            ; [v]
+    push1 F_PAYLOAD                         ; [F_PAYLOAD, v]
+    mstore                                  ; []
+    ;; one call of SHA-256 on nothing, so that `returndatasize` is 32 before the ladder
+    push1 32                                ; [32]
+    push1 192                               ; [192, 32]
+    push0                                   ; [0, 192, 32]
+    push0                                   ; [0, 0, 192, 32]
+    push1 2                                 ; [2, 0, 0, 192, 32]
+    gas                                     ; [gas, 2, 0, 0, 192, 32]
+    staticcall                              ; [ok]
+    pop                                     ; []
+    ;; the ladder: the step byte's place, the place to come back to, and the rung of the digit
+    push1 STEP_BYTE                         ; [SB]
+    push2 @back                             ; [@back, SB]
+    push1 54                                ; [54, @back, SB]
+    calldataload                            ; [d, @back, SB]
+    push1 248                               ; [248, d, @back, SB]
+    shr                                     ; [digit, @back, SB]
+    push1 RUNG                              ; [RUNG, digit, @back, SB]
+    mul                                     ; [RUNG digit, @back, SB]
+    push1 LADDER                            ; [LADDER, RUNG digit, @back, SB]
+    add                                     ; [rung, @back, SB]
+    jump                                    ; [@back, SB]
+back:                                       ; [SB]
+    jumpdest                                ; [SB]
+    pop                                     ; []
+    push1 32                                ; [32]
+    push1 F_PAYLOAD                         ; [F_PAYLOAD, 32]
+    return                                  ; []

@@ -23,9 +23,14 @@ contract VerifiersTest {
     Vm constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     function check(string memory name) internal {
+        checkOn(name, name);
+    }
+
+    /// The verifier `name` on the vectors of vectors/`file`.json: those of another verifier that takes the same call.
+    function checkOn(string memory name, string memory file) internal {
         address verifier = address(uint160(uint256(keccak256(bytes(name)))));
         vm.etch(verifier, vm.parseBytes(string.concat("0x", vm.readLine(string.concat("src/", name, ".hex")))));
-        string memory json = vm.readFile(string.concat("vectors/", name, ".json"));
+        string memory json = vm.readFile(string.concat("vectors/", file, ".json"));
         uint256 most;
         uint256 least = type(uint256).max;
         uint256 count;
@@ -628,6 +633,8 @@ contract VerifiersTest {
     function test_FNDSA1024() public { check("FNDSA1024"); }
     function test_P521() public { check("P521"); }
     function test_SLHDSA128s() public { check("SLHDSA128s"); }
+    function test_SLHDSA128s2() public { checkOn("SLHDSA128s2", "SLHDSA128s"); }
+    function test_SLHDSA128s2I() public { check("SLHDSA128s2I"); }
     function test_SLHDSA192s() public { check("SLHDSA192s"); }
     function test_SHRINCS() public { check("SHRINCS"); }
 }

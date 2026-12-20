@@ -420,3 +420,12 @@ ML-DSA-44 **517,474** / -65 **619,705** / -87 **865,897**; FNDSA512 1.16M.
 |---|---|---|
 | Shift-and-add fold for q = 8380417 is lane-safe but needs 3–4 passes | `python3 -I /projects/sessions/autoresearch/kred_check.py` | `fold chain bit-lengths from 2^46-1: [46, 36, 27, 24, 16, 16]`; 200k random products all ≡ mod q. ⇒ ~100–130 gas/word vs ~40 for Montgomery (C11b) |
 | Largest polynomial block one EVM multiply can do | `python3 -I /projects/sessions/autoresearch/kron_block.py` | `d=3, L=50: one MUL reproduces the full 3x3 schoolbook (9 scalar mults): True`; `d=5, L=49: one 512-bit product = full 5x5 schoolbook (25 scalar mults): True`; d=6 impossible (C18) |
+
+## Added 2026-12-20: lambdaclass/evm-fv-shake-slhdsa (commit eb7729a, 2026-12-18), read by the main session
+
+| claim | source | status | relevance |
+|---|---|---|---|
+| Eight concrete EVM runtime bytecodes (standalone SHAKE256, leanSPHINCS, the six SLH-DSA-SHAKE sets of FIPS 205) with Lean 4 proofs of their behaviour against an EVM model (`EthLib.Execution.Evm.runFrame`), 28 theorems on Lean's standard axioms, no compiler in the trusted base: the verifier returns the word 1 iff the specification's `verify` holds, state unchanged, a proved gas bound | README, `EvmShakeSlhDsa/SlhDsa/Proofs/*.lean` (12,805 lines in all); depends on ethereum/EthLib PR 6646 (not fetched) | claimed-by-author; the proofs were not rebuilt here | Same call as ours (`pk \|\| sig \|\| msg`, pure, empty context, the word 1 or 0). The kind of evidence that would turn "tested" into "proved" for a claim of FIPS 205 conformance |
+| SHAKE sets only: no SHA2 set, no SHA-256 precompile in the development | grep of the sources | measured | Our SLH-DSA verifiers are the SHA2 sets: nothing of the proofs applies as it is |
+| SLH-DSA-SHAKE-128s costs 117,928,627 gas (the others 175M to 532M): above the 16.7M transaction limit of EIP-7825; its Keccak-f is 52,285 gas a permutation, registers kept in memory | README "Results" | claimed-by-author (measured by them on geth `evm` 1.16.4) | Not a gas competitor of the SHA2 set (about 570k here). Our Keccak1y is 21,138 a permutation; even so the SHAKE set would stay above the limit (about 2,100 permutations) |
+| Its leanSPHINCS verifier (Keccak-256 opcode) is 282,073 gas, proved; the hand-written geas one of lean-sphincs is about 77,600 | README; /projects/lean-sphincs-shell-4-geas | claimed-by-author / measured earlier | The price of code written to be proved: about 3.6 times |

@@ -1,0 +1,172 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; U1b: the ladder of a WOTS+ chain again, with the success flag of each call carried into the next as its
+;;; input offset. The region hashed starts at memory 1, so the flag, 1, IS that offset: `swap3` (3 gas) puts
+;;; it where STATICCALL wants it and replaces both the `pop` of the flag (2) and the push of the offset (2).
+;;; Step 0 takes its hash address, 0, from `callvalue` (2 gas, always 0 in a STATICCALL frame) and step 1
+;;; takes its own, 1, from the flag itself, which `mstore8` consumes. (The three ideas are
+;;; ParallaxProtocol/slh-dsa-sha2-128s-evm's, MIT; this is our own code, laid out for a 16-byte rung.)
+;;;
+;;; Each chain of the verifier has its own copy of this ladder, so there is no place to come back to: the
+;;; last step writes the chain's end straight to the chain's slot of the T_len buffer and falls through to
+;;; the next chain. Here that slot is END.
+;;;
+;;; Input: seed (16) || the 22 bytes of the address || the value (16) || one byte, the digit.
+;;; Output: the end of the chain, 16 bytes at END.
+;;; Gas: the instructions, plus 208 for each of the 15 - digit calls.
+
+#pragma target "cancun"
+
+#define ADRS_WORD = 55
+#define PAYLOAD = 87
+#define STEP_BYTES = 102               ; what F hashes, counted from 1
+#define STEP_BYTE = 86
+#define BLOB = 5                       ; where a chain's copy of the ladder starts
+#define LADDER = 19                    ; where its step 0 is in it; step j is at LADDER + 16 j, and
+                                       ; step 15, which is no step, at (LADDER + 240) mod 256 = 3
+#define RUNG = 16
+#define END = 200
+#define FIRST = ((1 << 128) - 1) << 128
+
+;;; A step at position j, 2 <= j <= 13: 26 gas, 16 bytes. Every rung is 16 bytes, so a chain's entry,
+;;; LADDER + 16 j, is below 256 and can be read out of a word with `byte`; the steps 0 and 1, which are a
+;;; byte shorter, push the place of the hash address with `push2` to keep the rung 16 bytes.
+#define %step(j) {                          ; [ok]
+    jumpdest                                ; [ok]
+    push1 $j                                ; [j, ok]
+    push1 STEP_BYTE                         ; [STEP_BYTE, j, ok]
+    mstore8                                 ; [ok]
+    push1 PAYLOAD                           ; [out, ok]
+    push1 STEP_BYTES                        ; [bytes, out, ok]
+    returndatasize                          ; [32, bytes, out, ok]
+    swap3                                   ; [ok, bytes, out, 32]
+    push1 2                                 ; [2, ok, bytes, out, 32]
+    gas                                     ; [gas, 2, ok, bytes, out, 32]
+    staticcall                              ; [ok]
+}
+
+0x0000:
+    push2 @main                             ; [@main]
+    jump                                    ; []
+
+;;; The blob a chain of the verifier holds a copy of: it is entered by falling into it with the entry
+;;; offset of the chain's digit on the stack, over the flag. `pc` makes the jump relative to the copy, so
+;;; the 35 copies are the same bytes but for their slot of the buffer in step 14 and in the handler.
+0x0004:
+    jumpdest                                ; [off, ok]
+    pc                                      ; [BLOB, off, ok]
+    add                                     ; [rung, ok]
+    jump                                    ; [ok]
+;;; offset 3: a digit of 15 runs no step, so the chain's value is its end. The entry offset of 15 wraps
+;;; round to here, before the steps, which is why step 14 can write straight to the buffer.
+0x0008:
+    jumpdest                                ; [ok]
+    push1 PAYLOAD                           ; [PAYLOAD, ok]
+    mload                                   ; [v, ok]
+    push1 END                               ; [END, v, ok]
+    mstore                                  ; [ok]
+    pc                                      ; [here, ok]
+    push1 @done - 15                        ; [d, here, ok]
+    add                                     ; [@done, ok]
+    jump                                    ; [ok]
+0x0014:
+    stop
+    stop
+    stop
+    stop
+0x0018:
+    ;; step 0: `callvalue` is 0, the hash address, a gas less than pushing it; `push2` keeps the rung 16 bytes
+    jumpdest                                ; [ok]
+    callvalue                               ; [0, ok]
+    push2 STEP_BYTE                         ; [STEP_BYTE, 0, ok]
+    mstore8                                 ; [ok]
+    push1 PAYLOAD                           ; [out, ok]
+    push1 STEP_BYTES                        ; [bytes, out, ok]
+    returndatasize                          ; [32, bytes, out, ok]
+    swap3                                   ; [ok, bytes, out, 32]
+    push1 2                                 ; [2, ok, bytes, out, 32]
+    gas                                     ; [gas, 2, ok, bytes, out, 32]
+    staticcall                              ; [ok]
+0x0028:
+    ;; step 1: the flag itself is the hash address, 1, and `mstore8` takes it; then the six arguments in
+    ;; order, with no `swap3` and no push of the flag: 23 gas
+    jumpdest                                ; [ok]
+    push2 STEP_BYTE                         ; [STEP_BYTE, ok]
+    mstore8                                 ; []
+    returndatasize                          ; [32]
+    push1 PAYLOAD                           ; [out, 32]
+    push1 STEP_BYTES                        ; [bytes, out, 32]
+    push1 1                                 ; [1, bytes, out, 32]
+    push1 2                                 ; [2, 1, bytes, out, 32]
+    gas                                     ; [gas, 2, 1, bytes, out, 32]
+    staticcall                              ; [ok]
+0x0038:
+    %step(2)
+    %step(3)
+    %step(4)
+    %step(5)
+    %step(6)
+    %step(7)
+    %step(8)
+    %step(9)
+    %step(10)
+    %step(11)
+    %step(12)
+    %step(13)
+0x00f8:
+    ;; step 14: the end of the chain goes straight to its slot of the buffer
+    jumpdest                                ; [ok]
+    push1 14                                ; [14, ok]
+    push1 STEP_BYTE                         ; [STEP_BYTE, 14, ok]
+    mstore8                                 ; [ok]
+    push1 END                               ; [out, ok]
+    push1 STEP_BYTES                        ; [bytes, out, ok]
+    returndatasize                          ; [32, bytes, out, ok]
+    swap3                                   ; [ok, bytes, out, 32]
+    push1 2                                 ; [2, ok, bytes, out, 32]
+    gas                                     ; [gas, 2, ok, bytes, out, 32]
+    staticcall                              ; [ok]
+done:                                       ; [ok]
+    jumpdest                                ; [ok]
+    pop                                     ; []
+    push1 32                                ; [32]
+    push2 END                               ; [END, 32]
+    return                                  ; []
+
+main:                                       ; []
+    push0                                   ; [0]
+    calldataload                            ; [pk]
+    push FIRST                              ; [FIRST, pk]
+    and                                     ; [seed]
+    push1 1                                 ; [1, seed]
+    mstore                                  ; []
+    push1 16                                ; [16]
+    calldataload                            ; [a]
+    push1 80                                ; [80, a]
+    shr                                     ; [adrs]
+    push1 ADRS_WORD                         ; [ADRS_WORD, adrs]
+    mstore                                  ; []
+    push1 38                                ; [38]
+    calldataload                            ; [v]
+    push1 PAYLOAD                           ; [PAYLOAD, v]
+    mstore                                  ; []
+    ;; one call of SHA-256, for a flag on the stack and `returndatasize` 32
+    push1 32                                ; [32]
+    push2 900                               ; [900, 32]
+    push0                                   ; [0, 900, 32]
+    push0                                   ; [0, 0, 900, 32]
+    push1 2                                 ; [2, 0, 0, 900, 32]
+    gas                                     ; [gas, 2, 0, 0, 900, 32]
+    staticcall                              ; [ok]
+    ;; the rung of the digit
+    push1 54                                ; [54, ok]
+    calldataload                            ; [d, ok]
+    push1 248                               ; [248, d, ok]
+    shr                                     ; [digit, ok]
+    push1 RUNG                              ; [RUNG, digit, ok]
+    mul                                     ; [RUNG digit, ok]
+    push1 LADDER                            ; [LADDER, RUNG digit, ok]
+    add                                     ; [off, ok]
+    push1 0xff                              ; [0xff, off, ok]
+    and                                     ; [off, ok]            ; a digit of 15 wraps round to 3
+    push1 BLOB - 1                          ; [blob, off, ok]
+    jump                                    ; [off, ok]

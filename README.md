@@ -42,6 +42,8 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
 | FNDSA512 | FN-DSA-512 (provisional, see below) | 897, 666 | 6,766 | 1.16M to 1.21M |
 | FNDSA1024 | FN-DSA-1024 (provisional) | 1793, 1280 | 7,790 | 2.31M to 2.36M |
 | SLHDSA128s | FIPS 205 SLH-DSA-SHA2-128s | 32, 7856 | 1,108 | 0.55M to 0.58M |
+| SLHDSA128s2 | FIPS 205 SLH-DSA-SHA2-128s, written for gas | 32, 7856 | 16,498 | 0.50M to 0.53M |
+| SLHDSA128s2I | the same, given M' (slh_verify_internal) | 32, 7856 | 16,498 | 0.50M to 0.53M |
 | SLHDSA192s | FIPS 205 SLH-DSA-SHA2-192s | 48, 16224 | 10,502 | 8.4M to 8.6M (short message) |
 | SHRINCS | BIP 363 SHRINCS (draft, see below) | 48, 548 to 4615 or 5777 | 1,761 | 64k to 156k stateful, 0.40M to 0.44M stateless |
 | P521 | ECDSA P-521 on a SHA-512 digest | 132, 132 | 20,624 | 4.0M to 4.2M |
@@ -52,6 +54,22 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
   per 136 bytes (ML-DSA) and 20k per 128 bytes (SLH-DSA-192s).
 - **SLH-DSA** is the SHA2 sets: SHA-256 is the precompile, SHA-512 is src/lib/Sha512.eas (about 20.2k gas a
   block, 91% of the gas of 192s). The SHAKE sets would take a Keccak permutation for each of about 2,100 hashes.
+- **SLHDSA128s2** takes the call of SLHDSA128s and answers every input as it does, for about 50,000 gas less: on
+  the same 21 signatures, 83,744 + 233.86 gas a step of the chains (521,035 at the mean of a signature, 1,869.86
+  steps), where SLHDSA128s takes 129,374 + 236. The steps of its chains and the levels of its trees are ported
+  from ParallaxProtocol/slh-dsa-sha2-128s-evm (Yul, MIT), the best public verifier that we know, which takes
+  86,877 + 233.29 a step there (523,088 at the mean): SLHDSA128s2 is below it on each of the 21, by 1,822 to
+  2,242 gas (0.40%), and units/slhdsa2_gas.py, which prints the three laws and the instructions of the two
+  programs by part, fails if it is not. src/lib/SLHDSA2Core.eas says what is ported and what is not (the raw
+  call, the signature read or copied in place, the entries of the chains, the sum of the digits, the answer);
+  it and the two programs are MIT, with Parallax's notice, not MIT OR Apache-2.0. The answer is 1 only if the
+  first and the last calls of the precompile succeeded and the last returned 32 bytes. SLHDSA128s2I is the same
+  program given M' in the place of the message (PREFIX = 0): NIST's ACVP cases of this set pass on it, 42 of 42
+  (units/test_slhdsa_acvp.py). units/test_slhdsa2.py runs both on Parallax's test data, each answer compared
+  with ref/slhdsa_ref.py (399 ACVP cases of several releases, 150 of the SPHINCS+ reference implementation, 21
+  of OpenSSL), at gas limits below what a run takes, and assembled for an address where SHA-256 is not;
+  units/fuzz_slhdsa2.py compares SLHDSA128s2, SLHDSA128s, the reference and Parallax's runtime on thousands of
+  tampered inputs; units/slhdsa2_comments.py has geas check every stack comment.
 - **FN-DSA** is not a standard yet: FIPS 206 is not published. The verifiers match Thomas Pornin's fn-dsa
   (github.com/pornin/rust-fn-dsa, commit 0629bb1, v0.4.0; raw message, empty context), which differs from
   round-3 Falcon. They must be checked again when FIPS 206 is published.
