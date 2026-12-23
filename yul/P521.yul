@@ -19,10 +19,9 @@
 //
 // What differs, and why:
 // - solc (its optimizer of assembly, at runs=1000000) copies a function without branches into each place that calls
-//   it. So the doubling of the sum, `if iszero(mload(INF())) { p521Double() }`, has its own copy of Double, without
-//   the jump there and back (about 25 gas a bit); the table of Q and AddSameX double through p521DoubleUnlessInf, a
-//   function with that test (INF is 0 there), which holds the one other copy: three copies would be above the limit
-//   of 24,576 bytes. Multiply, IsZero and the small functions below are copied the same way.
+//   it. So the doubling of the sum has its own copy of Double, as the geas has (%P521DoubleInline), without the jump
+//   there and back; the table of Q and AddSameX double through p521DoubleUnlessInf, a function with the test of INF
+//   (which is 0 there), which holds the one other copy: three copies would be above the limit of 24,576 bytes. Multiply, IsZero and the small functions below are copied the same way.
 // - The macros used more than once that are not on the hot path (the limbs of an integer, the comparisons and sums
 //   of integers of three words, the squares modulo n, the scan of a scalar) are functions.
 // - The scan takes the place of the scalar's last word (its start + 34) and counts down at the top of its loop:
@@ -37,7 +36,7 @@
 //     MX             the input of MODEXP: three lengths, the base, the exponent, the modulus
 //     SN .. SB       integers of 66 bytes, each the last 66 bytes of three words (the first 30 are zero)
 //     GBUF           an entry of the table of G, as it is in the code
-//     DG, DQ         the digits of u1 and of u2: the byte i is for the bit i
+//     DG             the digits of u1 and of u2, together: the bytes 2 i and 2 i + 1 are for the bit i
 //     QT             the table of Q: 16 entries of 800 bytes, X, Y, Z, Z^2, Z^3
 object "P521" {
     code {
@@ -67,8 +66,7 @@ object "P521" {
             function SU2() -> a { a := 0x680 }
             function SB() -> a { a := 0x6e0 }               // r + n
             function GBUF() -> a { a := 0x760 }             // 140 bytes; the word before a limb starts 18 bytes before it
-            function DG() -> a { a := 0x800 }               // 522 bytes each, and the word that the last byte starts
-            function DQ() -> a { a := 0xa20 }
+            function DG() -> a { a := 0x800 }               // 2 * 522 bytes, and the word that the last byte starts
             function QT() -> a { a := P521_END() }          // 16 * 800 bytes; its first entry is Q: Qx, Qy, 1, 1, 1
             function QY() -> a { a := add(P521_END(), 160) }
             function LIMB112() -> m { m := 0xffffffffffffffffffffffffffff }   // a limb of the table, 14 bytes
@@ -177,6 +175,37 @@ object "P521" {
             // the byte j of `digits` is (v >> 1) + 1, the place of v among the odd numbers from 1, and the scan goes on
             // below j. The word read for a bit k ends with the byte of the scalar that has the bit: it starts at
             // top - (k >> 3), top being the start of the scalar + 34.
+            // The additions of a bit, after its doubling: the multiple of G that the digit of u1 says, if any, then that
+            // of Q. i is twice the bit plus two; the two digits of the bit are two bytes that one word gives.
+            function addDigits(i) {
+                let d := shr(240, mload(add(sub(DG(), 2), i)))
+                if d {
+                    // the digit of u1, the high byte: an entry of the table of G, 140 bytes of code, the limbs of x and
+                    // of y in 14 bytes each
+                    let g := shr(8, d)
+                    if g {
+                        datacopy(GBUF(), add(dataoffset("GTable"), mul(140, sub(g, 1))), 140)
+                        mstore(RX2(), and(mload(sub(GBUF(), 18)), LIMB112()))
+                        mstore(add(RX2(), 32), and(mload(sub(GBUF(), 4)), LIMB112()))
+                        mstore(add(RX2(), 64), and(mload(add(GBUF(), 10)), LIMB112()))
+                        mstore(add(RX2(), 96), and(mload(add(GBUF(), 24)), LIMB112()))
+                        mstore(add(RX2(), 128), and(mload(add(GBUF(), 38)), LIMB112()))
+                        mstore(RY2(), and(mload(add(GBUF(), 52)), LIMB112()))
+                        mstore(add(RY2(), 32), and(mload(add(GBUF(), 66)), LIMB112()))
+                        mstore(add(RY2(), 64), and(mload(add(GBUF(), 80)), LIMB112()))
+                        mstore(add(RY2(), 96), and(mload(add(GBUF(), 94)), LIMB112()))
+                        mstore(add(RY2(), 128), and(mload(add(GBUF(), 108)), LIMB112()))
+                        p521AddMixed()
+                    }
+                    // the digit of u2, the low byte: an entry of the table of Q
+                    d := and(d, 255)
+                    if d {
+                        mcopy(RX2(), add(QT(), mul(800, sub(d, 1))), 800)
+                        p521AddFull()
+                    }
+                }
+            }
+
             function scan(top, digits, w) {
                 for { let i := 522 } i { } {
                     i := sub(i, 1)
@@ -187,7 +216,7 @@ object "P521" {
                             v := shr(1, v)
                             j := add(j, 1)
                         }
-                        mstore8(add(digits, j), add(shr(1, v), 1))
+                        mstore8(add(digits, add(j, j)), add(shr(1, v), 1))
                         i := j
                     }
                 }
@@ -263,7 +292,7 @@ object "P521" {
             sub3(SU2(), ST(), SA4())
             // their digits
             scan(add(SU1(), 64), DG(), WG())
-            scan(add(SU2(), 64), DQ(), WQ())
+            scan(add(SU2(), 64), add(DG(), 1), WQ())
 
             // ---- the table of Q: 2 Q is the operand, with the square and the cube of its z
             mcopy(RX(), QT(), 480)
@@ -285,34 +314,20 @@ object "P521" {
                 mcopy(add(q, 640), RES(), 160)
             }
 
-            // ---- u1 G + u2 Q, from the point at infinity
+            // ---- u1 G + u2 Q, from the point at infinity, from the top bit down: i is twice the bit plus two. While the
+            // sum is the point at infinity it is not doubled; once it is a point, it is doubled at each bit. (If a sum of
+            // opposite points makes it the point at infinity again, the doubling of the old point is of no use and does
+            // no harm: the next addition starts from the other point, and the last test refuses INF.)
             mstore(INF(), 1)
-            for { let i := 521 } 1 { i := sub(i, 1) } {
-                if iszero(mload(INF())) { p521Double() }
-                // the digit of u1 at i: an entry of the table of G, 140 bytes of code, the limbs of x and of y in 14
-                // bytes each
-                let d := shr(248, mload(add(DG(), i)))
-                if d {
-                    datacopy(GBUF(), add(dataoffset("GTable"), mul(140, sub(d, 1))), 140)
-                    mstore(RX2(), and(mload(sub(GBUF(), 18)), LIMB112()))
-                    mstore(add(RX2(), 32), and(mload(sub(GBUF(), 4)), LIMB112()))
-                    mstore(add(RX2(), 64), and(mload(add(GBUF(), 10)), LIMB112()))
-                    mstore(add(RX2(), 96), and(mload(add(GBUF(), 24)), LIMB112()))
-                    mstore(add(RX2(), 128), and(mload(add(GBUF(), 38)), LIMB112()))
-                    mstore(RY2(), and(mload(add(GBUF(), 52)), LIMB112()))
-                    mstore(add(RY2(), 32), and(mload(add(GBUF(), 66)), LIMB112()))
-                    mstore(add(RY2(), 64), and(mload(add(GBUF(), 80)), LIMB112()))
-                    mstore(add(RY2(), 96), and(mload(add(GBUF(), 94)), LIMB112()))
-                    mstore(add(RY2(), 128), and(mload(add(GBUF(), 108)), LIMB112()))
-                    p521AddMixed()
-                }
-                // the digit of u2 at i: an entry of the table of Q
-                d := shr(248, mload(add(DQ(), i)))
-                if d {
-                    mcopy(RX2(), add(QT(), mul(800, sub(d, 1))), 800)
-                    p521AddFull()
-                }
-                if iszero(i) { break }
+            let i := 1044
+            for { } i { } {
+                addDigits(i)
+                i := sub(i, 2)
+                if iszero(mload(INF())) { break }
+            }
+            for { } i { i := sub(i, 2) } {
+                p521Double()
+                addDigits(i)
             }
 
             // ---- the point (X, Y, Z) has x = X / Z^2. It is not the point at infinity,

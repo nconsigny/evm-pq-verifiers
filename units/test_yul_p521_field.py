@@ -16,8 +16,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 GEAS = pq.code_of('units/P521Field')
 YUL = yul.code_of('units/P521Field')
-KEEP = ['RX', 'RY', 'RZ', 'RX2', 'RY2', 'RZ2', 'RZZ2', 'RZZZ2', 'RES', 'OPA', 'OPB', 'RU1', 'RS1', 'RZF']
-# RU1 RS1 RZF: AddFull writes them in both; AddMixed copies the point there in both
+KEEP = ['RX', 'RY', 'RZ', 'RX2', 'RY2', 'RZ2', 'RZZ2', 'RZZZ2', 'RES', 'OPA', 'OPB', 'RZF']
+# RZF: AddFull writes Z Z2 there in both, AddMixed copies Z there in both. RU1 and RS1 are scratch: the Yul writes U1
+# and S1 there, the geas in the places of X and Y, which the sum then takes
 
 
 def image(regs):
@@ -35,12 +36,22 @@ def both(which, regs, inf=0):
     return data, o1, g1, o2, g2
 
 
-def meaningful(out):
+def meaningful(out, name=''):
+    """What the two must agree on: the word 0, INF, and the elements of KEEP, limb for limb. Where the sum is the
+    point at infinity (INF is 1), X, Y and Z are anything. Where AddFull adds a point and itself, the geas doubles
+    (U1, S1, ZF), which is the point with Z multiplied by Z2, and the Yul doubles (X, Y, Z): the same point, whose
+    affine coordinates are compared."""
     b = bytes.fromhex(out[2:])
     parts = [b[:64]]
+    inf = int.from_bytes(b[32:64], 'big')
     for n in KEEP:
         at = T.BASE + 160 * T.NAMES.index(n)
+        if n in ('RX', 'RY', 'RZ') and (inf or name == 'AddFull same point'):
+            continue
         parts.append(b[at:at + 160])
+    if name == 'AddFull same point' and not inf:
+        regs = [[int.from_bytes(b[T.BASE + 160 * T.NAMES.index(n) + 32 * i:][:32], 'big') for i in range(5)] for n in ('RX', 'RY', 'RZ')]
+        parts.append(repr(T.affine(*(T.value(r) for r in regs))).encode())
     return b''.join(parts)
 
 
@@ -107,12 +118,12 @@ if __name__ == '__main__':
         runs = list(pool.map(lambda c: both(c[1], c[2], c[3]), todo))
     gas, bad = {}, 0
     for (name, which, regs, inf), (data, o1, g1, o2, g2) in zip(todo, runs):
-        if o1 is None or o2 is None or meaningful(o1) != meaningful(o2):
+        if o1 is None or o2 is None or meaningful(o1, name) != meaningful(o2, name):
             bad += 1
             if bad < 5:
                 print('DIFFERENT:', name, o1 is None, o2 is None)
                 if o1 and o2:
-                    b1, b2 = meaningful(o1), meaningful(o2)
+                    b1, b2 = meaningful(o1, name), meaningful(o2, name)
                     print('   first differing byte', next(i for i in range(len(b1)) if b1[i] != b2[i]))
             continue
         gas.setdefault(name, []).append((g1, g2))

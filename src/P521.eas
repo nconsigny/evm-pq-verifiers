@@ -23,20 +23,24 @@
 ;;; The sum u1 G + u2 Q is computed from the top bit down, one doubling a bit, with sliding windows: a window
 ;;; starts at a bit that is 1, takes up to 7 bits for u1 and 5 for u2, and loses its low zeros, so that its value
 ;;; is odd; the multiple of G or of Q of that value is added after the doubling of the bit where the window ends
-;;; (%Scan writes, for each scalar, one byte a bit: zero, or which multiple to add there). The odd multiples of G,
+;;; (%Scan writes, for each scalar, one byte a bit: zero, or which multiple to add there; the bytes of the two
+;;; scalars are side by side, so that one word says whether a bit has anything to add). The odd multiples of G,
 ;;; 1 to 127, are in the code (src/lib/P521Field.eas); those of Q, 1 to 31, are computed first, Q then each plus
 ;;; 2 Q. Every case of the additions is computed, and none is refused: a sum of a point and itself is a doubling,
-;;; a sum of opposite points is the point at infinity, and the sum starts from the point at infinity (INF).
+;;; a sum of opposite points is the point at infinity, and the sum starts from the point at infinity (INF). It is
+;;; not doubled while it is the point at infinity, at the top; once it is a point, it is doubled at each bit, by
+;;; the code of Double placed in the loop (%P521DoubleInline): if a sum of opposite points makes it the point at
+;;; infinity again, that doubling is of no use and does no harm.
 ;;;
 ;;; The last test. The point is (X, Y, Z) with x = X / Z^2, and Z is not zero. x mod n is r if x = r, or if
 ;;; x = r + n and that is below p, which needs r < p - n: no field inverse is computed, X = r Z^2 is tested, and
 ;;; then X = (r + n) Z^2 if r < p - n.
 ;;;
-;;; Gas. A signature takes about 4,100,000 (4,014,000 to 4,181,000 on random ones: the windows of the scalars
-;;; decide; less when the sum is the point at infinity on the way): the 521 doublings about 2,450,000, the additions of multiples of G (65 on average) about
-;;; 470,000, the table of Q and the additions of its multiples (87 on average) about 930,000, and the five calls
-;;; of MODEXP 130,804 as EIP-7883 prices them (128,304 for the inverse; they are 15,340 as EIP-2565 does). An
-;;; input that is refused before the scalars takes a few thousand.
+;;; Gas. A signature takes about 3,680,000 (3,614,000 to 3,743,000 on random ones: the windows of the scalars
+;;; decide; less when the sum is the point at infinity on the way): the 521 doublings about 2,190,000, the
+;;; additions of multiples of G (65 on average) about 410,000, the table of Q and the additions of its multiples
+;;; (87 on average) about 830,000, and the five calls of MODEXP 130,804 as EIP-7883 prices them (128,304 for the
+;;; inverse; they are 15,340 as EIP-2565 does). An input that is refused before the scalars takes a few thousand.
 ;;;
 ;;; The field, the points and their memory are src/lib/P521Field.eas's. This program's memory is below them and
 ;;; above them:
@@ -46,7 +50,7 @@
 ;;;     MX             the input of MODEXP: three lengths, the base, the exponent, the modulus
 ;;;     SN .. SB       integers of 66 bytes, each the last 66 bytes of three words (the first 30 are zero)
 ;;;     GBUF           an entry of the table of G, as it is in the code
-;;;     DG, DQ         the digits of u1 and of u2: the byte i is for the bit i
+;;;     DG, DQ         the digits of u1 and of u2, together: the bytes 2 i and 2 i + 1 are for the bit i
 ;;;     QT             the table of Q: 16 entries of 800 bytes, X, Y, Z, Z^2, Z^3
 ;;;
 ;;; Every instruction is followed by the stack that it leaves, top first.
@@ -74,8 +78,8 @@
 #define SU2 = SN + 96*12
 #define SB = SN + 96*13                ; r + n
 #define GBUF = 0x760                   ; 140 bytes; the word before a limb starts 18 bytes before it
-#define DG = 0x800                     ; 522 bytes each, and the word that the last byte starts
-#define DQ = 0xa20
+#define DG = 0x800                     ; 2 * 522 bytes, and the word that the last byte starts
+#define DQ = DG + 1
 #define QT = P521_END                  ; 16 * 800 bytes; its first entry is Q: Qx, Qy, 1, 1, 1
 #define QY = QT + 160
 
@@ -357,6 +361,127 @@ product:                                ; []
 
 ;;; dst = src^2 mod n, integers of 66 bytes: the lengths, the exponent 2 and n are at MX already, the base goes
 ;;; there, and MODEXP writes the square. ok stays 1 if the call succeeds and returns 66 bytes.
+;;; The additions of a bit, after its doubling: the multiple of G that the digit of u1 says, if any, then that of
+;;; Q. The stack is [i], i being twice the bit plus two, and stays. The two digits of the bit are two bytes that
+;;; one word gives: most bits have neither.
+#define %Digits {                       ; [i]
+    dup1                                ; [i, i]
+    push DG - 2                         ; [DG - 2, i, i]
+    add                                 ; [at, i]
+    mload                               ; [word, i]
+    push 240                            ; [240, word, i]
+    shr                                 ; [d, i]
+    dup1                                ; [d, d, i]
+    iszero                              ; [d == 0, d, i]
+    jumpi @noQ                          ; [d, i]
+    ;; the digit of u1, the high byte: an entry of the table of G, 140 bytes of code, the limbs of x and of y in
+    ;; 14 bytes each
+    dup1                                ; [d, d, i]
+    push 8                              ; [8, d, d, i]
+    shr                                 ; [g, d, i]
+    dup1                                ; [g, g, d, i]
+    iszero                              ; [g == 0, g, d, i]
+    jumpi @noG                          ; [g, d, i]
+    push 1                              ; [1, g, d, i]
+    swap1                               ; [g, 1, d, i]
+    sub                                 ; [g - 1, d, i]
+    push 140                            ; [140, g - 1, d, i]
+    mul                                 ; [140 (g - 1), d, i]
+    push @.GTable                       ; [@.GTable, 140 (g - 1), d, i]
+    add                                 ; [from, d, i]
+    push 140                            ; [140, from, d, i]
+    swap1                               ; [from, 140, d, i]
+    push GBUF                           ; [GBUF, from, 140, d, i]
+    codecopy                            ; [d, i]
+    push GBUF + 14*0 - 18               ; [at, d, i]
+    mload                               ; [w, d, i]
+    push (1 << 112) - 1                 ; [low 14, w, d, i]
+    and                                 ; [limb, d, i]
+    push RX2 + 32*0                     ; [at, limb, d, i]
+    mstore                              ; [d, i]
+    push GBUF + 14*1 - 18               ; [at, d, i]
+    mload                               ; [w, d, i]
+    push (1 << 112) - 1                 ; [low 14, w, d, i]
+    and                                 ; [limb, d, i]
+    push RX2 + 32*1                     ; [at, limb, d, i]
+    mstore                              ; [d, i]
+    push GBUF + 14*2 - 18               ; [at, d, i]
+    mload                               ; [w, d, i]
+    push (1 << 112) - 1                 ; [low 14, w, d, i]
+    and                                 ; [limb, d, i]
+    push RX2 + 32*2                     ; [at, limb, d, i]
+    mstore                              ; [d, i]
+    push GBUF + 14*3 - 18               ; [at, d, i]
+    mload                               ; [w, d, i]
+    push (1 << 112) - 1                 ; [low 14, w, d, i]
+    and                                 ; [limb, d, i]
+    push RX2 + 32*3                     ; [at, limb, d, i]
+    mstore                              ; [d, i]
+    push GBUF + 14*4 - 18               ; [at, d, i]
+    mload                               ; [w, d, i]
+    push (1 << 112) - 1                 ; [low 14, w, d, i]
+    and                                 ; [limb, d, i]
+    push RX2 + 32*4                     ; [at, limb, d, i]
+    mstore                              ; [d, i]
+    push GBUF + 14*5 - 18               ; [at, d, i]
+    mload                               ; [w, d, i]
+    push (1 << 112) - 1                 ; [low 14, w, d, i]
+    and                                 ; [limb, d, i]
+    push RY2 + 32*0                     ; [at, limb, d, i]
+    mstore                              ; [d, i]
+    push GBUF + 14*6 - 18               ; [at, d, i]
+    mload                               ; [w, d, i]
+    push (1 << 112) - 1                 ; [low 14, w, d, i]
+    and                                 ; [limb, d, i]
+    push RY2 + 32*1                     ; [at, limb, d, i]
+    mstore                              ; [d, i]
+    push GBUF + 14*7 - 18               ; [at, d, i]
+    mload                               ; [w, d, i]
+    push (1 << 112) - 1                 ; [low 14, w, d, i]
+    and                                 ; [limb, d, i]
+    push RY2 + 32*2                     ; [at, limb, d, i]
+    mstore                              ; [d, i]
+    push GBUF + 14*8 - 18               ; [at, d, i]
+    mload                               ; [w, d, i]
+    push (1 << 112) - 1                 ; [low 14, w, d, i]
+    and                                 ; [limb, d, i]
+    push RY2 + 32*3                     ; [at, limb, d, i]
+    mstore                              ; [d, i]
+    push GBUF + 14*9 - 18               ; [at, d, i]
+    mload                               ; [w, d, i]
+    push (1 << 112) - 1                 ; [low 14, w, d, i]
+    and                                 ; [limb, d, i]
+    push RY2 + 32*4                     ; [at, limb, d, i]
+    mstore                              ; [d, i]
+    push @addedG                        ; [@addedG, d, i]
+    jump @AddMixed                      ; [@addedG, d, i]
+noG:                                    ; [g, d, i]
+    pop                                 ; [d, i]
+addedG:                                 ; [d, i]
+    ;; the digit of u2, the low byte: an entry of the table of Q
+    push 255                            ; [255, d, i]
+    and                                 ; [d, i]
+    dup1                                ; [d, d, i]
+    iszero                              ; [d == 0, d, i]
+    jumpi @noQ                          ; [d, i]
+    push 1                              ; [1, d, i]
+    swap1                               ; [d, 1, i]
+    sub                                 ; [d - 1, i]
+    push 800                            ; [800, d - 1, i]
+    mul                                 ; [800 (d - 1), i]
+    push QT                             ; [QT, 800 (d - 1), i]
+    add                                 ; [from, i]
+    push 800                            ; [800, from, i]
+    swap1                               ; [from, 800, i]
+    push RX2                            ; [RX2, from, 800, i]
+    mcopy                               ; [i]
+    push @addedQ                        ; [@addedQ, i]
+    jump @AddFull                       ; [@addedQ, i]
+noQ:                                    ; [d, i]
+    pop                                 ; [i]
+addedQ:                                 ; [i]
+}
+
 #define %SquareModN(dst, src) {         ; [ok]
     push 66                             ; [66, ok]
     push $src + 30                      ; [$src + 30, 66, ok]
@@ -455,7 +580,9 @@ odd:                                    ; [v, j]
     push 1                              ; [1, v >> 1, j]
     add                                 ; [digit, j]
     dup2                                ; [j, digit, j]
-    push $digits                        ; [$digits, j, digit, j]
+    dup1                                ; [j, j, digit, j]
+    add                                 ; [2 j, digit, j]
+    push $digits                        ; [$digits, 2 j, digit, j]
     add                                 ; [at, digit, j]
     mstore8                             ; [j]
     jump @next                          ; [j]
@@ -755,137 +882,34 @@ cubed:                                  ; [q]
     jumpi @fill                         ; [q]
     pop                                 ; []
 
-    ;; ---- u1 G + u2 Q, from the point at infinity
+    ;; ---- u1 G + u2 Q, from the point at infinity, from the top bit down: i is twice the bit plus two
     push 1                              ; [1]
     push INF                            ; [INF, 1]
     mstore                              ; []
-    push 521                            ; [i]
-bit:                                    ; [i]
+    push 1044                           ; [i]
+fromInf:                                ; [i]
+    ;; the sum is the point at infinity: it is not doubled, and the first addition makes it a point
+    %Digits                             ; [i]
     push INF                            ; [at, i]
     mload                               ; [inf, i]
-    jumpi @doubled                      ; [i]
-    push @doubled                       ; [@doubled, i]
-    jump @Double                        ; [@doubled, i]
-doubled:                                ; [i]
-    ;; the digit of u1 at i: an entry of the table of G, 140 bytes of code, the limbs of x and of y in 14 bytes each
+    iszero                              ; [point, i]
+    jumpi @point                        ; [i]
+    push (1 << 256) - 2                 ; [max, i]
+    add                                 ; [i]
     dup1                                ; [i, i]
-    push DG                             ; [DG, i, i]
-    add                                 ; [at, i]
-    mload                               ; [word, i]
-    push 248                            ; [248, word, i]
-    shr                                 ; [d, i]
-    dup1                                ; [d, d, i]
-    iszero                              ; [d == 0, d, i]
-    jumpi @noG                          ; [d, i]
-    push 1                              ; [1, d, i]
-    swap1                               ; [d, 1, i]
-    sub                                 ; [d - 1, i]
-    push 140                            ; [140, d - 1, i]
-    mul                                 ; [140 (d - 1), i]
-    push @.GTable                       ; [@.GTable, 140 (d - 1), i]
-    add                                 ; [from, i]
-    push 140                            ; [140, from, i]
-    swap1                               ; [from, 140, i]
-    push GBUF                           ; [GBUF, from, 140, i]
-    codecopy                            ; [i]
-    push GBUF + 14*0 - 18               ; [at, i]
-    mload                               ; [w, i]
-    push (1 << 112) - 1                 ; [low 14, w, i]
-    and                                 ; [limb, i]
-    push RX2 + 32*0                     ; [at, limb, i]
-    mstore                              ; [i]
-    push GBUF + 14*1 - 18               ; [at, i]
-    mload                               ; [w, i]
-    push (1 << 112) - 1                 ; [low 14, w, i]
-    and                                 ; [limb, i]
-    push RX2 + 32*1                     ; [at, limb, i]
-    mstore                              ; [i]
-    push GBUF + 14*2 - 18               ; [at, i]
-    mload                               ; [w, i]
-    push (1 << 112) - 1                 ; [low 14, w, i]
-    and                                 ; [limb, i]
-    push RX2 + 32*2                     ; [at, limb, i]
-    mstore                              ; [i]
-    push GBUF + 14*3 - 18               ; [at, i]
-    mload                               ; [w, i]
-    push (1 << 112) - 1                 ; [low 14, w, i]
-    and                                 ; [limb, i]
-    push RX2 + 32*3                     ; [at, limb, i]
-    mstore                              ; [i]
-    push GBUF + 14*4 - 18               ; [at, i]
-    mload                               ; [w, i]
-    push (1 << 112) - 1                 ; [low 14, w, i]
-    and                                 ; [limb, i]
-    push RX2 + 32*4                     ; [at, limb, i]
-    mstore                              ; [i]
-    push GBUF + 14*5 - 18               ; [at, i]
-    mload                               ; [w, i]
-    push (1 << 112) - 1                 ; [low 14, w, i]
-    and                                 ; [limb, i]
-    push RY2 + 32*0                     ; [at, limb, i]
-    mstore                              ; [i]
-    push GBUF + 14*6 - 18               ; [at, i]
-    mload                               ; [w, i]
-    push (1 << 112) - 1                 ; [low 14, w, i]
-    and                                 ; [limb, i]
-    push RY2 + 32*1                     ; [at, limb, i]
-    mstore                              ; [i]
-    push GBUF + 14*7 - 18               ; [at, i]
-    mload                               ; [w, i]
-    push (1 << 112) - 1                 ; [low 14, w, i]
-    and                                 ; [limb, i]
-    push RY2 + 32*2                     ; [at, limb, i]
-    mstore                              ; [i]
-    push GBUF + 14*8 - 18               ; [at, i]
-    mload                               ; [w, i]
-    push (1 << 112) - 1                 ; [low 14, w, i]
-    and                                 ; [limb, i]
-    push RY2 + 32*3                     ; [at, limb, i]
-    mstore                              ; [i]
-    push GBUF + 14*9 - 18               ; [at, i]
-    mload                               ; [w, i]
-    push (1 << 112) - 1                 ; [low 14, w, i]
-    and                                 ; [limb, i]
-    push RY2 + 32*4                     ; [at, limb, i]
-    mstore                              ; [i]
-    push @addedG                        ; [@addedG, i]
-    jump @AddMixed                      ; [@addedG, i]
-noG:                                    ; [d, i]
-    pop                                 ; [i]
-addedG:                                 ; [i]
-    ;; the digit of u2 at i: an entry of the table of Q
+    jumpi @fromInf                      ; [i]
+    jump @summed                        ; [i]
+bit:                                    ; [i]
+    ;; the sum is a point, doubled. (If a sum of opposite points has made it the point at infinity since, INF is
+    ;; 1: the doubling of the old point is of no use and does no harm, since the next addition starts from the
+    ;; other point and the last test refuses INF.)
+    %P521DoubleInline                   ; [i]
+    %Digits                             ; [i]
+point:                                  ; [i]
+    push (1 << 256) - 2                 ; [max, i]
+    add                                 ; [i]
     dup1                                ; [i, i]
-    push DQ                             ; [DQ, i, i]
-    add                                 ; [at, i]
-    mload                               ; [word, i]
-    push 248                            ; [248, word, i]
-    shr                                 ; [d, i]
-    dup1                                ; [d, d, i]
-    iszero                              ; [d == 0, d, i]
-    jumpi @noQ                          ; [d, i]
-    push 1                              ; [1, d, i]
-    swap1                               ; [d, 1, i]
-    sub                                 ; [d - 1, i]
-    push 800                            ; [800, d - 1, i]
-    mul                                 ; [800 (d - 1), i]
-    push QT                             ; [QT, 800 (d - 1), i]
-    add                                 ; [from, i]
-    push 800                            ; [800, from, i]
-    swap1                               ; [from, 800, i]
-    push RX2                            ; [RX2, from, 800, i]
-    mcopy                               ; [i]
-    push @addedQ                        ; [@addedQ, i]
-    jump @AddFull                       ; [@addedQ, i]
-noQ:                                    ; [d, i]
-    pop                                 ; [i]
-addedQ:                                 ; [i]
-    dup1                                ; [i, i]
-    iszero                              ; [i == 0, i]
-    jumpi @summed                       ; [i]
-    push 1                              ; [1, i]
-    swap1                               ; [i, 1]
-    sub                                 ; [i]
-    jump @bit                           ; [i]
+    jumpi @bit                          ; [i]
 summed:                                 ; [i]
     pop                                 ; []
 

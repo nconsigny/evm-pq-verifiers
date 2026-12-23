@@ -4,14 +4,18 @@ For each verifier below and each of its parts, `yul/` has a program with the sam
 algorithm as the geas one, compiled by solc 0.8.38 with the best settings found for it. The gas is that of the execution
 of a valid signature, by go-ethereum's `evm run`, as in the rest of the repository.
 
-**In short: on most of these programs geas does not save gas by itself.** Yul takes from 7.1% less to 4.4% more, and less on eight
-verifiers of nine. Geas is ahead where the program needs something that Yul cannot say (a computed jump) or where a loop is
-short, and it is clearly ahead in code size on two programs. The gaps where Yul is ahead are mostly choices of arrangement
-that the geas could copy.
+**In short: on most of these programs geas does not save gas by itself.** At commit 5de9986, Yul took from 7.1% less to
+4.4% more, and less on eight verifiers of nine. Geas is ahead where the program needs something that Yul cannot say (a
+computed jump) or where a loop is short, and it is clearly ahead in code size on two programs. The gaps where Yul is ahead
+are mostly choices of arrangement that the geas could copy.
+
+**P521 shows it.** Its arrangement, ported from the Yul into the geas, made the geas 1.0% cheaper than the Yul; with more
+values on the stack, which solc's code does not take as well, 2.5% cheaper, both programs having the same algorithm
+again ([below](#p-521-the-arrangement-of-the-yul-in-the-geas)). The geas is now 10.1% below what it was.
 
 ## Results
 
-The baseline is `src/` at commit 5de9986. A negative number means that Yul is cheaper.
+The baseline is `src/` at commit 5de9986, except P521 (its section below). A negative number means that Yul is cheaper.
 
 | Verifier | geas (gas) | Yul (gas) | Yul against geas | Code, geas / Yul (bytes) |
 |---|---|---|---|---|
@@ -23,7 +27,8 @@ The baseline is `src/` at commit 5de9986. A negative number means that Yul is ch
 | SLHDSA128s2 | 513,090 | 535,670 | **+4.40%** | 16,498 / 9,788 |
 | SLHDSA192s | 8,590,252 | 8,406,206 | −2.14% | 10,502 / 20,997 |
 | SHRINCS | 111,664 | 106,809 | −4.35% | 1,761 / 10,169 |
-| P521 | 4,078,958 | 3,790,316 | **−7.08%** | 20,624 / 24,219 |
+| P521 (now) | 3,668,270 | 3,761,479 | **+2.54%** | 22,862 / 24,119 |
+| P521 at 5de9986 | 4,078,958 | 3,790,316 | −7.08% | 20,624 / 24,219 |
 
 Each figure is the mean over the valid vectors of `vectors/`. The ML-DSA programs call their kernels, geas kernels for the
 geas program and Yul kernels for the Yul one; the code sizes do not count the kernels.
@@ -42,10 +47,10 @@ geas program and Yul kernels for the Yul one; the code sizes do not count the ke
 | FN-DSA-512: hash to a point | 444,210 | 451,509 | +1.64% | |
 | FN-DSA-512: decode the signature | 99,628 | 89,878 | −9.79% | |
 | FN-DSA-512: the product and the norm | 371,204 | 347,942 | −6.27% | |
-| P-521: multiply | 1,790 | 1,770 | −1.1% | |
-| P-521: double | 5,808 | 5,439 | −6.4% | |
-| P-521: add an affine point | 8,171 | 7,678 | −6.0% | |
-| P-521: add two points | 9,894 | 9,305 | −6.0% | |
+| P-521: multiply | 1,758 | 1,770 | +0.7% | |
+| P-521: double | 5,367 | 5,439 | +1.3% | |
+| P-521: add an affine point | 7,366 | 7,585 | +3.0% | |
+| P-521: add two points | 9,023 | 9,242 | +2.4% | |
 
 Each figure is a run of the part alone, over random inputs (the vectors, for FN-DSA). A run of Keccak1x, 1y or 4y does one
 to three permutations. A run of a P-521 routine includes about 1,250 gas that copy its input.
@@ -71,12 +76,50 @@ learn from, so the table alone flatters Yul.
   search over the order of the instructions found that order.
 - **SLHDSA192s (−2.1%): the arrangement of SHA-512.** With the savings below, the geas takes 8,348,100, 0.7% less than the
   Yul, with half its code.
-- **P521 (−7.1%): the arrangement, as far as we can tell.** The Yul leaves elements on the stack between two products where
-  the geas writes them to memory and reads them back: 25,600 MLOAD and 11,100 MSTORE fewer in a verification. Nothing in
-  this needs Yul, but nobody has tried it in the geas.
+- **P521 (−7.1% at 5de9986): the arrangement.** The Yul left elements on the stack between two products where the geas
+  wrote them to memory and read them back: 25,600 MLOAD and 11,100 MSTORE fewer in a verification. Ported to the geas,
+  that arrangement put the geas ahead (next section).
 - **The kernels and the permutations (−2.0% to +2.7%): the scheduler.** Their Yul has the operations of the geas in the
   geas's order (see Method), so the gap is only how solc places values on the stack. The order, which is most of the
   work, came from the geas.
+
+## P-521: the arrangement of the Yul in the geas
+
+The routines of `src/lib/P521Field.eas` are now written by `tools/p521_gen.py`, from a description of each routine: which
+elements stay on the stack between two products, in what order the products come. The arrangement is the Yul's, and
+the script places the instructions itself. A product reads its operands with DUP in columns 0 to 3, as before. In column 4,
+which reads each operand for the last time, a SWAP brings each operand's partner under it and the MUL takes both. So no
+operand is left to POP. The limbs that the last carry changes go below the operands as they are computed. That is the
+shape of solc's code for one product, and the script's Multiply takes 12 gas less than solc's. Every value is the one the
+earlier geas and the Yul compute: the same products of the same limbs, added in another order.
+
+Measured on the vectors, step by step:
+
+| Change | geas (gas) | Yul (gas) | Yul against geas |
+|---|---|---|---|
+| At 5de9986 | 4,078,958 | 3,790,316 | −7.08% |
+| The routines with the Yul's arrangement (the geas still calls Double, which solc places in the loop) | 3,751,332 | 3,790,316 | +1.04% |
+| R and H on the stack from where they are computed to the end of the addition, not written and read back | 3,730,488 | | |
+| Double in the loop; no test of INF once the sum is a point; the counter | 3,701,335 | | |
+| The two digits of a bit in one word | 3,688,829 | | |
+| X loaded once for m and n; AddFull writes U1 and S1 in the places of X and Y, so AddMixed copies only Z | 3,679,135 | | |
+| X Y^2 on the stack until X' and Y' | 3,668,270 | | |
+| The same loop, the same copies, and R and H in variables, in the Yul | 3,668,270 | 3,761,479 | +2.54% |
+
+The changes of the loop and of the copies have nothing to do with the language. The Yul has them too, so both programs
+have the same algorithm again. The difference that is left is the stack:
+
+- **The same arrangement, product by product, is about even.** Multiply 1,758 against 1,770. The geas's routines were at
+  first 1% cheaper than solc's.
+- **More values on the stack help the geas more.** R and H kept to the end of the addition save the geas 126 gas an
+  addition, and solc 63. X Y^2 kept to the end of the doubling saves the geas 21 gas a doubling and costs solc 45, at
+  its best settings: that one is in the geas and not in the Yul. In geas the extra values cost only the DUPs and SWAPs
+  that are written. In Yul they change how solc places everything else.
+
+`python3 tools/p521_gen.py --gas` prints the gas of each routine as the script counts it. `units/test_yul_p521_field.py`
+compares the routines with the Yul's, limb for limb. There are two exceptions. Where AddFull adds a point and itself, it
+doubles (U1, S1, Z Z2), which is the same point, so the affine point is compared. Where a sum is the point at infinity,
+X, Y and Z are anything.
 
 ### What geas gives besides gas
 
@@ -102,7 +145,6 @@ adopted.
 
 Not tried in geas, so these are estimates:
 
-- P521 with the arrangement of the Yul: up to 288,000 gas.
 - SHRINCS on the layout of SLHDSA128s2: about 37,000 gas on a stateless signature.
 - FN-DSA's decoding in the order of the Yul; the ML-DSA-44 kernels as solc schedules them, about 3,600 gas a signature.
 

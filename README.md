@@ -47,7 +47,7 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
 | SLHDSA128s2I | the same, given M' (slh_verify_internal) | 32, 7856 | 16,498 | 0.50M to 0.53M |
 | SLHDSA192s | FIPS 205 SLH-DSA-SHA2-192s | 48, 16224 | 10,502 | 8.4M to 8.6M (short message) |
 | SHRINCS | BIP 363 SHRINCS (draft, see below) | 48, 548 to 4615 or 5777 | 1,761 | 64k to 156k stateful, 0.40M to 0.44M stateless |
-| P521 | ECDSA P-521 on a SHA-512 digest | 132, 132 | 20,624 | 4.0M to 4.2M |
+| P521 | ECDSA P-521 on a SHA-512 digest | 132, 132 | 22,862 | 3.61M to 3.74M |
 
 - **ML-DSA and SLH-DSA** are the pure functions with an empty context string (M' = 0x00 || 0x00 || M). HashML-DSA,
   HashSLH-DSA and other contexts are not supported; the constant PREFIX of the cores, set to 0, gives the
@@ -83,6 +83,7 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
   not know which signatures a key has made: not signing twice with the same one-time key is the signer's work.
 - **P521** takes `Qx || Qy || r || s || digest`, 66 bytes each and a digest of 64: 328 bytes exactly. It does
   not hash. It calls MODEXP, whose price depends on the fork (130,804 gas under EIP-7883, about 15,000 before).
+  The routines of its field and points (src/lib/P521Field.eas) are written by tools/p521_gen.py.
 - The Keccak permutations: src/lib/Keccak1y.eas permutes one state in code (21,138 gas; the round of
   MuncleUscles/pq-ratchets #943, looped) and src/lib/Keccak4y.eas four states at once (46,834); the exact
   ML-DSA families use them. src/lib/Keccak1x.eas (22,147), src/lib/Keccak4x.eas (53,393) and the kernel

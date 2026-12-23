@@ -16,18 +16,19 @@
 // at INF.
 //
 // What is the same: every product, square, sum and difference of the geas, with the same operands, so that every
-// element that a routine leaves at RX, RY, RZ, RES (and RU1, RS1, RZF), and the word of IsZero, are those of the geas,
-// limb for limb (units/test_yul_p521_field.py checks it on the inputs of units/test_p521_field.py).
+// element that a routine leaves at RX, RY, RZ, RES (and RZF), and the word of IsZero, are those of the geas, limb for
+// limb (units/test_yul_p521_field.py checks it on the inputs of units/test_p521_field.py).
+//
+// The arrangement is the geas's (src/lib/P521Field.eas, which tools/p521_gen.py writes, and which took it from an
+// earlier version of this file): the elements that go from one product to the next in variables (on the stack) and
+// not through memory are, in the doubling, Y^2 (s), Z^2 (w) and 3 (X - Z^2)(X + Z^2) (t), and the limbs of Z between
+// two products; in the addition, Z^3 (e), S2 (s), U2 (u), R and H from where they are computed to the end, H^2 (t)
+// and H^3 (f). AddFull writes U1 and S1 in the places of X and Y, which AddCore reads; AddMixed copies Z to RZF. On
+// the same x, AddCore writes R to RD for AddSameX, which brings ZF to RZ before it doubles (U1, S1, ZF is the point).
 //
 // What differs, and why:
-// - Some elements go from one product to the next in variables (on the stack) and not through memory, which solc
-//   then handles cheaply: in the doubling Y^2 (s), Z^2 (w) and 3 (X - Z^2)(X + Z^2) (t); in the addition Z^3 (e),
-//   S2 (s), U2 (u), H^2 (t) and H^3 (f); and the limbs of Z, H and R stay on the stack where the geas loads them
-//   twice. The temporaries T0, T1, T3 of the doubling and T1, T2, T3 of the addition are then not written: the
-//   elements that a routine leaves are the same, the scratch is not.
-// - The order of the products: the doubling computes Y^2 and what comes of it first (so that it is at hand); the
-//   addition computes R = S2 - S1 before it tests H, and AddSameX copies it to RD (the geas computes it again there,
-//   from the same limbs: the same D).
+// - The geas keeps X Y^2 on the stack until X' and Y' read it; this file writes it to T2 and reads it back. In
+//   variables, solc's code of the doubling takes 45 gas more, at its best settings (tried on 2026-12-23).
 // - The order of the terms in each column, and of the loads, is the one for which solc's code is the cheapest, found
 //   by trying arrangements; it changes no value: the sums are of words, without
 //   overflow, as in the geas.
@@ -246,8 +247,8 @@ function p521AddMixed() {
         mstore(INF(), 0)
         leave
     }
-    // U1 = X, S1 = Y, ZF = Z
-    mcopy(RU1(), RX(), 480)
+    // U1 = X and S1 = Y are where they are; ZF = Z
+    mcopy(RZF(), RZ(), 160)
     p521AddCore()
 }
 
@@ -261,7 +262,7 @@ function p521AddFull() {
         mstore(INF(), 0)
         leave
     }
-    // U1 = X ZZ2
+    // U1 = X ZZ2, in the place of X
     let zz2 := mload(add(RZZ2(), 64)) let zz4 := mload(add(RZZ2(), 128)) let x2 := mload(add(RX(), 64))
     let zz1 := mload(add(RZZ2(), 32)) let x3 := mload(add(RX(), 96)) let zz0 := mload(RZZ2())
     let x4 := mload(add(RX(), 128)) let zz3 := mload(add(RZZ2(), 96)) let x1 := mload(add(RX(), 32))
@@ -273,17 +274,17 @@ function p521AddFull() {
     let u1.l1 := and(u1.c, M())
     u1.c := shr(105, u1.c)
     u1.c := add(add(add(mul(zz0, x2), mul(zz1, x1)), mul(x0, zz2)), add(shl(4, add(mul(zz4, x3), mul(zz3, x4))), u1.c))
-    mstore(add(RU1(), 64), and(u1.c, M()))
+    mstore(add(RX(), 64), and(u1.c, M()))
     u1.c := shr(105, u1.c)
     u1.c := add(add(mul(x3, zz0), add(mul(zz3, x0), add(mul(x2, zz1), mul(zz2, x1)))), add(shl(4, mul(zz4, x4)), u1.c))
-    mstore(add(RU1(), 96), and(u1.c, M()))
+    mstore(add(RX(), 96), and(u1.c, M()))
     u1.c := shr(105, u1.c)
     u1.c := add(u1.c, add(mul(zz1, x3), add(mul(zz0, x4), add(mul(zz3, x1), add(mul(x0, zz4), mul(x2, zz2))))))
-    mstore(add(RU1(), 128), and(u1.c, M4()))
+    mstore(add(RX(), 128), and(u1.c, M4()))
     u1.c := add(u1.l0, shr(101, u1.c))
-    mstore(RU1(), and(u1.c, M()))
-    mstore(add(RU1(), 32), add(u1.l1, shr(105, u1.c)))
-    // S1 = Y ZZZ2
+    mstore(RX(), and(u1.c, M()))
+    mstore(add(RX(), 32), add(u1.l1, shr(105, u1.c)))
+    // S1 = Y ZZZ2, in the place of Y
     let y4 := mload(add(RY(), 128)) let zzz3 := mload(add(RZZZ2(), 96)) let zzz0 := mload(RZZZ2())
     let y1 := mload(add(RY(), 32)) let zzz2 := mload(add(RZZZ2(), 64)) let zzz4 := mload(add(RZZZ2(), 128))
     let zzz1 := mload(add(RZZZ2(), 32)) let y3 := mload(add(RY(), 96)) let y0 := mload(RY())
@@ -295,16 +296,16 @@ function p521AddFull() {
     let s1.l1 := and(s1.c, M())
     s1.c := shr(105, s1.c)
     s1.c := add(add(add(add(mul(zzz1, y1), mul(y2, zzz0)), mul(y0, zzz2)), shl(4, add(mul(y3, zzz4), mul(zzz3, y4)))), s1.c)
-    mstore(add(RS1(), 64), and(s1.c, M()))
+    mstore(add(RY(), 64), and(s1.c, M()))
     s1.c := shr(105, s1.c)
     s1.c := add(shl(4, mul(zzz4, y4)), add(add(mul(zzz3, y0), add(mul(y3, zzz0), add(mul(zzz2, y1), mul(zzz1, y2)))), s1.c))
-    mstore(add(RS1(), 96), and(s1.c, M()))
+    mstore(add(RY(), 96), and(s1.c, M()))
     s1.c := shr(105, s1.c)
     s1.c := add(s1.c, add(add(add(add(mul(zzz1, y3), mul(zzz4, y0)), mul(zzz2, y2)), mul(y1, zzz3)), mul(zzz0, y4)))
-    mstore(add(RS1(), 128), and(s1.c, M4()))
+    mstore(add(RY(), 128), and(s1.c, M4()))
     s1.c := add(s1.l0, shr(101, s1.c))
-    mstore(RS1(), and(s1.c, M()))
-    mstore(add(RS1(), 32), add(s1.l1, shr(105, s1.c)))
+    mstore(RY(), and(s1.c, M()))
+    mstore(add(RY(), 32), add(s1.l1, shr(105, s1.c)))
     // ZF = Z Z2: v is Z2
     let z1 := mload(add(RZ(), 32)) let v0 := mload(RZ2()) let v3 := mload(add(RZ2(), 96))
     let z4 := mload(add(RZ(), 128)) let z3 := mload(add(RZ(), 96)) let v4 := mload(add(RZ2(), 128))
@@ -335,6 +336,7 @@ function p521AddFull() {
 //
 //     X' = R^2 - H^3 - 2 U1 H^2    Y' = R (U1 H^2 - X') - S1 H^3    Z' = ZF H
 function p521AddCore() {
+    let r0, r1, r2, r3, r4, h0, h1, h2, h3, h4
     {
         // T0 = Z^2. The limbs of Z stay for Z^3
         let z1 := mload(add(RZ(), 32)) let z0 := mload(RZ()) let z4 := mload(add(RZ(), 128))
@@ -396,12 +398,12 @@ function p521AddCore() {
         s.c := add(s0, shr(101, s.c))
         s0 := and(s.c, M())
         s1 := add(s1, shr(105, s.c))
-        // RR = s + 2 p - S1, which is R
-        mstore(RR(), sub(add(s0, shl(1, M())), mload(RS1())))
-        mstore(add(RR(), 32), sub(add(s1, shl(1, M())), mload(add(RS1(), 32))))
-        mstore(add(RR(), 64), sub(add(s2, shl(1, M())), mload(add(RS1(), 64))))
-        mstore(add(RR(), 96), sub(add(s3, shl(1, M())), mload(add(RS1(), 96))))
-        mstore(add(RR(), 128), sub(add(s4, shl(1, M4())), mload(add(RS1(), 128))))
+        // R = s + 2 p - S1, in variables
+        r0 := sub(add(s0, shl(1, M())), mload(RY()))
+        r1 := sub(add(s1, shl(1, M())), mload(add(RY(), 32)))
+        r2 := sub(add(s2, shl(1, M())), mload(add(RY(), 64)))
+        r3 := sub(add(s3, shl(1, M())), mload(add(RY(), 96)))
+        r4 := sub(add(s4, shl(1, M4())), mload(add(RY(), 128)))
         // u = X2 T0 = U2, in variables
         let v3 := mload(add(T0(), 96)) let x3 := mload(add(RX2(), 96)) let x4 := mload(add(RX2(), 128))
         let x0 := mload(RX2()) let v1 := mload(add(T0(), 32)) let x2 := mload(add(RX2(), 64))
@@ -424,21 +426,20 @@ function p521AddCore() {
         u.c := add(u0, shr(101, u.c))
         u0 := and(u.c, M())
         u1 := add(u1, shr(105, u.c))
-        // RD = u + 2 p - U1, which is H
-        mstore(RD(), sub(add(u0, shl(1, M())), mload(RU1())))
-        mstore(add(RD(), 32), sub(add(u1, shl(1, M())), mload(add(RU1(), 32))))
-        mstore(add(RD(), 64), sub(add(u2, shl(1, M())), mload(add(RU1(), 64))))
-        mstore(add(RD(), 96), sub(add(u3, shl(1, M())), mload(add(RU1(), 96))))
-        mstore(add(RD(), 128), sub(add(u4, shl(1, M4())), mload(add(RU1(), 128))))
+        // H = u + 2 p - U1, in variables
+        h0 := sub(add(u0, shl(1, M())), mload(RX()))
+        h1 := sub(add(u1, shl(1, M())), mload(add(RX(), 32)))
+        h2 := sub(add(u2, shl(1, M())), mload(add(RX(), 64)))
+        h3 := sub(add(u3, shl(1, M())), mload(add(RX(), 96)))
+        h4 := sub(add(u4, shl(1, M4())), mload(add(RX(), 128)))
     }
-    if p521IsZero() {
+    if p521IsZeroOf(h0, h1, h2, h3, h4) {
+        mstore(RD(), r0) mstore(add(RD(), 32), r1) mstore(add(RD(), 64), r2) mstore(add(RD(), 96), r3) mstore(add(RD(), 128), r4)
         p521AddSameX()
         leave
     }
     {
         // t = H^2, in variables; the limbs of H stay
-        let h0 := mload(RD()) let h4 := mload(add(RD(), 128)) let h1 := mload(add(RD(), 32))
-        let h3 := mload(add(RD(), 96)) let h2 := mload(add(RD(), 64))
         let t.c := add(shl(5, add(mul(h3, h2), mul(h1, h4))), mul(h0, h0))
         let t0 := and(t.c, M())
         t.c := shr(105, t.c)
@@ -480,8 +481,8 @@ function p521AddCore() {
         f1 := add(f1, shr(105, t4.c))
         mstore(add(T4(), 32), f1)
         // T6 = S1 T4
-        let s3 := mload(add(RS1(), 96)) let s1 := mload(add(RS1(), 32)) let s4 := mload(add(RS1(), 128))
-        let s2 := mload(add(RS1(), 64)) let s0 := mload(RS1())
+        let s3 := mload(add(RY(), 96)) let s1 := mload(add(RY(), 32)) let s4 := mload(add(RY(), 128))
+        let s2 := mload(add(RY(), 64)) let s0 := mload(RY())
         let t6.c := add(shl(4, add(mul(s4, f1), add(mul(f3, s2), add(mul(f2, s3), mul(f4, s1))))), mul(s0, f0))
         let t6.l0 := and(t6.c, M())
         t6.c := shr(105, t6.c)
@@ -500,8 +501,8 @@ function p521AddCore() {
         mstore(T6(), and(t6.c, M()))
         mstore(add(T6(), 32), add(t6.l1, shr(105, t6.c)))
         // T5 = U1 t = U1 H^2, which is V
-        let u1 := mload(add(RU1(), 32)) let u2 := mload(add(RU1(), 64)) let u4 := mload(add(RU1(), 128))
-        let u3 := mload(add(RU1(), 96)) let u0 := mload(RU1())
+        let u1 := mload(add(RX(), 32)) let u2 := mload(add(RX(), 64)) let u4 := mload(add(RX(), 128))
+        let u3 := mload(add(RX(), 96)) let u0 := mload(RX())
         let t5.c := add(mul(t0, u0), shl(4, add(add(add(mul(t4, u1), mul(t3, u2)), mul(t1, u4)), mul(t2, u3))))
         let t5.l0 := and(t5.c, M())
         t5.c := shr(105, t5.c)
@@ -519,11 +520,11 @@ function p521AddCore() {
         t5.c := add(t5.l0, shr(101, t5.c))
         mstore(T5(), and(t5.c, M()))
         mstore(add(T5(), 32), add(t5.l1, shr(105, t5.c)))
-        // Z = ZF H, H loaded again (hh)
-        let hh2 := mload(add(RD(), 64)) let hh3 := mload(add(RD(), 96)) let zf2 := mload(add(RZF(), 64))
-        let zf1 := mload(add(RZF(), 32)) let zf4 := mload(add(RZF(), 128)) let hh0 := mload(RD())
-        let zf3 := mload(add(RZF(), 96)) let zf0 := mload(RZF()) let hh4 := mload(add(RD(), 128))
-        let hh1 := mload(add(RD(), 32))
+        // Z = ZF H, with other names for the limbs of H (hh), for which solc's code is cheaper
+        let hh2 := h2 let hh3 := h3 let zf2 := mload(add(RZF(), 64))
+        let zf1 := mload(add(RZF(), 32)) let zf4 := mload(add(RZF(), 128)) let hh0 := h0
+        let zf3 := mload(add(RZF(), 96)) let zf0 := mload(RZF()) let hh4 := h4
+        let hh1 := h1
         let z.c := add(mul(hh0, zf0), shl(4, add(add(add(mul(zf2, hh3), mul(hh4, zf1)), mul(zf3, hh2)), mul(zf4, hh1))))
         let z.l0 := and(z.c, M())
         z.c := shr(105, z.c)
@@ -541,9 +542,7 @@ function p521AddCore() {
         z.c := add(z.l0, shr(101, z.c))
         mstore(RZ(), and(z.c, M()))
         mstore(add(RZ(), 32), add(z.l1, shr(105, z.c)))
-        // X = R^2 - T4 - 2 T5. The limbs of R stay
-        let r0 := mload(RR()) let r2 := mload(add(RR(), 64)) let r3 := mload(add(RR(), 96))
-        let r4 := mload(add(RR(), 128)) let r1 := mload(add(RR(), 32))
+        // X = R^2 - T4 - 2 T5
         let x.c := sub(sub(add(shl(2, M()), add(shl(5, add(mul(r2, r3), mul(r1, r4))), mul(r0, r0))), mload(T4())), shl(1, mload(T5())))
         let x.l0 := and(x.c, M())
         x.c := shr(105, x.c)
@@ -588,18 +587,19 @@ function p521AddCore() {
 }
 
 // The two points have the same x: they are the same point, and the sum is its double, or they are opposite, and the
-// sum is the point at infinity. D = S2 - S1 is R.
+// sum is the point at infinity. D = S2 - S1 is R, which AddCore has written at RD.
 function p521AddSameX() {
-    mcopy(RD(), RR(), 160)
     if p521IsZero() {
+        // (U1, S1, ZF) is the point (X, Y, Z), brought to the other's z by AddFull
+        mcopy(RZ(), RZF(), 160)
         p521DoubleUnlessInf()
         leave
     }
     mstore(INF(), 1)
 }
 
-// Double if the point is not the point at infinity: how the sum doubles at each bit, and, INF being 0 there, how
-// AddSameX and a program's other doublings call Double. solc (its optimizer of assembly, at runs=1000000) copies the
+// Double if the point is not the point at infinity: how the table of Q, and, INF being 0 there, AddSameX and a
+// program's other doublings call Double. solc (its optimizer of assembly, at runs=1000000) copies the
 // code of a function that has no branch into each place that calls it; Double is long, and this one place for all
 // but the doubling of the sum keeps the code below the limit (see the header of yul/P521.yul).
 function p521DoubleUnlessInf() {
@@ -610,6 +610,21 @@ function p521DoubleUnlessInf() {
 // limb keeping 101 bits and its carry going to limb 0, gives limbs n1, n2, n3 below 2^105, n4 below 2^101 and n0 below
 // 2^105 + 2^100, of a number that is D modulo p and below 2 p: it is 0 or p. It is 0 if the limbs are all zero. It is
 // p if they are the limbs of p: p has no other limbs here, since n0 is below 2^106 - 1.
+function p521IsZeroOf(d0, d1, d2, d3, d4) -> zero {
+    let c := d0
+    let n0 := and(c, M())
+    c := add(d1, shr(105, c))
+    let n1 := and(c, M())
+    c := add(d2, shr(105, c))
+    let n2 := and(c, M())
+    c := add(d3, shr(105, c))
+    let n3 := and(c, M())
+    c := add(d4, shr(105, c))
+    let n4 := and(c, M4())
+    n0 := add(shr(101, c), n0)
+    zero := or(eq(and(and(and(and(n1, n0), or(n4, xor(M(), M4()))), n3), n2), M()), iszero(or(or(or(or(n0, n4), n3), n2), n1)))
+}
+
 function p521IsZero() -> zero {
     let c := mload(RD())
     let n0 := and(c, M())
