@@ -21,6 +21,7 @@ key, 0 if it is not, whatever the input is (too short, badly encoded). It does n
     ref/                reference code in Python, and what writes the vectors
     vectors/Name.json   the vectors of src/Name.eas: {"name", "pk", "sig", "msg", "valid"}, in hexadecimal
     tools/pq.py         build, check, run, test
+    yul/                nine verifiers and their parts in Yul, to measure what geas gives: yul/README.md
 
     python3 tools/pq.py build            # needs geas v0.3.3 (GEAS=path/to/geas)
     python3 tools/pq.py test             # needs go-ethereum's evm (EVM=path/to/evm)

@@ -1,0 +1,166 @@
+# The verifiers in Yul, to measure what geas gives
+
+For each verifier below and each of its parts, `yul/` has a program with the same input, the same output and the same
+algorithm as the geas one, compiled by solc 0.8.38 with the best settings found for it. The gas is that of the execution
+of a valid signature, by go-ethereum's `evm run`, as in the rest of the repository.
+
+**In short: on most of these programs geas does not save gas by itself.** Yul takes from 7.1% less to 4.4% more, and less on eight
+verifiers of nine. Geas is ahead where the program needs something that Yul cannot say (a computed jump) or where a loop is
+short, and it is clearly ahead in code size on two programs. The gaps where Yul is ahead are mostly choices of arrangement
+that the geas could copy.
+
+## Results
+
+The baseline is `src/` at commit 5de9986. A negative number means that Yul is cheaper.
+
+| Verifier | geas (gas) | Yul (gas) | Yul against geas | Code, geas / Yul (bytes) |
+|---|---|---|---|---|
+| MLDSA44J2 | 387,039 | 381,348 | −1.47% | 24,329 / 23,004 |
+| MLDSA65J2 | 493,488 | 491,541 | −0.39% | 24,253 / 23,846 |
+| MLDSA87J2 | 711,806 | 705,696 | −0.86% | 21,341 / 20,597 |
+| FNDSA512 | 823,936 | 808,137 | −1.92% | 8,727 / 8,998 |
+| FNDSA1024 | 1,625,897 | 1,591,260 | −2.13% | 9,751 / 10,032 |
+| SLHDSA128s2 | 513,090 | 535,670 | **+4.40%** | 16,498 / 9,788 |
+| SLHDSA192s | 8,590,252 | 8,406,206 | −2.14% | 10,502 / 20,997 |
+| SHRINCS | 111,664 | 106,809 | −4.35% | 1,761 / 10,169 |
+| P521 | 4,078,958 | 3,790,316 | **−7.08%** | 20,624 / 24,219 |
+
+Each figure is the mean over the valid vectors of `vectors/`. The ML-DSA programs call their kernels, geas kernels for the
+geas program and Yul kernels for the Yul one; the code sizes do not count the kernels.
+
+| Part | geas (gas) | Yul (gas) | Yul against geas | Code, geas / Yul (bytes) |
+|---|---|---|---|---|
+| MLDSAForward2 | 10,758 | 10,656 | −0.95% | 7,093 / 6,061 |
+| MLDSA44Matrix3 | 39,279 | 38,496 | −1.99% | 21,917 / 23,761 |
+| MLDSA65Matrix2 | 40,405 | 40,682 | +0.69% | 20,307 / 24,138 |
+| MLDSA87Matrix3 | 47,625 | 47,541 | −0.18% | 20,777 / 23,502 |
+| KeccakF2 | 20,622 | 20,647 | +0.12% | 22,512 / 22,275 |
+| Keccak1x | 43,603 | 44,426 | +1.89% | 4,716 / 4,770 |
+| Keccak1y | 42,247 | 43,381 | +2.68% | 5,455 / 5,477 |
+| Keccak4y | 93,286 | 94,561 | +1.37% | 4,331 / 4,435 |
+| Sha512 | 41,048 | 40,107 | −2.29% | 8,638 / 14,290 |
+| FN-DSA-512: hash to a point | 444,210 | 451,509 | +1.64% | |
+| FN-DSA-512: decode the signature | 99,628 | 89,878 | −9.79% | |
+| FN-DSA-512: the product and the norm | 371,204 | 347,942 | −6.27% | |
+| P-521: multiply | 1,790 | 1,770 | −1.1% | |
+| P-521: double | 5,808 | 5,439 | −6.4% | |
+| P-521: add an affine point | 8,171 | 7,678 | −6.0% | |
+| P-521: add two points | 9,894 | 9,305 | −6.0% | |
+
+Each figure is a run of the part alone, over random inputs (the vectors, for FN-DSA). A run of Keccak1x, 1y or 4y does one
+to three permutations. A run of a P-521 routine includes about 1,250 gas that copy its input.
+
+SHRINCS and SLHDSA192s have been corrected since that commit, in a change not committed when this was written. Against the
+corrected codes the gaps are the same: SHRINCS 111,675 (−4.36%), SLHDSA192s 8,590,264 (−2.14%).
+
+## How to read the gaps
+
+Part of each gap is the language and part is the arrangement of the program. The Yul was written second, with the geas to
+learn from, so the table alone flatters Yul.
+
+- **SLHDSA128s2 (+4.4%): the language.** A chain of a one-time key takes 0 to 15 steps. The geas jumps into the middle of
+  a written-out ladder of 15; Yul has no computed jump, so each step tests whether it is one of those to do. That is about
+  90 gas for each of the 245 chains. Leaving out the calls of SHA-256, the Yul spends 32% more (92,366 against 69,740 on
+  the signature that `tools/yul.py profile` runs).
+- **SHRINCS (−4.4%): the arrangement.** The Yul is unrolled and the geas has loops. With the geas's loops, the Yul takes
+  3.1% more than the geas on stateless signatures (426,793 against 413,903) and 3.5% more on stateful ones (80,197 against
+  77,448): `research/yul/shrincs_loops.py`. Unrolling takes the Yul from 3,153 bytes of code to 10,169.
+- **ML-DSA (−0.4% to −1.5%): about even.** With the three savings below in the geas, and geas kernels on both sides, Yul
+  leads by 111, 449 and 1,071 gas, less than 0.2%.
+- **FN-DSA (−2%): about half arrangement.** With the two savings below in the geas, Yul is still 1% cheaper. An automatic
+  search over the order of the instructions found that order.
+- **SLHDSA192s (−2.1%): the arrangement of SHA-512.** With the savings below, the geas takes 8,348,100, 0.7% less than the
+  Yul, with half its code.
+- **P521 (−7.1%): the arrangement, as far as we can tell.** The Yul leaves elements on the stack between two products where
+  the geas writes them to memory and reads them back: 25,600 MLOAD and 11,100 MSTORE fewer in a verification. Nothing in
+  this needs Yul, but nobody has tried it in the geas.
+- **The kernels and the permutations (−2.0% to +2.7%): the scheduler.** Their Yul has the operations of the geas in the
+  geas's order (see Method), so the gap is only how solc places values on the stack. The order, which is most of the
+  work, came from the geas.
+
+### What geas gives besides gas
+
+- Smaller code on two programs: SHRINCS is 5.8 times smaller (1.8 times with the same loops), SLHDSA192s 2 times. For
+  SLHDSA128s2 it is the Yul that is smaller.
+- What is written is what runs. The gas of a Yul program depends on settings that have no stable best choice (below).
+
+## Savings for the geas
+
+Found while writing the Yul. Those of this table were applied to a copy of `src/`, assembled and run on every vector of the
+program, with no wrong answer; `src/` has not been changed. `python3 research/yul/geas_savings.py` does it again.
+
+| Change | Program | Saves (gas) |
+|---|---|---|
+| Transforms: `a & hb` for `a & (hb - 1)` at the end of a half block; add the opposite of a constant | FNDSA512, FNDSA1024 | 7,558, 16,531 |
+| Keccak1x without its two writes of zeros | FNDSA512, FNDSA1024 | 1,155, 2,163 more |
+| z written at `msize`; one shift for the checks of the junctions; the lanes of w1 turned four at a time | MLDSA44J2, 65, 87 | 2,410, 2,875, 3,943 |
+| SHA-512: h kept on top of the stack | SLHDSA192s | 156,140 |
+| SHA-512: the same, and Maj from the xor of the round before | SLHDSA192s | 242,153 |
+
+The vectors are the only test that these had: the fuzzers and unit tests of `units/` should run on them before they are
+adopted.
+
+Not tried in geas, so these are estimates:
+
+- P521 with the arrangement of the Yul: up to 288,000 gas.
+- SHRINCS on the layout of SLHDSA128s2: about 37,000 gas on a stateless signature.
+- FN-DSA's decoding in the order of the Yul; the ML-DSA-44 kernels as solc schedules them, about 3,600 gas a signature.
+
+**Keccak1x writes at fixed addresses.** `src/lib/Keccak1x.eas` writes zeros at 88 and 504 wherever `KECCAK_A` is
+(lines 197 and 201), which its header does not say. No program of the repository is affected, but one that placed the state
+elsewhere would lose what it keeps there. The writes look useless (660 runs are right without them): tested, not proved.
+
+## Method
+
+- **The kernels and the permutations are lifted.** `tools/yul_lift.py` runs the geas bytecode on symbols and writes the
+  same operations in the same order as Yul expressions. The files say so at the top; do not edit them.
+- **The verifiers are written by hand**, with the algorithm and the layout of the geas as the starting point, then arranged
+  for solc.
+- **`verbatim` is refused.** It lets assembly through, and would measure geas against itself. With it, SLHDSA128s2 would
+  take 514,101 gas, level with the geas.
+- **solc is given every chance**: `tools/yul.py tune` compiles a program under many settings, and the best is written in
+  its first line, `//@solc`.
+
+### What solc needs
+
+- The runtime code must be a nested object whose name ends by `_deployed`. solc takes any other for creation code and
+  writes long constants the short way, not the cheap way: MLDSAForward2 then costs twice the gas.
+- Its default sequence for the optimizer often fails on programs of this size (stack too deep, or out of memory), or gives
+  dearer code. Short sequences do better: see the `//@solc` lines.
+- Arguments are evaluated from right to left. `and(eq(returndatasize(), 32), staticcall(..))` reads the size after the
+  call; the other order reads it before, and is a bug.
+- A small change to a source can change which settings are best, so run `tune` again after an edit.
+
+## Checks
+
+The answers of the geas and the Yul were equal on every input tried:
+
+- every vector of the nine programs, and 200 random inputs for each kernel and permutation (`tools/yul.py test`);
+- inputs made by changing valid ones, new signatures under new keys, short and random inputs (`units/fuzz_yul_*.py`);
+- the ends of the ranges of the kernels' lanes, the stages of FN-DSA, the routines of P-521, and the permutations at other
+  places in memory (`units/test_yul_*.py`);
+- the hash-based programs with no precompile at its address, and with too little gas (`units/test_yul_env.py`).
+
+The last test found two faults, which the Yul had taken from the geas before it was corrected. SLHDSA192s accepted a forged
+signature where there is no SHA-256 at address 2, and SHRINCS could answer 0 for a valid signature when the gas ran out in
+the hash of the message. Both are fixed in `yul/`.
+
+These programs are a measure and have had no review of their own: tests are all that stands behind them. In ML-DSA, the case
+where SampleInBall needs a second block was reached only in a build that forces it, not with blocks of the real size.
+
+## What has no Yul
+
+The ML-DSA families other than J2 (the standard key, X, K, H, C, P, Expand, Register), SLHDSA128s and P521H. SLHDSA128s2I
+is SLHDSA128s2 with another constant.
+
+## Running
+
+    python3 tools/yul.py build [Name ...]     # needs solc 0.8.38 (SOLC=path/to/solc), and geas and evm as tools/pq.py
+    python3 tools/yul.py check                # the codes are those of the sources
+    python3 tools/yul.py test [Name ...]      # answers, and gas against the geas
+    python3 tools/yul.py profile Name         # where the gas goes, by instruction, in both
+    python3 tools/yul.py tune Name            # tries the settings of solc
+    python3 tools/yul_lift.py --check         # the lifted files are those of the geas codes
+
+`yul/Name.yul` is the equivalent of `src/Name.eas`, and `yul/units/Name.yul` of `units/Name.eas`. `yul/lib/` is what several
+include, by the line `//@include lib/File.yul`; `python3 tools/yul.py source Name` prints a source that solc takes as it is.
