@@ -6,6 +6,10 @@
 ;;;     %P521Routines     the routines Double, AddMixed, AddFull, IsZero and Multiply
 ;;;     %P521Table        the odd multiples of the base point, as data: after the code that runs
 ;;;
+;;; %P521Routines is four macros in a row, for a program that does not use AddFull and places the three others:
+;;; %P521Mixed (Double, AddMixed), %P521Full (AddFull), %P521Core (what the two additions share), %P521Zero (IsZero,
+;;; Multiply).
+;;;
 ;;; A routine is called by `push @back`, `jump @Routine`: it works on places of memory that are constants, and
 ;;; comes back by a jump to the word under what it was given. IsZero comes back with one word more, its answer.
 ;;;
@@ -68,7 +72,7 @@
 #define RES = RX + 3520
 #define P521_END = RX + 3680           ; the first byte after these
 
-#define %P521Routines {                 ; [ret]
+#define %P521Mixed {                    ; [ret]
 ;;; The point becomes its double; it is not the point at infinity. With X, Y, Z carried:
 ;;;
 ;;;     T3 = 3 (X - Z^2) (X + Z^2)    X' = T3^2 - 8 X Y^2    Y' = T3 (4 X Y^2 - X') - 8 Y^4    Z' = 2 Y Z
@@ -371,7 +375,7 @@ Double:                                 ; [ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -704,7 +708,7 @@ Double:                                 ; [ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -948,7 +952,7 @@ Double:                                 ; [ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -1537,7 +1541,7 @@ Double:                                 ; [ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -1622,6 +1626,9 @@ AddMixedFirst:                          ; [ret]
     push INF                            ; [INF, 0, ret]
     mstore                              ; [ret]
     jump                                ; []
+}
+
+#define %P521Full {
 AddFullFirst:                           ; [ret]
     push 480                            ; [480, ret]
     push RX2                            ; [RX2, 480, ret]
@@ -1782,7 +1789,7 @@ AddFull:                                ; [ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -1971,7 +1978,7 @@ AddFull:                                ; [ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -2160,7 +2167,7 @@ AddFull:                                ; [ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -2208,7 +2215,9 @@ AddFull:                                ; [ret]
     pop                                 ; [b0, ret]
     pop                                 ; [ret]
     jump @AddCore                       ; [ret]
+}
 
+#define %P521Core {
 AddCore:                                ; [ret]
     ;; T0 = Z^2
     push RZ                             ; [at, ret]
@@ -2496,7 +2505,7 @@ AddCore:                                ; [ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -2685,7 +2694,7 @@ AddCore:                                ; [ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -2874,7 +2883,7 @@ AddCore:                                ; [ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -3313,7 +3322,7 @@ AddCoreH:                               ; [zero, ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -3502,7 +3511,7 @@ AddCoreH:                               ; [zero, ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -3691,7 +3700,7 @@ AddCoreH:                               ; [zero, ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -4084,7 +4093,7 @@ AddCoreH:                               ; [zero, ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -4327,7 +4336,7 @@ AddCoreH:                               ; [zero, ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -4450,7 +4459,9 @@ AddOpposite:                            ; [ret]
     push INF                            ; [INF, 1, ret]
     mstore                              ; [ret]
     jump                                ; []
+}
 
+#define %P521Zero {                     ; [ret]
 ;;; Whether the element at RD is zero modulo p: its limbs are below 2^200, not carried. One pass of carries, the
 ;;; last limb keeping 101 bits and its carry going to limb 0, gives limbs n1, n2, n3 below 2^105, n4 below 2^101
 ;;; and n0 below 2^105 + 2^100, of a number that is D modulo p and below 2 p: it is 0 or p. It is 0 if the limbs
@@ -4677,7 +4688,7 @@ Multiply:                               ; [ret]
     ;; column 4
     dup8                                ; [a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup10                               ; [b4, a0, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
-    mul                                 ; [p, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
+    mul                                 ; [c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup8                                ; [a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     dup12                               ; [b3, a1, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
     mul                                 ; [p, c4, cy, l0, l1, a4, a3, a2, a1, a0, b4, b3, b2, b1, b0, ret]
@@ -4725,6 +4736,13 @@ Multiply:                               ; [ret]
     pop                                 ; [b0, ret]
     pop                                 ; [ret]
     jump                                ; []
+}
+
+#define %P521Routines {
+    %P521Mixed
+    %P521Full
+    %P521Core
+    %P521Zero
 }
 
 ;;; The multiples (2 i + 1) G of the base point, i = 0 to 63: 140 bytes each, the five limbs of x then the five

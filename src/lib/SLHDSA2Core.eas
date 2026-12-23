@@ -7,7 +7,8 @@
 ;;;     SLHDSA128s2I.eas    slh_verify_internal: PREFIX = 0, the message hashed as it is given (it is M')
 ;;;
 ;;; The input is pk || sig || msg (32 bytes, 7,856 bytes, the rest) and the output one word, 1 or 0, as for
-;;; SLHDSA128s.eas, the first verifier of this repository, which this one answers as on every input.
+;;; SLHDSA128s.eas, the first verifier of this repository, which this one has answered as on every input of the
+;;; tests (README.md says which).
 ;;;
 ;;; Ported from ParallaxProtocol/slh-dsa-sha2-128s-evm (src/SlhDsaSha2_128sVerifier.yul, MIT):
 ;;;

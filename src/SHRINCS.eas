@@ -10,7 +10,8 @@
 ;;;
 ;;; The first byte of a signature says which of the two schemes of SHRINCS signed.
 ;;;
-;;; 255: the stateless one, which is SLH-DSA (FIPS 205) with SHA-256 and other parameters than the standard ones:
+;;; 255: the stateless one, the SLH-DSA construction of FIPS 205 with SHA-256 and a parameter set that FIPS 205
+;;; does not approve (so not a FIPS 205 signature):
 ;;; n = 16, h = 45, d = 5, h' = 9, a = 13, k = 10, w = 16. The signature is 5,777 bytes: this byte, then what
 ;;; SLHDSACore.eas verifies, as in SLHDSA128s.eas. The message that is signed is sf_root || msg, so that
 ;;;
@@ -131,6 +132,12 @@
     push 2                              ; [2, 0, 0, 0, 0, same]
     gas                                 ; [gas, 2, 0, 0, 0, 0, same]
     staticcall                          ; [called, same]
+    and                                 ; [same and called]
+    ;; and the call returned the 32 bytes of a hash: were address 2 an account with no code, every call would
+    ;; succeed and compute nothing
+    returndatasize                      ; [size, same and called]
+    push 5                              ; [5, size, same and called]
+    shr                                 ; [hashed, same and called]
     and                                 ; [valid]
     push 0                              ; [0, valid]
     mstore                              ; []
@@ -221,7 +228,7 @@ main:                                   ; []
     staticcall                          ; [ok', ok]
     and                                 ; [hashed]
     iszero                              ; [not hashed]
-    jumpi @Reject                       ; []
+    jumpi @Unhashed                     ; []
 
     ;; the digest: 17 bytes whose first 130 bits are the FORS indices, then 5 bytes whose low 36 bits are the
     ;; index of the bottom tree, then 2 whose low 9 bits are that of its leaf
@@ -369,7 +376,7 @@ stateful:                               ; [h]
     staticcall                          ; [ok', ok, M0, P, idx, depth, h]
     and                                 ; [hashed, M0, P, idx, depth, h]
     iszero                              ; [not hashed, M0, P, idx, depth, h]
-    jumpi @RejectStateful               ; [M0, P, idx, depth, h]
+    jumpi @Unhashed                     ; [M0, P, idx, depth, h]
 
     ;; code: after PK.seed and zeros in the buffer, the first 10 bytes of the address of type C_GRIND, the digest,
     ;; then 8 zero bytes and the counter, which are a word of 10 bytes
@@ -584,3 +591,8 @@ RejectStateful:                         ; [a, P, idx, depth, h]
     push 32                             ; [32, a, P, idx, depth, h]
     push 0                              ; [0, 32, a, P, idx, depth, h]
     return                              ; [a, P, idx, depth, h]
+
+;;; A hash of the message was not computed, in either kind of signature: the call failed for want of gas, or at
+;;; the depth of 1024 calls. No answer is given: INVALID uses up the gas that is left, and the execution fails.
+Unhashed:                               ; [..]
+    #bytes 0xfe

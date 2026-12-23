@@ -7,7 +7,8 @@
 ;;;
 ;;; What this is for. MLDSA44KP.eas trusts the bytes of the key that it is given. An account that calls this program
 ;;; with pk || 0 and keeps the Keccak-256 hash of what it returns, and later gives MLDSA44KP.eas only a key that has
-;;; that hash, gets ML-DSA.Verify of FIPS 204 for pk, and has trusted nobody for the expansion.
+;;; that hash, gets ML-DSA.Verify of FIPS 204 for pk, on the conditions that MLDSA*Register.eas states and the
+;;; second-preimage resistance of Keccak-256.
 ;;;
 ;;; lib/MLDSAExpand.eas is the computation (ExpandA with RejNTTPoly on SHAKE128, tr on SHAKE256, both on
 ;;; lib/Keccak4y.eas) and lib/MLDSAExpandKeyPacked.eas the packing. The program calls nothing. It executes about

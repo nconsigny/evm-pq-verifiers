@@ -4,7 +4,8 @@
 ;;; The input is pk || sig || msg: the public key, 32 bytes (PK.seed, PK.root), the signature, 7,856 bytes, and
 ;;; the message, which is the rest. The output is one word: 1 if slh_verify(msg, sig, ctx, pk) of FIPS 205
 ;;; (Algorithm 24) is true for the empty context string ctx, 0 if it is not, and 0 if the input is shorter than a
-;;; public key and a signature. The program does not revert. It answers every input as SLHDSA128s.eas does.
+;;; public key and a signature. The program does not revert. It has answered every input of the tests as
+;;; SLHDSA128s.eas does (README.md says which).
 ;;;
 ;;; The program is lib/SLHDSA2Core.eas's, which says what is ported from ParallaxProtocol/slh-dsa-sha2-128s-evm
 ;;; (MIT, Copyright (c) 2026 The Parallax Protocol contributors) and what is not. This file sets PREFIX: the two

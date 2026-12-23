@@ -7,6 +7,12 @@
 ;;; calls are: MLDSAForward.eas and MLDSA65Matrix.eas, at the addresses below. If one of them is not deployed,
 ;;; or a call of it runs out of gas, the call of this program reverts. About 603,800 gas for a message of 32 bytes,
 ;;; the kernels' accounts being cold. This file is the parameters of the set.
+;;;
+;;; The program cannot tell whether xpk is the expansion of a key: whoever calls it binds xpk to an account, by a
+;;; hash of every byte of it. For other bytes the answer is defined (ref/mldsa_kpk.py's `verify_k`) only where
+;;; every field of the key is below 2^23: the ported kernels do not read a larger field as its residue modulo Q
+;;; (measured in the audit of 2026-12-23; lib/MLDSAKernelsPorted.eas). Every expansion of a key has its fields
+;;; below Q.
 
 #pragma target "cancun"
 

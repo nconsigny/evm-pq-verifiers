@@ -50,8 +50,10 @@ Let R be the address of MLDSA44Register (65, 87).
 
 **The key in code (KC2, JC2).** An account that calls R with pk || c for each chunk c, takes an answer only if
 it is 20 bytes, and keeps those addresses in the order of the chunks, then gives them to MLDSA44KC2 or
-MLDSA44JC2 before a signature and a message, gets ML-DSA.Verify of FIPS 204 for pk, with no condition on
-anyone.
+MLDSA44JC2 before a signature and a message, gets ML-DSA.Verify of FIPS 204 for pk, trusting no other party, on
+two conditions: the code at MLDSAForward2's address is that kernel (Register checks only that the call succeeds and
+returns 2,048 bytes; the audit of 2026-12-23 registered a wrong key with other code there), and the expansion is
+right (tested, not proved).
 
 - What the account must do: keep what R returned to it, in a call that it made itself (or the hash of it).
   Nothing else.

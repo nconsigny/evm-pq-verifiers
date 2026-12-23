@@ -632,6 +632,7 @@ contract VerifiersTest {
     function test_FNDSA512() public { check("FNDSA512"); }
     function test_FNDSA1024() public { check("FNDSA1024"); }
     function test_P521() public { check("P521"); }
+    function test_P521H() public { check("P521H"); }
     function test_SLHDSA128s() public { check("SLHDSA128s"); }
     function test_SLHDSA128s2() public { checkOn("SLHDSA128s2", "SLHDSA128s"); }
     function test_SLHDSA128s2I() public { check("SLHDSA128s2I"); }

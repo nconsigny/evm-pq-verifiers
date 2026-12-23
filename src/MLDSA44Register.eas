@@ -21,8 +21,12 @@
 ;;; What this gives. Let R be the address of this program (tools/kernels.py: a function of its code). An account
 ;;; that calls R with pk || 0, takes the answer only if it is 20 bytes, and keeps that address, then gives it to
 ;;; MLDSA44KC2.eas or MLDSA44JC2.eas before a signature and a message, gets ML-DSA.Verify of FIPS 204 for pk, with
-;;; no condition on anyone: the code at that address is the expansion of pk because this program computed it, and it
-;;; cannot change. The account must keep what R returned to it, in a call that it made itself, and nothing else. It
+;;; an empty context (for JC2, given the junctions of the signature), trusting no other party, on two conditions:
+;;; that the code at the address of MLDSAForward2.eas, which this program calls, is that kernel (true wherever
+;;; 0x4e59b44847b379578588920cA78FbF26c0B4956C is the keyless deterministic deployer and CREATE2 is EIP-1014's: the
+;;; program checks only that the call succeeds and returns 2,048 bytes), and that this program computes the
+;;; expansion as FIPS 204 does, which is tested, not proved (README.md). The code at that address cannot change.
+;;; The account must keep what R returned to it, in a call that it made itself, and nothing else. It
 ;;; must not take an address of a key contract from its caller, from an event, or from any other contract than R:
 ;;; those verifiers trust the code at the addresses that they are given, and R is the only thing here that knows
 ;;; what that code is.

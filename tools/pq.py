@@ -61,6 +61,7 @@ GEAS = os.environ.get("GEAS", "/projects/.t-ls5/geas-bin/geas")
 EVM = os.environ.get("EVM", "/projects/.t-ls5/geas-bin/evm")
 GEAS_VERSION = "v0.3.3"
 CODE_LIMIT = 24576                      # EIP-170
+CODE_LIMITS = {"P521H": 65536, "P521HField": 65536}     # where a code may be 65,536 bytes (Sepolia, hegota-devnet-0): two tables of 8,960 bytes are in it
 
 CHAIN = {"chainId": 1, **{fork: 0 for fork in (             # the rules of a run that has other accounts: Cancun's
     "homesteadBlock", "eip150Block", "eip155Block", "eip158Block", "byzantiumBlock", "constantinopleBlock", "petersburgBlock",
@@ -87,7 +88,7 @@ def assemble(name):
     run = subprocess.run([GEAS, "-a", path_of(name) + ".eas"], capture_output=True, text=True, cwd=ROOT)
     assert run.returncode == 0 and not run.stderr, "%s:\n%s" % (name, run.stdout + run.stderr)
     code = run.stdout.strip()
-    assert len(bytes.fromhex(code)) <= CODE_LIMIT, "%s: %d bytes of code, above the limit" % (name, len(code) // 2)
+    assert len(bytes.fromhex(code)) <= CODE_LIMITS.get(os.path.basename(name), CODE_LIMIT), "%s: %d bytes of code, above the limit" % (name, len(code) // 2)
     return code
 
 
@@ -103,13 +104,14 @@ def code_of(name):
 def run(code, data, gas=10**9, accounts=None):
     """What the code `code` (hexadecimal) returns on the input `data` (bytes), and the gas it takes:
     (output in hexadecimal, gas), the output being None if the call fails. `accounts` are the other contracts
-    that are there, the kernels of a verifier that has some: their codes (hexadecimal) by address."""
+    that are there, the kernels of a verifier that has some: their codes (hexadecimal) by address. `gas` is the
+    limit of the call: with `accounts`, go-ethereum's `evm run` takes it from the genesis' gasLimit, not --gas."""
     with tempfile.TemporaryDirectory() as tmp:
         open(os.path.join(tmp, "code"), "w").write(code)
         open(os.path.join(tmp, "input"), "w").write("0x" + data.hex())
         state = []
         if accounts:
-            json.dump({"config": CHAIN, "gasLimit": hex(10**10), "difficulty": "0x0", "alloc": {address: {"code": "0x" + other, "balance": "0x0"} for address, other in accounts.items()}},
+            json.dump({"config": CHAIN, "gasLimit": hex(gas), "difficulty": "0x0", "alloc": {address: {"code": "0x" + other, "balance": "0x0"} for address, other in accounts.items()}},
                       open(os.path.join(tmp, "state"), "w"))
             state = ["--prestate", os.path.join(tmp, "state")]
         out = subprocess.run([EVM, "run", "--codefile", os.path.join(tmp, "code"), "--inputfile", os.path.join(tmp, "input"),

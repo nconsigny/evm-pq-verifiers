@@ -27,10 +27,14 @@
 ;;; The calls of the precompile. A call of it fails in two cases only: the depth of the calls is 1024, and then
 ;;; every call of this execution fails; or the gas that the call is given, all but one 64th of what is left, is
 ;;; below its price, and then less than a 63rd of that price is left. The two calls that hash the message are
-;;; tested: their price grows with the message. No other call is priced above 312 gas (T of a one-time key's
-;;; ends, 646 bytes), so after one that fails less than 5 gas is left. The program ends with one more call of the
-;;; precompile, on no bytes, which is tested: it fails at depth 1024, and with 5 gas it cannot be paid, so that
-;;; the execution runs out of gas. Either way no answer is given by a run in which a hash was not computed.
+;;; tested: their price grows with the message, and if one fails the program executes INVALID, which fails the
+;;; execution (returning 0 there would let a caller who chooses the gas limit have a valid signature answered 0).
+;;; No other call is priced above 312 gas (T of a one-time key's ends, 646 bytes), so after one that fails less
+;;; than 5 gas is left. The program ends with one more call of the precompile, on no bytes, which is tested: it
+;;; fails at depth 1024, and with 5 gas it cannot be paid, so that the execution runs out of gas. Either way no
+;;; answer is given by a run in which a hash was not computed. The answer also takes that this last call returned
+;;; 32 bytes: were there no precompile at address 2 (an account with no code), every call would succeed and
+;;; compute nothing, and the answer is then 0.
 ;;;
 ;;; A verification takes about 565,000 gas, of which 435,000 are the 2,100 calls of the precompile; it depends on
 ;;; the signature, by the steps of its chains (550,000 to 580,000 on the vectors), and on the length of the message.
@@ -160,7 +164,7 @@ main:                                   ; []
     staticcall                          ; [ok', ok]
     and                                 ; [hashed]
     iszero                              ; [not hashed]
-    jumpi @Reject                       ; []
+    jumpi @Unhashed                     ; []
 
     ;; the digest: 21 bytes of FORS indices, then 7 bytes whose low 54 bits are the index of the bottom tree, then 2
     ;; whose low 9 bits are that of its leaf
@@ -197,6 +201,12 @@ main:                                   ; []
     push 2                              ; [2, 0, 0, 0, 0, same, q, lw, leaf, tree, md]
     gas                                 ; [gas, 2, 0, 0, 0, 0, same, q, lw, leaf, tree, md]
     staticcall                          ; [called, same, q, lw, leaf, tree, md]
+    and                                 ; [same and called, q, lw, leaf, tree, md]
+    ;; and the call returned the 32 bytes of a hash: were address 2 an account with no code, every call would
+    ;; succeed and compute nothing
+    returndatasize                      ; [size, same and called, q, lw, leaf, tree, md]
+    push 5                              ; [5, size, same and called, q, lw, leaf, tree, md]
+    shr                                 ; [hashed, same and called, q, lw, leaf, tree, md]
     and                                 ; [valid, q, lw, leaf, tree, md]
     push 0                              ; [0, valid, q, lw, leaf, tree, md]
     mstore                              ; [q, lw, leaf, tree, md]
@@ -212,3 +222,8 @@ Reject:                                 ; []
     push 32                             ; [32]
     push 0                              ; [0, 32]
     return                              ; []
+
+;;; A hash of the message was not computed: the call failed for want of gas, or at the depth of 1024 calls. No
+;;; answer is given: INVALID uses up the gas that is left, and the execution fails.
+Unhashed:                               ; []
+    #bytes 0xfe
