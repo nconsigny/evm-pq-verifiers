@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Deploys and tests SLHDSA128s on a network, through the deterministic deployer (its address is a function of its
-code, the same on every network that has that deployer), as research/tools/deploy_jc2.py does for ML-DSA.
+"""Deploys and tests SLHDSA128s, or SHRINCS, on a network, through the deterministic deployer (the address is a
+function of the code, the same on every network that has that deployer), as research/tools/deploy_jc2.py does for
+ML-DSA. A third argument names the program: SLHDSA128s (if none) or SHRINCS.
 
     deploy_slhdsa.py NETWORK plan        what is there (reads only)
     deploy_slhdsa.py NETWORK deploy      creates it if it is not there, and checks the code
-    deploy_slhdsa.py NETWORK test        eth_call of the 50 vectors of vectors/SLHDSA128s.json; and a valid signature
+    deploy_slhdsa.py NETWORK test        eth_call of the vectors of vectors/PROGRAM.json; and a valid signature
                                          of a 65,536-byte message, given by a contract (a state override) that calls
                                          with 37,250, 46,075 and 2,000,000 gas, where the code of commit 5de9986
                                          answered 0 to the first two: on the new address and on the old one
@@ -19,6 +20,8 @@ import json
 import os
 import sys
 
+NAME = sys.argv[3] if len(sys.argv) > 3 else "SLHDSA128s"
+del sys.argv[3:]                    # deploy_jc2, imported below, reads a third argument of its own
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path[:0] = [HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "ref")]
@@ -26,8 +29,8 @@ import kernels
 import pq
 from deploy_jc2 import DEPLOYER, ONE, ZERO, Net, sh
 
-NAME = "SLHDSA128s"
-OLD = {"sepolia": "0xffca9ce037938dc3081285ac5ec83120f2bdd823", "hegota": "0x6594157f1d690cbebaa93dd13579feb14e81f5c9"}
+OLD = {"SLHDSA128s": {"sepolia": "0xffca9ce037938dc3081285ac5ec83120f2bdd823", "hegota": "0x6594157f1d690cbebaa93dd13579feb14e81f5c9"},
+       "SHRINCS": {"sepolia": "0xc9bcda853252232da2f52669665d1625274264e5"}}[NAME]
 
 
 def runtime():
@@ -57,16 +60,10 @@ def deploy(net):
 
 
 def long_signature():
-    """The valid signature of a 65,536-byte message of units/test_slhdsa_env.py."""
-    import slhdsa
-    import slhdsa_ref as ref
-    import slhdsa_vectors
-    par, package = slhdsa_vectors.SETS[NAME]
-    pk, sk = slhdsa_vectors.keygen(par, b"units/test_slhdsa_env.py")
-    msg = hashlib.shake_256(b"a long message").digest(65536)
-    sig = slhdsa.SecretKey(sk, package).sign_pure(msg)
-    assert ref.verify(par, pk, msg, sig)
-    return pk + sig + msg
+    """The valid signature of a 65,536-byte message of units/test_slhdsa_env.py, for NAME."""
+    sys.path.insert(0, os.path.join(ROOT, "units"))
+    import test_slhdsa_env
+    return test_slhdsa_env.long_inputs()[NAME]
 
 
 CALLER = "0x" + "00" * 18 + "ca11"
@@ -108,7 +105,9 @@ def test(net):
     entry = {"what": "eth_call of the %d vectors of vectors/%s.json at %s" % (len(vectors), NAME, at), "wrong": len(wrong)}
     # a contract that calls the verifier with a gas it chooses: the code of commit 5de9986 answered 0 there
     data = long_signature()
-    for name, to in (("new", at), ("old", OLD[net.name])):
+    for name, to in (("new", at), ("old", OLD.get(net.name))):
+        if to is None:
+            continue
         for gas in (37250, 46075, 2_000_000):
             for attempt in range(4):                   # a backend that ignores the override returns 0x
                 got, error = call(net, CALLER, data, 10_000_000, {CALLER: {"code": "0x" + caller_code(to, gas)}})

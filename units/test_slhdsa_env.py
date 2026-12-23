@@ -12,8 +12,9 @@ SHA-256 precompile is not there, and the caller chooses the gas. Two findings of
 
   2. The calls that hash the message are priced by its length. When one fails for want of gas, the program must
      fail, not answer 0: otherwise a caller who chooses the gas limit has a valid signature answered 0. Before,
-     SLHDSA128s answered 0 to a valid signature of a 65,536-byte message at gas limits from 37,250 to 46,075. A
-     valid signature of such a message is run at every limit from 25,000 to 60,000 by steps of 25.
+     SLHDSA128s answered 0 to a valid signature of a 65,536-byte message at gas limits from 37,250 to 46,075, and
+     SHRINCS to a stateful one at limits from 37,525 to 46,300. A valid signature of such a message is run on
+     SLHDSA128s, SLHDSA128s2 and SHRINCS at every limit from 25,000 to 60,000 by steps of 25.
 
     .venv/bin/python units/test_slhdsa_env.py        (needs the package slh-dsa, as ref/slhdsa_vectors.py)
 """
@@ -97,14 +98,23 @@ def without_precompile():
     return count
 
 
-def gas_limits():
+def long_inputs():
+    """A valid signature of a 65,536-byte message for SLHDSA128s (and SLHDSA128s2), and a stateful one for SHRINCS."""
+    import shrincs
+    import shrincs_vectors
     par, package = slhdsa_vectors.SETS["SLHDSA128s"]
     pk, sk = slhdsa_vectors.keygen(par, b"units/test_slhdsa_env.py")
     msg = hashlib.shake_256(b"a long message").digest(65536)
     sig = slhdsa.SecretKey(sk, package).sign_pure(msg)
     assert ref.verify(par, pk, msg, sig)
-    data = pk + sig + msg
-    for name in ("SLHDSA128s", "SLHDSA128s2"):
+    spk, key = shrincs_vectors.path_key("units/test_slhdsa_env.py", shrincs.HEIGHT - 1, 0)
+    ssig = shrincs_vectors.path_sign(key, msg)
+    assert shrincs.verify(spk, ssig, msg)
+    return {"SLHDSA128s": pk + sig + msg, "SLHDSA128s2": pk + sig + msg, "SHRINCS": spk + ssig + msg}
+
+
+def gas_limits():
+    for name, data in long_inputs().items():
         code = pq.code_of(name)
         out, need = pq.run(code, data)
         assert out == pq.ONE, name
