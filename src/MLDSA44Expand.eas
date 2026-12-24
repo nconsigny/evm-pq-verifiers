@@ -10,7 +10,8 @@
 ;;; What this is for. A verifier that takes an expanded key trusts its bytes: whoever calls it binds the key to an
 ;;; account. An account that calls this program with pk || 1 and keeps the Keccak-256 hash of what it returns, and
 ;;; later gives MLDSA44K2.eas or MLDSA44J2.eas only key bytes that have that hash, gets ML-DSA.Verify of FIPS 204
-;;; for pk, and has trusted nobody for the expansion: this program computed it. MLDSA44Register.eas does the same
+;;; for pk, on the two conditions that MLDSA*Register.eas states, and the second-preimage resistance of Keccak-256:
+;;; this program computed the expansion. MLDSA44Register.eas does the same
 ;;; for the verifiers that read their key in the code of contracts.
 ;;;
 ;;; lib/MLDSAExpand.eas is the computation (ExpandA with RejNTTPoly on SHAKE128, tr on SHAKE256, both on

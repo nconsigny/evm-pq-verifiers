@@ -43,7 +43,7 @@ All rows below are exact.
 | packed key in calldata: KP | 1,011,608 / 1,768,920 / 3,118,936 | 0 | the caller binds the key | measured (C11) |
 | key in code: KC2 | 514,547 / 638,952 / 888,836 | 32.7M / 58.8M / 104.4M | the caller binds the addresses | measured (C17) |
 | key in code, junction states: JC2 | 448,248 / 572,849 / 806,708 | the same | the same; 600 more bytes of input computed by the caller | measured (C17) |
-| standard key in calldata: MLDSA44 / 65 / 87 | about 3.15M / 4.83M / 7.41M | 0 | none | measured execution |
+| standard key in calldata: MLDSA44 / 65 / 87 | about 3.15M / 4.83M / 7.41M | 0 | none | modeled (the rule of C5 on measured execution) |
 
 Execution alone, key in calldata (the yardstick of the public repositories): ZKNox 517,536 / 618,042 / 863,407;
 K2 454,492 / 560,407 / 785,233 (9 to 12% under); J2 378,605 / 484,740 / 693,517 (20 to 27% under) (C17).
@@ -55,7 +55,8 @@ junction schedule on Keccak4y about 76,000.
 ## 3. What to try next (each with its cheapest kill test)
 
 1. (Done, C18.) On-chain registration of a key from the standard public key: MLDSA*Register, Expand, ExpandP.
-   With it a verifier's answer is FIPS 204's for the registered public key with no condition on the caller.
+   With it a verifier's answer is FIPS 204's for the registered public key, trusting no other party, on two
+   conditions (README, Register): the code at MLDSAForward2's address is that kernel, and the expansion is right.
    Tested byte for byte and end to end, not proved: a proof (or a second, independent implementation of the
    expansion compared on chain) is what would turn "tested" into more.
 2. (Done, C20.) MLDSA44JC2 and MLDSA65JC2 deployed and tested on both networks: the receipts are the
@@ -87,9 +88,11 @@ cost), and the chain step, the ladder and the tree level are ported from Paralla
 the raw input, the FORS reading in place and the overheads.
 
 What remains, ranked:
-1. Signer-side grinding of the randomizer (standard signatures, any FIPS 205 verifier accepts them): lowers
-   the chain steps, modeled at about 494k on the old verifier; not built. Cheapest kill test: grind 2^16
-   randomizers for one message and measure the step distribution (research/slh/scheme has the model outputs).
+1. Signer-side search of the randomizer: **built and measured** (CLAIMS C25, research/slh/signer/slhgrind.c). Standard
+   signatures, no verifier changed: 443,299 gas in 2 s of search, 437,750 in 14 s, 420,475 in one run of 105 s,
+   against 521,035. What is left there: a filter of single-block hashes (about 1.5 times the draws a second),
+   the table of the level under the ladder to skip one tree in four of a candidate, a GPU filter. The security
+   statement is argued, not proved (SLH-SCHEME.md B.5): a proof, or a published analysis, is the real gap.
 2. A stateful cache of verified upper layers (research/SLH-SCHEME.md): not the stateless verifier the user
    asked for; set aside.
 3. About 250 gas of unrolling left in `SLHDSA2Core.eas` (builder's estimate, not measured).
@@ -98,3 +101,22 @@ What remains, ranked:
 
 No lever was found that lowers the precompile cost while staying exact: 255 + S calls of SHA-256 on 102 or
 118 bytes are forced by FIPS 205, and MAX_VERIFY_GAS = 100,000 (CLAIMS C24) is below their floor.
+
+## ECDSA P-521 (2026-12-21)
+
+Status: measured (CLAIMS C26, C27). The field multiplication is not the lever: five limbs of 105 bits cost about
+590 gas a product and 440 a square, and no other representation was found cheaper on 256-bit words (two words
+cannot hold 521 bits; three words need double-word products for every limb pair; residue systems need a base
+extension for every reduction; MODEXP costs at least 500 a call). The lever is the number of multiplications:
+`P521H` halves the doublings (hinted short scalars, SAC:ABGLSV05) and replaces projective formulas by affine ones
+with hinted, tested slopes (4 products a doubling in place of 8, 3 an addition in place of 11): 927,918 gas of
+execution against 4,092,884, and 1.56M a transaction against 4.11M where calldata has a floor of 64 gas a byte.
+
+What remains, ranked:
+1. The key's tables in contract code (as ML-DSA's C family): the standard equation u1 G + u2 Q with comb tables of
+   256 points for G and for Q, 66 doublings and 132 additions, each with a hinted slope: modeled at about 0.4M
+   of execution and about 0.75M a transaction; a table is 33.8 kB of code (about 52M gas once at the deposit
+   price measured). Not built. Cheapest kill test: the op counts in a Python model, as ref/p521h.py's.
+2. The affine routines by hand: about 2,300 gas a doubling of which 1,120 are the 80 products with their DUPs;
+   the builder lists about 1% of ideas; a few percent more is plausible, not more.
+3. The hint-free P521: signed windows, a 3M + 5S doubling, an inverse without MODEXP: about 8%, not built.

@@ -367,6 +367,80 @@
     "internal, M' given": "15 of 15 as NIST says (3 that hold)"
    },
    "wrong": []
+  },
+  {
+   "what": "create SLHDSA128s at 0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355 (fixes of 2026-12-23, commit a89c65a)",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0x116c160ddf01298e8b0e3c84e1b9c697c071bbbd6c52931801b9a7b68fc47451",
+   "status": "0x1",
+   "gasUsed": 1933867,
+   "estimate": 1966899,
+   "limit": 2085905,
+   "block": 12396178,
+   "calldataBytes": 1157
+  },
+  {
+   "what": "eth_call of the 50 vectors of vectors/SLHDSA128s.json at 0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355",
+   "wrong": 0,
+   "new at 37250": "failed: intrinsic gas too low",
+   "new at 46075": "failed: intrinsic gas too low",
+   "new at 2000000": "failed: err: insufficient gas for floor data gas cost: have 2000000,",
+   "old at 37250": "failed: intrinsic gas too low",
+   "old at 46075": "failed: err: intrinsic gas too low: have 46075, want 1186472 (suppli",
+   "old at 2000000": "failed: intrinsic gas too low"
+  },
+  {
+   "what": "eth_call of the 50 vectors of vectors/SLHDSA128s.json at 0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355",
+   "wrong": 0,
+   "new called with 37250 gas": "failed",
+   "new called with 46075 gas": "failed",
+   "new called with 2000000 gas": "answered 1",
+   "old called with 37250 gas": "answered 0",
+   "old called with 46075 gas": "answered 0",
+   "old called with 2000000 gas": "answered 1"
+  },
+  {
+   "what": "verify SLHDSA128s at 0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355: key 0, a message of 0 bytes",
+   "to": "0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355",
+   "tx": "0x5ed6956129caf818b376e54caa4bbe03a3970d06bde1403de821825ece11134d",
+   "status": "0x1",
+   "gasUsed": 709202,
+   "estimate": 715998,
+   "limit": 771797,
+   "block": 12396187,
+   "calldataBytes": 7888
+  },
+  {
+   "what": "create SHRINCS at 0x813636ea32fa45cc86b6eab662ac5b41c7980217 (fixes of 2026-12-23, commit a89c65a)",
+   "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+   "tx": "0x74832a96171506eb6f533d8b5f8fb7d21eedca61c1a2630c514759276ca1db64",
+   "status": "0x1",
+   "gasUsed": 2950475,
+   "estimate": 2999644,
+   "limit": 3149633,
+   "block": 12397048,
+   "calldataBytes": 1815
+  },
+  {
+   "what": "eth_call of the 176 vectors of vectors/SHRINCS.json at 0x813636ea32fa45cc86b6eab662ac5b41c7980217",
+   "wrong": 0,
+   "new called with 37250 gas": "failed",
+   "new called with 46075 gas": "failed",
+   "new called with 2000000 gas": "answered 1",
+   "old called with 37250 gas": "failed",
+   "old called with 46075 gas": "answered 0",
+   "old called with 2000000 gas": "answered 1"
+  },
+  {
+   "what": "verify SHRINCS at 0x813636ea32fa45cc86b6eab662ac5b41c7980217: BIP 363: unbalanced tree of depth 6, first leaf",
+   "to": "0x813636ea32fa45cc86b6eab662ac5b41c7980217",
+   "tx": "0xad7f33ff5120f164c33c5e221c39562126b9e65eeaa6881c9244316f784e830a",
+   "status": "0x1",
+   "gasUsed": 88135,
+   "estimate": 89068,
+   "limit": 113521,
+   "block": 12397054,
+   "calldataBytes": 601
   }
  ]
 }

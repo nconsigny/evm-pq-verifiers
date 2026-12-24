@@ -44,7 +44,9 @@
 ;;; the gas that the call is given, all but one 64th of what is left, is below its price, and then less than 2 gas
 ;;; is left. The program ends with one more call of the precompile, on no bytes, which is tested: it fails at
 ;;; depth 1024, and with 2 gas it cannot be paid, so that the execution runs out of gas. Either way no answer is
-;;; given by a run in which a hash was not computed.
+;;; given by a run in which a hash was not computed. The answer also takes that this last call returned 32 bytes:
+;;; were there no precompile at address 2 (an account with no code), every call would succeed and compute nothing,
+;;; and the answer is then 0.
 ;;;
 ;;; A verification takes about 8.4 million gas for a short message: 7.7 million are its 379 blocks of SHA-512 (301
 ;;; H, 74 in the 8 T, 3 for the digest, 1 for PK.seed), 0.54 million the 2,600 calls of the precompile. It depends
@@ -353,6 +355,12 @@ second:                                 ; []
     push 2                              ; [2, 0, 0, 0, 0, same, q, lw, leaf, tree, md]
     gas                                 ; [gas, 2, 0, 0, 0, 0, same, q, lw, leaf, tree, md]
     staticcall                          ; [called, same, q, lw, leaf, tree, md]
+    and                                 ; [same and called, q, lw, leaf, tree, md]
+    ;; and the call returned the 32 bytes of a hash: were address 2 an account with no code, every call would
+    ;; succeed and compute nothing
+    returndatasize                      ; [size, same and called, q, lw, leaf, tree, md]
+    push 5                              ; [5, size, same and called, q, lw, leaf, tree, md]
+    shr                                 ; [hashed, same and called, q, lw, leaf, tree, md]
     and                                 ; [valid, q, lw, leaf, tree, md]
     push 0                              ; [0, valid, q, lw, leaf, tree, md]
     mstore                              ; [q, lw, leaf, tree, md]

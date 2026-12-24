@@ -29,8 +29,8 @@ The geas as it was at commit 5de9986, and as it is now; the Yul as it is now. A 
 | FNDSA512 | 823,936 | 815,222 | 806,981 | −1.01% | 9,092 / 8,984 |
 | FNDSA1024 | 1,625,897 | 1,607,203 | 1,589,098 | −1.13% | 10,116 / 10,018 |
 | SLHDSA128s2 | 513,090 | 513,090 | 535,670 | **+4.40%** | 16,498 / 9,788 |
-| SLHDSA192s | 8,590,252 | 8,349,262 | 8,406,206 | +0.68% | 10,269 / 20,997 |
-| SHRINCS | 111,664 | 111,664 | 106,809 | −4.35% | 1,761 / 10,169 |
+| SLHDSA192s | 8,590,252 | 8,349,273 | 8,406,206 | +0.68% | 10,274 / 20,997 |
+| SHRINCS | 111,664 | 111,675 | 106,809 | −4.36% | 1,773 / 10,169 |
 | P521 | 4,078,958 | 3,668,270 | 3,761,479 | **+2.54%** | 22,862 / 24,119 |
 
 At 5de9986 the Yul took 808,137 and 1,591,260 for FN-DSA (it has the lifted Keccak1x, which lost its writes of zeros too)
@@ -61,8 +61,7 @@ geas program and Yul kernels for the Yul one; the code sizes do not count the ke
 Each figure is a run of the part alone, over random inputs (the vectors, for FN-DSA). A run of Keccak1x, 1y or 4y does one
 to three permutations. A run of a P-521 routine includes about 1,250 gas that copy its input.
 
-SHRINCS and SLHDSA192s have been corrected since that commit, in a change not committed when this was written. Against the
-corrected codes the gaps are the same: SHRINCS 111,675 (−4.36%), SLHDSA192s 8,590,264 (−2.14%).
+"Now" has the corrections that the audit of 2026-12-23 made to SHRINCS and SLHDSA192s: 11 gas each.
 
 ## How to read the gaps
 

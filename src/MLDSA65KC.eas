@@ -12,6 +12,9 @@
 ;;; of the key that it is given: it cannot tell whether they are the expansion of a key. Whoever calls it binds the
 ;;; key to an account by the addresses (the code of a contract does not change): the account keeps them, or their
 ;;; hash.
+;;; The addresses that MLDSA65Register returns hold the key of the "2" programs (KC2, JC2): its chunks have the
+;;; sizes of this program's, in another layout, and given to this program they are a key that no public key
+;;; expands to.
 ;;;
 ;;; The verification is lib/MLDSAKCore.eas's, with the kernels of MLDSA65K.eas at the same addresses; the reading of
 ;;; the key is lib/MLDSAKeyCode.eas's: the length of each code is tested, and the key is copied row by row, from the
