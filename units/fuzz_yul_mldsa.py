@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""src/mldsa/yul/MLDSA44J2.hex, 65 and 87 against src/mldsa/geas/MLDSA44J2.hex, 65 and 87, on inputs changed at random: the same answer on each.
+"""src/mldsa/44/yul/MLDSA44J2.hex, 65 and 87 against src/mldsa/44/geas/MLDSA44J2.hex, 65 and 87, on inputs changed at random: the same answer on each.
 
     .venv/bin/python units/fuzz_yul_mldsa.py [cases for each set, 400] [seed, 1] [sets, 44,65,87]
     .venv/bin/python units/fuzz_yul_mldsa.py bits [sets]      every bit of the junctions, and bits of c~, changed alone

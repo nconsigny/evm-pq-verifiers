@@ -1,6 +1,6 @@
-"""The expanded key of the ML-DSA verifiers with kernels as the code of contracts: what src/mldsa/geas/MLDSA*KC.eas and
-src/mldsa/geas/MLDSA*HC.eas read (src/mldsa/geas/lib/MLDSAKeyCode.eas), and what those programs answer; and the same for
-src/mldsa/geas/MLDSA*KC2.eas and src/mldsa/geas/MLDSA*HC2.eas, whose kernels and key are others (ref/mldsa_k2pk.py: as many bytes,
+"""The expanded key of the ML-DSA verifiers with kernels as the code of contracts: what src/mldsa/*/geas/MLDSA*KC.eas and
+src/mldsa/*/geas/MLDSA*HC.eas read (src/mldsa/geas/lib/MLDSAKeyCode.eas), and what those programs answer; and the same for
+src/mldsa/*/geas/MLDSA*KC2.eas and src/mldsa/*/geas/MLDSA*HC2.eas, whose kernels and key are others (ref/mldsa_k2pk.py: as many bytes,
 placed the same way, so that the same cuts are of whole rows).
 
 The key is the bytes of ref/mldsa_kpk.py's expanded key, cut into chunks: whole rows of the matrix, as many as
@@ -11,7 +11,7 @@ row and the 96 bytes that end the key. One chunk for ML-DSA-44 (21,216 bytes), t
 
 The input of such a verifier is the addresses of the chunks, 20 bytes each, then what follows the key in the
 input of the verifier whose key is in its input: sig || msg (MLDSA*KC), sig || hint || msg (MLDSA*HC). `verify_c`
-is what it answers, given the code that is at each address. src/mldsa/geas/MLDSA*JC2.eas reads the key of ref/mldsa_k2pk.py
+is what it answers, given the code that is at each address. src/mldsa/*/geas/MLDSA*JC2.eas reads the key of ref/mldsa_k2pk.py
 the same way, and its input is addresses || sig || junctions || msg (ref/mldsa_junctions.py)."""
 
 import os

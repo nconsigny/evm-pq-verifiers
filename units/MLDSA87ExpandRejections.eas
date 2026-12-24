@@ -1,10 +1,10 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; ML-DSA-87's expansion with another matrix, for the tests: src/mldsa/geas/MLDSA87Expand.eas, but RejNTTPoly takes a
+;;; ML-DSA-87's expansion with another matrix, for the tests: src/mldsa/87/geas/MLDSA87Expand.eas, but RejNTTPoly takes a
 ;;; candidate only if it is below 2^22. Half of the candidates are then dropped: every group of 8 is read one
 ;;; candidate at a time, a stream is 8 to 12 blocks and not 5, and the four states start their streams at rounds that
 ;;; differ. units/test_mldsa_expand.py compares it with the references changed the same way (ref/mldsa.py: A_BELOW).
 ;;;
-;;; The input and the answer are those of src/mldsa/geas/MLDSA87Expand.eas, for that matrix.
+;;; The input and the answer are those of src/mldsa/87/geas/MLDSA87Expand.eas, for that matrix.
 
 #pragma target "cancun"
 

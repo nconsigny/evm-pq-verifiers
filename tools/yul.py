@@ -43,12 +43,12 @@ class Failed(Exception):
 
 
 def path_of(name):
-    """A program in Yul: src/SCHEME/yul/Name.yul, or units/yul/Name.yul for the name units/Name."""
+    """A program in Yul: src/SCHEME/yul/Name.yul (tools/layout.py), or units/yul/Name.yul for the name units/Name."""
     return os.path.join(ROOT, "units", "yul", name[6:] + ".yul") if name.startswith("units/") else os.path.join(ROOT, layout.yul(name) + ".yul")
 
 
 def programs(names=()):
-    found = sorted(os.path.basename(p)[:-4] for p in glob.glob(os.path.join(ROOT, "src", "*", "yul", "*.yul")))
+    found = layout.yul_programs()
     found += sorted("units/" + os.path.basename(p)[:-4] for p in glob.glob(os.path.join(ROOT, "units", "yul", "*.yul")))
     return list(names) or found
 

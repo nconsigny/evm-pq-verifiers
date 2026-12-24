@@ -49,8 +49,11 @@ passed would say nothing of the message that it names.
     tools/pq.py                  build, check, run, test; tools/yul.py for the Yul; tools/layout.py says where files are
 
 SCHEME is `mldsa`, `fndsa`, `slhdsa`, `shrincs` or `p521`, and `keccak` for the permutation, which ML-DSA and FN-DSA
-both use. A name is unique across the schemes and says its scheme, so the tools take a program by its name alone
-(`python3 tools/pq.py test MLDSA44`). The deployed contracts are geas codes: no Yul code is deployed.
+both use. ML-DSA has a folder for each parameter set, `src/mldsa/44/`, `65/` and `87/`, each with its own `geas/` and
+`yul/`; what the three sets share is beside them, in `src/mldsa/geas/` and `src/mldsa/yul/` (the kernels MLDSAForward
+and MLDSAForward2, and `lib/`). A name is unique across the schemes and says its scheme and its set, so the tools take
+a program by its name alone (`python3 tools/pq.py test MLDSA44`). The deployed contracts are geas codes: no Yul code
+is deployed.
 
     python3 tools/pq.py build            # needs geas v0.3.3 (GEAS=path/to/geas)
     python3 tools/pq.py test             # needs go-ethereum's evm (EVM=path/to/evm)

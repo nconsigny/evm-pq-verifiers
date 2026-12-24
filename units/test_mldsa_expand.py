@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The expansion of a standard ML-DSA public key on the EVM and the registration of its key contracts
-(src/mldsa/geas/MLDSA44Expand.eas, MLDSA65Expand.eas, MLDSA87Expand.eas; src/mldsa/geas/MLDSA*ExpandP.eas; src/mldsa/geas/MLDSA44Register.eas,
+(src/mldsa/44/geas/MLDSA44Expand.eas, MLDSA65Expand.eas, MLDSA87Expand.eas; src/mldsa/*/geas/MLDSA*ExpandP.eas; src/mldsa/44/geas/MLDSA44Register.eas,
 MLDSA65Register.eas, MLDSA87Register.eas) against the references: ref/mldsa_register.py says what they answer,
 with ref/mldsa_k2pk.py, ref/mldsa_ckey.py and ref/mldsa_pkey.py for the keys and ref/mldsa.py for FIPS 204.
 
@@ -42,7 +42,7 @@ with ref/mldsa_k2pk.py, ref/mldsa_ckey.py and ref/mldsa_pkey.py for the keys and
    vector's signature and message given to MLDSA*KC2 and MLDSA*JC2 with the addresses that the registration
    returned (the junctions of ref/mldsa_junctions.py), to MLDSA*K2 and MLDSA*J2 with the whole key that
    MLDSA*Expand returned, and to MLDSA*KP with the key that MLDSA*ExpandP returned: the answer of each is the
-   vector's, that of the program on the standard key (src/mldsa/geas/MLDSA44.eas) and that of ref/mldsa.py. And the same
+   vector's, that of the program on the standard key (src/mldsa/44/geas/MLDSA44.eas) and that of ref/mldsa.py. And the same
    for signatures made here, valid and changed (units/mldsa_fuzz.py), against dilithium-py and ref/mldsa.py.
 9. Faults: 16 changes of the sources, one at a time (FAULTS), each built here and found by the check that is
    named for it: the keys of 3, the conversion alone, tr alone, a key of 4, or the bound 2^23 - 2^17 of 6. The

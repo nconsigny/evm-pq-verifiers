@@ -18,8 +18,10 @@ followed exactly as to the addresses that PUSH puts on it (no two cases merged):
 whose target is computed, so that the tables cannot be reached.
 
     python3 units/test_endings.py"""
-import collections, glob, os, re, sys
+import collections, os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import layout
 
 NAMES = {0x00: "STOP", 0x20: "KECCAK256", 0x50: "POP", 0x51: "MLOAD", 0x52: "MSTORE", 0x53: "MSTORE8", 0x54: "SLOAD", 0x55: "SSTORE", 0x56: "JUMP",
          0x57: "JUMPI", 0x58: "PC", 0x59: "MSIZE", 0x5a: "GAS", 0x5b: "JUMPDEST", 0x5c: "TLOAD", 0x5d: "TSTORE", 0x5e: "MCOPY", 0x5f: "PUSH0",
@@ -47,7 +49,7 @@ for i in range(16):
     NAMES[0x80 + i], NAMES[0x90 + i] = "DUP", "SWAP"
 FORBIDDEN = {"STOP", "SSTORE", "TSTORE", "CREATE", "CREATE2", "CALL", "CALLCODE", "DELEGATECALL", "SELFDESTRUCT", "LOG"}
 ONE, ZERO, EMPTY = bytes.fromhex("60015f5260205ff3"), bytes.fromhex("5f5f5260205ffd"), bytes.fromhex("5f5ffd")
-CODES = {os.path.basename(p)[:-4]: p for p in glob.glob(os.path.join(ROOT, "src", "*", "geas", "*.hex"))}
+CODES = {os.path.basename(p)[:-4]: p for p in layout.files("geas", ".hex")}
 NOT_VERIFIERS = re.compile(r"Matrix|Forward|KeccakF2|Expand|Register")        # kernels, and what makes a key
 
 

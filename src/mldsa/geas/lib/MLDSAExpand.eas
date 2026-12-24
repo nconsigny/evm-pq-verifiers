@@ -1,7 +1,7 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
 ;;; The expansion of a standard ML-DSA public key on the EVM, in geas (github.com/fjl/geas): what FIPS 204 makes of a
 ;;; key pk = rho || t1 before it verifies anything, ExpandA(rho) and tr = H(pk, 64), computed by a program. A verifier
-;;; that is given an expanded key (src/mldsa/geas/MLDSA*K2.eas, KC2, J2, JC2, KP) trusts its bytes; with this, they
+;;; that is given an expanded key (src/mldsa/*/geas/MLDSA*K2.eas, KC2, J2, JC2, KP) trusts its bytes; with this, they
 ;;; are the standard's by a computation that anyone can run again, and by nobody's word. This file emits no code where
 ;;; it is included: it defines the macros that a program places, with src/keccak/geas/lib/Keccak4y.eas and with one of
 ;;; the two files that say what an expanded key is, lib/MLDSAExpandKey2.eas (the key of ref/mldsa_k2pk.py, cut into

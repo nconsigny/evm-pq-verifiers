@@ -9,8 +9,8 @@ What the stage takes, in the ported kernel: not coefficients. The last pass of t
 words at 24 + 32 n of memory, four lanes of 64 bits a word, and a lane is a phase: 2^64 w / q for the coefficient
 w of the row, modulo 2^64, to less than 128 q + 1 units (ZKNox, DECISIONS.md ADR-014). The stage reads those
 words, and one word of the calldata, the hints, the bit i for the coefficient i; it stores the 192 bytes of
-w1Encode(UseHint(h, w)) at 0 and returns them. The ported span is the code of src/mldsa/geas/MLDSA44Matrix2.hex from the
-push of the hints' place to its end (the same bytes as in src/mldsa/geas/MLDSA44Matrix.hex, but for that place).
+w1Encode(UseHint(h, w)) at 0 and returns them. The ported span is the code of src/mldsa/44/geas/MLDSA44Matrix2.hex from the
+push of the hints' place to its end (the same bytes as in src/mldsa/44/geas/MLDSA44Matrix.hex, but for that place).
 
 1. The ported span alone takes no word of the stack that it did not push: so it runs as it is after a copy of
    the 64 words to memory, which is what both programs here start with.
@@ -61,7 +61,7 @@ def gas_of(program):
 
 
 def ported_span():
-    """The last stage of the ported kernel, as it is in src/mldsa/geas/MLDSA44Matrix2.hex, its hints read at 2048."""
+    """The last stage of the ported kernel, as it is in src/mldsa/44/geas/MLDSA44Matrix2.hex, its hints read at 2048."""
     code = bytes.fromhex(pq.code_of("MLDSA44Matrix2"))
     ins = instructions(code)
     load = next(i for i, (pc, op, value) in enumerate(ins) if op == 0x35 and pc > 11014 and ins[i - 1][2] == 2048 * 5)
@@ -131,7 +131,7 @@ if __name__ == "__main__":
     old = (PRELUDE + span).hex()
     new = open(os.path.join(ROOT, "research", "arith", "KT10.hex")).read().strip()
     assert bytes.fromhex(new)[:len(PRELUDE)] == PRELUDE
-    print("the ported span: the bytes %d to %d of src/mldsa/geas/MLDSA44Matrix2.hex, %d bytes; it takes no word that it did not push" % (start, end, len(span)))
+    print("the ported span: the bytes %d to %d of src/mldsa/44/geas/MLDSA44Matrix2.hex, %d bytes; it takes no word that it did not push" % (start, end, len(span)))
 
     # 2. any words, any hints
     lanes = lambda f: sum(f() << (64 * j) for j in range(4))

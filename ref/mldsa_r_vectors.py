@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the vectors of the registration programs src/mldsa/geas/MLDSA44Register.eas, MLDSA65Register.eas and
+"""Writes the vectors of the registration programs src/mldsa/44/geas/MLDSA44Register.eas, MLDSA65Register.eas and
 MLDSA87Register.eas: vectors/MLDSA44Register.json, MLDSA65Register.json and MLDSA87Register.json. Run with
 .venv/bin/python; it is deterministic.
 

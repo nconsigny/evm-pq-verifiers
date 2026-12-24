@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; t1 of a packed key, as src/mldsa/geas/MLDSA65KP.eas makes of it what the kernel of the rows reads (%KeyT1 of
+;;; t1 of a packed key, as src/mldsa/65/geas/MLDSA65KP.eas makes of it what the kernel of the rows reads (%KeyT1 of
 ;;; lib/MLDSAKeyPacked.eas), alone: each polynomial unpacked to t1 2^13, transformed by MLDSAForward.eas, and
 ;;; laid out 8 coefficients a word. The input is a packed key. The output is, for each of the 6 rows, the 32
 ;;; words that the verifier has at ROW + 1056 L + 32 then: NTT(t1 2^13). The call fails if the kernel is not there.

@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; src/mldsa/geas/MLDSA44K2.eas with PREFIX = 0: the input is xpk || sig || M', the message as Algorithm 8 of FIPS 204
+;;; src/mldsa/44/geas/MLDSA44K2.eas with PREFIX = 0: the input is xpk || sig || M', the message as Algorithm 8 of FIPS 204
 ;;; (ML-DSA.Verify_internal) takes it, formatted by who calls. For the tests: NIST's ACVP cases give M', or a
 ;;; context that is not empty (units/test_mldsa_2.py).
 
@@ -23,7 +23,7 @@
 #define SQ_BYTES = 136 ; the bytes of a block of SHAKE256's output
 
 ;;; The kernels: each at the address that tools/kernels.py computes from its code (src/mldsa/geas/MLDSAForward2.hex,
-;;; src/mldsa/geas/MLDSA44Matrix3.hex), and checks here.
+;;; src/mldsa/44/geas/MLDSA44Matrix3.hex), and checks here.
 
 #define FORWARD = 0x378b1a8cb95120513d57b6ebe8a6bea4651b6ef3
 #define MATRIX = 0xb14402f07a897109776c2b40042de73d8d5635e3

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Writes the vectors of the ML-DSA verifiers with junctions whose last field is M' (src/mldsa/geas/MLDSA44J2I.eas, 65, 87)
-or mu (src/mldsa/geas/MLDSA44J2M.eas, 65, 87), and of those with the key in code (MLDSA*JC2I, MLDSA*JC2M), whose lists
+"""Writes the vectors of the ML-DSA verifiers with junctions whose last field is M' (src/mldsa/44/geas/MLDSA44J2I.eas, 65, 87)
+or mu (src/mldsa/44/geas/MLDSA44J2M.eas, 65, 87), and of those with the key in code (MLDSA*JC2I, MLDSA*JC2M), whose lists
 stand for the same vectors. Run with .venv/bin/python; it is deterministic.
 
 A vector has a standard public key ("spk"), which the tools expand for the verifier (tools/pq.py, by

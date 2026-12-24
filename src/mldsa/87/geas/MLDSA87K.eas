@@ -1,0 +1,80 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA-87 on an expanded public key, with kernels: the EVM verifier, in geas (github.com/fjl/geas). The
+;;; input is xpk || sig || M, the expanded key (67,680 bytes: ref/mldsa_kpk.py, the key of
+;;; ZKNoxHQ/ETHDILITHIUM's verifier), a signature and the message; the answer is the word 1 if sig is a
+;;; signature of M (FIPS 204, ML-DSA.Verify, empty context) for the key that xpk is the expansion of, and a
+;;; revert with the word 0 if not. The verification is lib/MLDSAKCore.eas's, which says what is guaranteed, and
+;;; what the two programs that this one calls are: MLDSAForward.eas and MLDSA87Matrix.eas, at the addresses
+;;; below. If one of them is not deployed, or a call of it runs out of gas, the call of this program fails with no data.
+;;; About 846,700 gas for a message of 32 bytes, the kernels' accounts being cold. This file is the parameters
+;;; of the set.
+;;;
+;;; The program cannot tell whether xpk is the expansion of a key: whoever calls it binds xpk to an account, by a
+;;; hash of every byte of it. For other bytes the answer is defined (ref/mldsa_kpk.py's `verify_k`) only where
+;;; every field of the key is below 2^23: the ported kernels do not read a larger field as its residue modulo Q
+;;; (measured in the audit of 2026-12-23; lib/MLDSAKernelsPorted.eas). Every expansion of a key has its fields
+;;; below Q.
+
+#pragma target "cancun"
+
+#include "../../geas/lib/MLDSAHashKeccak1y.eas"
+#include "../../geas/lib/MLDSAKCore.eas"
+#include "../../geas/lib/MLDSAKernelsPorted.eas"
+#include "../../geas/lib/MLDSAKeyCalldata.eas"
+#include "../../geas/lib/MLDSA87KZ.eas"
+
+#define K = 8                          ; the rows of the matrix
+#define L = 7                          ; its columns
+#define TAU = 60                       ; the coefficients of c that are not zero
+#define BETA = 120                   ; TAU times eta
+#define ZBITS = 20                     ; GAMMA1 is 2^19
+#define OMEGA = 75                     ; the most hints
+#define CT = 64                        ; the bytes of c~
+#define W1ROW = 128                    ; 128 bytes a row: w1 is below 16, 4 bits a coefficient
+#define PREFIX = 2                     ; the bytes of M' before the message: 0, and the length of the context, 0
+#define SQ_BYTES = 136                 ; the bytes of a block of SHAKE256's output
+
+;;; The kernels: each at the address that tools/kernels.py computes from its code (src/mldsa/geas/MLDSAForward.hex,
+;;; src/mldsa/87/geas/MLDSA87Matrix.hex), and checks here.
+
+#define FORWARD = 0xeadb48bccea858725cf85230a6a34ef081e78f5b
+#define MATRIX = 0x0f0c4f18ad34fe138d87065b754a81f3424c476d
+
+;;; The polynomials of z; their transforms and that of c; the rows.
+
+#define %ZPolys {                     ; [bad]
+    %ZPoly(0)                           ; [bad]
+    %ZPoly(1)                           ; [bad]
+    %ZPoly(2)                           ; [bad]
+    %ZPoly(3)                           ; [bad]
+    %ZPoly(4)                           ; [bad]
+    %ZPoly(5)                           ; [bad]
+    %ZPoly(6)                           ; [bad]
+}
+
+#define %Forwards {                   ; [ok]
+    %Forward(0)                         ; [ok]
+    %Forward(1)                         ; [ok]
+    %Forward(2)                         ; [ok]
+    %Forward(3)                         ; [ok]
+    %Forward(4)                         ; [ok]
+    %Forward(5)                         ; [ok]
+    %Forward(6)                         ; [ok]
+    %Forward(7)                         ; [ok]
+}
+
+#define %Rows {                       ; [ok]
+    %Row(0)                             ; [ok]
+    %Row(1)                             ; [ok]
+    %Row(2)                             ; [ok]
+    %Row(3)                             ; [ok]
+    %Row(4)                             ; [ok]
+    %Row(5)                             ; [ok]
+    %Row(6)                             ; [ok]
+    %Row(7)                             ; [ok]
+}
+
+    %MLDSAKVerify
+    %MLDSAKRoutines
+    %Keccak1Routine
+    %Keccak1Table

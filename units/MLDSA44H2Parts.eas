@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; Three parts of src/mldsa/geas/MLDSA44H2.eas run alone, as the verifier has them (lib/MLDSAHCore.eas): the two
+;;; Three parts of src/mldsa/44/geas/MLDSA44H2.eas run alone, as the verifier has them (lib/MLDSAHCore.eas): the two
 ;;; fingerprints (%Fingerprints), the four states (%MuBlock, %States, and Long and Fix for a long message), the
 ;;; comparison (%Compare). The input is laid out as the verifier's: the hint at its place, c~ after where the key is,
 ;;; tr at the end of the key, the message last. Where the polynomials of the key are, it has what the parts are given

@@ -1,4 +1,4 @@
-"""The expanded public key of the kernels src/mldsa/geas/MLDSAForward2.eas and src/mldsa/geas/MLDSA44Matrix2.eas, MLDSA65Matrix2.eas and
+"""The expanded public key of the kernels src/mldsa/geas/MLDSAForward2.eas and src/mldsa/44/geas/MLDSA44Matrix2.eas, MLDSA65Matrix2.eas and
 MLDSA87Matrix2.eas (21,216, 38,112 and 67,680 bytes, as ref/mldsa_kpk.py's), and what those kernels compute:
 ML-DSA's verification with every polynomial given modulo the 64 factors X^4 - g of X^256 + 1, where the
 transform of FIPS 204 is stopped two layers before its end.
@@ -170,7 +170,7 @@ def row(name, transforms, cells, hints):
 
 
 def verify_k2(name, xpk, sig, msg, prefix=b"\x00\x00"):
-    """What a verifier that gives this key to the kernels must answer for xpk || sig || msg (src/mldsa/geas/MLDSA*K2.eas):
+    """What a verifier that gives this key to the kernels must answer for xpk || sig || msg (src/mldsa/*/geas/MLDSA*K2.eas):
     Algorithm 8 of FIPS 204 with the matrix, the opposite of t1 2^13 and tr read in xpk, every field modulo Q.
     For a key that `expand` made, that is ML-DSA.Verify on the standard key."""
     std = base(name)

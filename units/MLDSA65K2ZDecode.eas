@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The reading of z of src/mldsa/geas/MLDSA65K2.eas run alone (%ZPolys, ZDecode), on an input laid out as the
+;;; The reading of z of src/mldsa/65/geas/MLDSA65K2.eas run alone (%ZPolys, ZDecode), on an input laid out as the
 ;;; verifier's (z after where the key and c~ are). The output is the places of the polynomials, 2,048 bytes each,
 ;;; which are the polynomials, then a word that is zero if every coefficient is in range.
 ;;; units/test_mldsa_2.py compares it with BitUnpack.

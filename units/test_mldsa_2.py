@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The ML-DSA verifiers on the kernels MLDSAForward2 and MLDSA*Matrix2 (MLDSA44Matrix3 and MLDSA87Matrix3 for the
 rows of those sets) against the references: for each set,
-src/mldsa/geas/MLDSA44K2.eas (the key in the input), MLDSA44H2.eas (the same, with a hint), MLDSA44KC2.eas and
+src/mldsa/44/geas/MLDSA44K2.eas (the key in the input), MLDSA44H2.eas (the same, with a hint), MLDSA44KC2.eas and
 MLDSA44HC2.eas (the key in the code of contracts).
 
     .venv/bin/python units/test_mldsa_2.py [cases for each set, default 300] [seed, default 1]

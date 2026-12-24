@@ -1,5 +1,6 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The matrix of a packed key, unpacked as src/mldsa/geas/MLDSA87KP.eas unpacks it (%KeyPolys of lib/MLDSAKeyPacked.eas),
+;;; The matrix of a packed key, unpacked as src/mldsa/87/geas/MLDSA87KP.eas unpacks it (%KeyPolys of
+;;; lib/MLDSAKeyPacked.eas),
 ;;; alone: nothing is called. The input is a packed key, or the 41,216 bytes of its 56 polynomials of A. The
 ;;; output is, for each of the 8 rows, the 7,392 bytes that the verifier has from ROW + 32 when the row is
 ;;; unpacked: for each of its 7 polynomials, the 32 words of its cells, 8 coefficients a word, and a word that is

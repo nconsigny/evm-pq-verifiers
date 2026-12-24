@@ -1,7 +1,7 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; src/mldsa/geas/MLDSA87X.eas with PREFIX = 0: ML-DSA.Verify_internal (Algorithm 8 of FIPS 204) on an expanded key. The
-;;; input is xpk || sig || M', M' being the formatted message, which the caller makes. units/test_mldsa_x.py runs
-;;; it on NIST's vectors of the internal interface and of the external one with any context.
+;;; src/mldsa/87/geas/MLDSA87X.eas with PREFIX = 0: ML-DSA.Verify_internal (Algorithm 8 of FIPS 204) on an expanded
+;;; key. The input is xpk || sig || M', M' being the formatted message, which the caller makes. units/test_mldsa_x.py
+;;; runs it on NIST's vectors of the internal interface and of the external one with any context.
 
 #pragma target "cancun"
 

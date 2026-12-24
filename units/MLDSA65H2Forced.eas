@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; src/mldsa/geas/MLDSA65H2.eas with SQ_BYTES = 24: SampleInBall reads the first 24 bytes of each block of
+;;; src/mldsa/65/geas/MLDSA65H2.eas with SQ_BYTES = 24: SampleInBall reads the first 24 bytes of each block of
 ;;; SHAKE256(c~) in the place of its 136, so that the block of the hint is used up and the program computes the others
 ;;; (BallFirst, BallMore of lib/MLDSAHCore.eas), then goes on as it does: the verifier of a scheme that is ML-DSA but
 ;;; for that, for which units/test_mldsa_2.py makes signatures and hints.
@@ -25,7 +25,7 @@
 #define SQ_BYTES = 24  ; the bytes of a block of SHAKE256's output that SampleInBall reads: a test
 
 ;;; The kernels: each at the address that tools/kernels.py computes from its code (src/mldsa/geas/MLDSAForward2.hex,
-;;; src/mldsa/geas/MLDSA65Matrix2.hex), and checks here.
+;;; src/mldsa/65/geas/MLDSA65Matrix2.hex), and checks here.
 
 #define FORWARD = 0x378b1a8cb95120513d57b6ebe8a6bea4651b6ef3
 #define MATRIX = 0x01261f7ec80d117c4b0cd666eb2c2234d0746eb6

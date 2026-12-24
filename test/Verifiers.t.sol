@@ -22,13 +22,14 @@ contract VerifiersTest {
 
     Vm constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
-    /// The file of the code of a program, src/SCHEME/geas/Name.hex: the scheme is read in the name, as
-    /// tools/layout.py reads it.
+    /// The file of the code of a program, src/SCHEME/geas/Name.hex, and src/mldsa/44/geas/Name.hex for the ML-DSA
+    /// programs of a parameter set: the scheme and the set are read in the name, as tools/layout.py reads them.
     function hexFile(string memory name) internal pure returns (string memory) {
         bytes memory n = bytes(name);
         string memory scheme = starts(n, "MLDSA") ? "mldsa" : starts(n, "FNDSA") ? "fndsa" : starts(n, "SLHDSA") ? "slhdsa"
             : starts(n, "SHRINCS") ? "shrincs" : starts(n, "P521") ? "p521" : "keccak";
-        return string.concat("src/", scheme, "/geas/", name, ".hex");
+        string memory level = starts(n, "MLDSA44") ? "44/" : starts(n, "MLDSA65") ? "65/" : starts(n, "MLDSA87") ? "87/" : "";
+        return string.concat("src/", scheme, "/", level, "geas/", name, ".hex");
     }
 
     function starts(bytes memory name, bytes memory prefix) internal pure returns (bool) {
@@ -409,8 +410,8 @@ contract VerifiersTest {
     }
 
     // ------------------------------------------------------------------------------------------------------------
-    // The expansion and the registration of a standard public key (src/mldsa/geas/MLDSA*Expand.eas, src/mldsa/geas/MLDSA*ExpandP.eas,
-    // src/mldsa/geas/MLDSA*Register.eas; ref/mldsa_register.py). A vector of vectors/MLDSA44Register.json is {"name", "vector",
+    // The expansion and the registration of a standard public key (src/mldsa/*/geas/MLDSA*Expand.eas, src/mldsa/*/geas/MLDSA*ExpandP.eas,
+    // src/mldsa/*/geas/MLDSA*Register.eas; ref/mldsa_register.py). A vector of vectors/MLDSA44Register.json is {"name", "vector",
     // "hint"}: the vector "vector" of vectors/MLDSA44.json, which has a standard public key, and the junctions
     // that MLDSA44JC2 takes for it. Its key is registered by the program, here, and the verifiers that take an
     // expanded key are given what the programs made of it and nothing else: MLDSA*KC2 and MLDSA*JC2 the addresses
@@ -470,7 +471,7 @@ contract VerifiersTest {
     }
 
     /// The registration of a chunk: the program must return 20 bytes, the address at which CREATE2 puts the
-    /// contract of tools/keyblob.py for the chunk that src/mldsa/geas/MLDSA*Expand.eas returns, and that code must be there.
+    /// contract of tools/keyblob.py for the chunk that src/mldsa/*/geas/MLDSA*Expand.eas returns, and that code must be there.
     /// Before it, if the contract is not there, a call that cannot change the state fails, and one with too little
     /// gas for the code returns nothing and creates nothing; after it, the same call returns the same address
     /// where nothing can be created.
@@ -560,8 +561,8 @@ contract VerifiersTest {
         answers(r.verifiers[3], bytes.concat(expanded[keccak256(pk)], hinted), valid, what);
     }
 
-    /// The packed key: for each vector of the set that has a whole key, src/mldsa/geas/MLDSA*KP.eas on what
-    /// src/mldsa/geas/MLDSA*ExpandP.eas returns for its key, which must answer as the vector says.
+    /// The packed key: for each vector of the set that has a whole key, src/mldsa/*/geas/MLDSA*KP.eas on what
+    /// src/mldsa/*/geas/MLDSA*ExpandP.eas returns for its key, which must answer as the vector says.
     function checkPacked(string memory set, string memory matrix) internal {
         kernel("MLDSAForward");
         kernel(matrix);

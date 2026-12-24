@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The reading of z for src/mldsa/yul/MLDSA44J2.yul, in Yul: src/mldsa/geas/lib/MLDSA44KZ.eas's constants and products, whose header says what they
+// The reading of z for src/mldsa/44/yul/MLDSA44J2.yul, in Yul: src/mldsa/geas/lib/MLDSA44KZ.eas's constants and products, whose header says what they
 // are and why (zfields: the products of twelve fields; zlast: those of the four last fields of a polynomial).
 //
 // The constants and the method are ZKNoxHQ/ETHDILITHIUM's (branch perf/mldsa-evm-kernels, commit b530378:

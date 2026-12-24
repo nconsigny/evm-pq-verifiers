@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The kernels on a key given modulo the factors of degree 4 of X^256 + 1 (src/mldsa/geas/MLDSAForward2.eas and
-src/mldsa/geas/MLDSA44Matrix2.eas, MLDSA65Matrix2.eas, MLDSA87Matrix2.eas; and src/mldsa/geas/MLDSA44Matrix3.eas and MLDSA87Matrix3.eas,
+src/mldsa/44/geas/MLDSA44Matrix2.eas, MLDSA65Matrix2.eas, MLDSA87Matrix2.eas; and src/mldsa/44/geas/MLDSA44Matrix3.eas and MLDSA87Matrix3.eas,
 which are MLDSA44Matrix2 and MLDSA87Matrix2 with another last stage), alone, against the references. No verifier
 calls them yet.
 

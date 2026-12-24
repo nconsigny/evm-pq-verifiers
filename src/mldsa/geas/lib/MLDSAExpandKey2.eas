@@ -1,7 +1,7 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
 ;;; The key of ref/mldsa_k2pk.py, for lib/MLDSAExpand.eas: what that expanded key has for a polynomial of the matrix
 ;;; and for t1, and how it is cut. It is the key of the verifiers on the kernels MLDSAForward2 and MLDSA*Matrix2 or
-;;; Matrix3 (src/mldsa/geas/MLDSA*K2.eas, KC2, J2, JC2, H2, HC2): K L + K polynomials of 1,056 bytes, a word 32 and 32
+;;; Matrix3 (src/mldsa/*/geas/MLDSA*K2.eas, KC2, J2, JC2, H2, HC2): K L + K polynomials of 1,056 bytes, a word 32 and 32
 ;;; words, A[r][s] at 1056 (L r + s) and the polynomial of t1[r] at 1056 (K L + r), then the word 64 and tr; cut, for
 ;;; the verifiers that read it in the code of contracts, into chunks of whole rows of at most 24,575 bytes
 ;;; (ref/mldsa_ckey.py): 21,216 bytes for ML-DSA-44, 21,120 and 16,992 for ML-DSA-65, 22,176, 22,176 and 23,328 for

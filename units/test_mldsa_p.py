@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The ML-DSA verifiers on a packed key (src/mldsa/geas/MLDSA44KP.eas, MLDSA65KP.eas, MLDSA87KP.eas) against the references.
+"""The ML-DSA verifiers on a packed key (src/mldsa/44/geas/MLDSA44KP.eas, MLDSA65KP.eas, MLDSA87KP.eas) against the references.
 
     .venv/bin/python units/test_mldsa_p.py [cases for each set, default 300] [seed, default 1]
 

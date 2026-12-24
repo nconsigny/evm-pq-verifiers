@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-// ML-DSA on an expanded public key, with kernels and with junctions, in Yul: what src/mldsa/yul/MLDSA44J2.yul, MLDSA65J2.yul and
+// ML-DSA on an expanded public key, with kernels and with junctions, in Yul: what src/mldsa/44/yul/MLDSA44J2.yul, MLDSA65J2.yul and
 // MLDSA87J2.yul share. With MLDSAHash.yul and MLDSABall.yul it is the equivalent of src/mldsa/geas/lib/MLDSAKCore.eas and
 // MLDSAJCore.eas (with MLDSAJMessage.eas, MLDSAKernels2.eas and MLDSAKeyCalldata.eas), whose headers say what is computed
 // and why the answer is ML-DSA.Verify's: the same reading of the key, of z and of the hints, the same SampleInBall, the

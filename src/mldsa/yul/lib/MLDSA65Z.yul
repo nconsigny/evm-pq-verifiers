@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The reading of z for src/mldsa/yul/MLDSA65J2.yul and src/mldsa/yul/MLDSA87J2.yul, in Yul: the constants and products of
+// The reading of z for src/mldsa/65/yul/MLDSA65J2.yul and src/mldsa/87/yul/MLDSA87J2.yul, in Yul: the constants and products of
 // src/mldsa/geas/lib/MLDSA65KZ.eas and MLDSA87KZ.eas, whose header says what they are and why (zfields: the products of twelve
 // fields; zlast: those of the four last fields of a polynomial).
 //

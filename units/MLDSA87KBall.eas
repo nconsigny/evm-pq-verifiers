@@ -1,9 +1,9 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; SampleInBall of src/mldsa/geas/MLDSA87K.eas from a state that is given (%BallFast and BallSlow of lib/MLDSAKCore.eas),
-;;; alone. The input is the 25 lanes of a state, a word each: it is taken for the state that SHAKE256 has after
-;;; it absorbed c~ and permuted, so that the first block can be any bytes: those that the batches read past,
-;;; those that have a byte at its bound above one that is refused. The output is c, 64 words. The 64 bytes where
-;;; %BallFast puts zeros are ones before it runs: it must not count on memory that it did not write.
+;;; SampleInBall of src/mldsa/87/geas/MLDSA87K.eas from a state that is given (%BallFast and BallSlow of
+;;; lib/MLDSAKCore.eas), alone. The input is the 25 lanes of a state, a word each: it is taken for the state that
+;;; SHAKE256 has after it absorbed c~ and permuted, so that the first block can be any bytes: those that the batches
+;;; read past, those that have a byte at its bound above one that is refused. The output is c, 64 words. The 64 bytes
+;;; where %BallFast puts zeros are ones before it runs: it must not count on memory that it did not write.
 ;;; units/test_mldsa_ball.py compares it with Algorithm 29 of FIPS 204 on the blocks of that state.
 
 #pragma target "cancun"

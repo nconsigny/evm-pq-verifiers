@@ -178,9 +178,9 @@ every input):
 | program | bytes | gas | ported | |
 |---|---|---|---|---|
 | src/mldsa/geas/MLDSAForward2.eas: 64 words in, 64 out, the six layers | 7,093 | **10,758** | MLDSAForward: 15,983 bytes, 16,805 | -6,047 |
-| src/mldsa/geas/MLDSA44Matrix2.eas: 5 transforms and a row of the key in, 192 bytes of w1 out | 19,565 | **42,373** | MLDSA44Matrix: 23,334 bytes, 43,335 | -962 |
-| src/mldsa/geas/MLDSA65Matrix2.eas: 6 transforms and a row, 128 bytes out | 20,307 | **40,405** | MLDSA65Matrix: 24,332 bytes, 41,175 | -770 |
-| src/mldsa/geas/MLDSA87Matrix2.eas: 8 transforms and a row, 128 bytes out | 19,979 | **48,392** | MLDSA87Matrix: 24,516 bytes, 48,778 | -386 |
+| src/mldsa/44/geas/MLDSA44Matrix2.eas: 5 transforms and a row of the key in, 192 bytes of w1 out | 19,565 | **42,373** | MLDSA44Matrix: 23,334 bytes, 43,335 | -962 |
+| src/mldsa/65/geas/MLDSA65Matrix2.eas: 6 transforms and a row, 128 bytes out | 20,307 | **40,405** | MLDSA65Matrix: 24,332 bytes, 41,175 | -770 |
+| src/mldsa/87/geas/MLDSA87Matrix2.eas: 8 transforms and a row, 128 bytes out | 19,979 | **48,392** | MLDSA87Matrix: 24,516 bytes, 48,778 | -386 |
 | a signature of ML-DSA-44: 5 transforms, 4 rows | | **223,282** | 257,365 | **-34,083** |
 | a signature of ML-DSA-65: 6 transforms, 6 rows | | **306,978** | 347,880 | **-40,902** |
 | a signature of ML-DSA-87: 8 transforms, 8 rows | | **473,200** | 524,664 | **-51,464** |
@@ -391,7 +391,7 @@ gas a byte (15,000 + max(calldata + execution, 64 a byte)):
 
 The lever is the researcher's (research/BOURBAKI-ARITHMETIC.md, section 6): the ported kernel spends 30.7 gas a
 coefficient on the hints, UseHint and the packing of w1 for ML-DSA-44, 9.4 for ML-DSA-65, and a floor near 15 is
-modeled there. **Verdict: alive, built as src/mldsa/geas/MLDSA44Matrix3.eas: 3,094 gas less a row (measured), 18.6 gas a
+modeled there. **Verdict: alive, built as src/mldsa/44/geas/MLDSA44Matrix3.eas: 3,094 gas less a row (measured), 18.6 gas a
 coefficient; not by the instructions that the note models, and not from coefficients.**
 
 **What the stage takes, in the ported code.** Not reduced coefficients. The last pass of the inverse transform
@@ -477,7 +477,7 @@ unchanged (5,264 of the 21,917). The products and the last stage are this reposi
 of the last stage (UseHint read from a phase) is ZKNox's, and the header says so. The file stays under MIT with
 ZKNox's notice.
 
-**ML-DSA-87: the loop taken out (src/mldsa/geas/MLDSA87Matrix3.eas).** The same idea does nothing for the sets with 16
+**ML-DSA-87: the loop taken out (src/mldsa/87/geas/MLDSA87Matrix3.eas).** The same idea does nothing for the sets with 16
 cells (below), but the tail of ML-DSA-87 had something else in it. ZKNox's kernel for that set has its last
 stage as a loop of four turns, on addresses that it computes, because the kernel is 60 bytes under the code
 limit; MLDSA87Matrix2 kept the loop, and is not short of room. MLDSA87Matrix3 is MLDSA87Matrix2 with, in the

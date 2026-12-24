@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; ML-DSA-87 (FIPS 204): ML-DSA.Verify_internal, for the tests: src/mldsa/geas/MLDSA87.eas with no prefix before the
+;;; ML-DSA-87 (FIPS 204): ML-DSA.Verify_internal, for the tests: src/mldsa/87/geas/MLDSA87.eas with no prefix before the
 ;;; message.
 ;;;
 ;;; The input is pk || sig || M: a public key of 2592 bytes, a signature of 4627 bytes, and the message, which

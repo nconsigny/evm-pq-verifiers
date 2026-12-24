@@ -25,15 +25,15 @@ vector's "codes" that is as long as a chunk and one byte; the answer must be the
 in another file: "keyfile", with "key" the index there. And it can change bytes of its key, once the key is in
 the program's layout: "patch", a list of {"at": offset, "bytes": hexadecimal}.
 
-A registration program (src/mldsa/geas/MLDSA*Register.eas, ref/mldsa_register.py) has other vectors: {"name", "vector", "hint"},
+A registration program (src/mldsa/*/geas/MLDSA*Register.eas, ref/mldsa_register.py) has other vectors: {"name", "vector", "hint"},
 for the vector "vector" of the list of its set (vectors/MLDSA44.json), which has a standard public key. That key is
 registered: the program runs at its own address (tools/keyblob.py) for each chunk, each run from the state that
 the one before left, and must return 20 bytes, the address of a contract that it has left there and that
-`keyblob.registered` gives for its code; and the code must be 0x00 and what src/mldsa/geas/MLDSA*Expand.eas returns for the
+`keyblob.registered` gives for its code; and the code must be 0x00 and what src/mldsa/*/geas/MLDSA*Expand.eas returns for the
 same input, the chunks together being what it returns for the whole key. Then the vector's signature and message
 are given to the verifiers that take an expanded key, each with what the programs made of the vector's key and
 nothing else: MLDSA*KC2 and MLDSA*JC2 after those addresses ("hint": the junctions that JC2 and J2 take),
-MLDSA*K2 and MLDSA*J2 after the whole key, MLDSA*KP after what src/mldsa/geas/MLDSA*ExpandP.eas returns. Each must answer
+MLDSA*K2 and MLDSA*J2 after the whole key, MLDSA*KP after what src/mldsa/*/geas/MLDSA*ExpandP.eas returns. Each must answer
 as the vector says. The gas printed is that of the registration of the vector's key, all its chunks.
 
 GEAS is the assembler (geas v0.3.3) and EVM go-ethereum's `evm`; the defaults are the ones of this sandbox. The

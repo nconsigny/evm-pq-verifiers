@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The ML-DSA verifiers with junctions against the references: for each set, src/mldsa/geas/MLDSA44J2.eas (the key in the
-input) and src/mldsa/geas/MLDSA44JC2.eas (the key in the code of contracts).
+"""The ML-DSA verifiers with junctions against the references: for each set, src/mldsa/44/geas/MLDSA44J2.eas (the key in the
+input) and src/mldsa/44/geas/MLDSA44JC2.eas (the key in the code of contracts).
 
     .venv/bin/python units/test_mldsa_j.py [cases for each set and worker, default 300] [seed, default 1]
 

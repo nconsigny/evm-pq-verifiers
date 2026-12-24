@@ -1,4 +1,4 @@
-"""The expanded public key of the ML-DSA verifiers of src/mldsa/geas/MLDSA*X.eas, and their verification written plainly.
+"""The expanded public key of the ML-DSA verifiers of src/mldsa/*/geas/MLDSA*X.eas, and their verification written plainly.
 
 A standard public key is rho and t1. Its expansion holds what a verification computes from the key alone, which
 is the same for every signature: the matrix A = ExpandA(rho), whose polynomials are in the NTT domain, the
@@ -85,7 +85,7 @@ def expand(name, pk):
 
 
 def verify_x(name, xpk, sig, msg, prefix=b"\x00\x00"):
-    """What src/mldsa/geas/MLDSA*X.eas answers for the input xpk || sig || msg, for any bytes: Algorithm 8 of FIPS 204 with
+    """What src/mldsa/*/geas/MLDSA*X.eas answers for the input xpk || sig || msg, for any bytes: Algorithm 8 of FIPS 204 with
     the matrix, NTT(t1 2^d) and tr read in xpk, each coefficient being the low 23 bits of its cell, modulo Q."""
     k, l, tau, g1bits, g2, omega, ctb = PARAMS[name]
     beta, g1 = tau * mldsa.ETA[name], 1 << g1bits

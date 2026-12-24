@@ -1,6 +1,6 @@
 ;;; SPDX-License-Identifier: MIT
-;;; The reading of z for src/mldsa/geas/MLDSA44K.eas: the constants of a window of twelve coefficients, and its products.
-;;; This file emits no code where it is included; lib/MLDSAKCore.eas says how it is used (%ZGroup, ZDecode).
+;;; The reading of z for src/mldsa/44/geas/MLDSA44K.eas: the constants of a window of twelve coefficients, and its
+;;; products. This file emits no code where it is included; lib/MLDSAKCore.eas says how it is used (%ZGroup, ZDecode).
 ;;;
 ;;; The constants and the method are ZKNoxHQ/ETHDILITHIUM's (branch perf/mldsa-evm-kernels, commit b530378:
 ;;; _unpackZRotCalldata44 of src/ZKNOX_dilithium_core_dot.sol), ported: its Solidity is not here, its numbers are.

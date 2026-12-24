@@ -1,4 +1,4 @@
-"""What the node of a network says of the registration of a standard ML-DSA public key (src/mldsa/geas/MLDSA*Register.eas):
+"""What the node of a network says of the registration of a standard ML-DSA public key (src/mldsa/*/geas/MLDSA*Register.eas):
 for each chunk of the key of the first vector of vectors/MLDSA44.json (65, 87), `eth_call` and `eth_estimateGas`
 of a transaction that calls the registration program at its address, the program and its kernel being given as
 code overrides. Nothing is deployed and no key is used: the sender is an address that nobody has.

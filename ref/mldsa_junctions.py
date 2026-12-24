@@ -1,4 +1,4 @@
-"""The junctions of the ML-DSA verifiers src/mldsa/geas/MLDSA44J2.eas, MLDSA65J2.eas and MLDSA87J2.eas, and of
+"""The junctions of the ML-DSA verifiers src/mldsa/44/geas/MLDSA44J2.eas, MLDSA65J2.eas and MLDSA87J2.eas, and of
 MLDSA*JC2.eas, whose key is in the code of contracts: what they are, how a caller computes them from the key,
 the signature and the message, and what those programs answer for any bytes in their place.
 
@@ -128,11 +128,11 @@ def junctions(name, xpk, sig, msg, prefix=b"\x00\x00", block=136, mu=None):
 
 
 def verify_j(name, data, prefix=b"\x00\x00", block=136, given=False):
-    """What src/mldsa/geas/MLDSA*J2.eas answers on data = xpk || sig || junctions || msg, whatever the bytes are: the
+    """What src/mldsa/*/geas/MLDSA*J2.eas answers on data = xpk || sig || junctions || msg, whatever the bytes are: the
     computation of the program. A junction that is given is the input of its permutation; the other permutations
     take the state before them and their block; and every junction given must be the state before it, as it was
     computed, with its block, on the 25 lanes. `given`: the last field is mu, 64 bytes exactly, and not a message
-    (src/mldsa/geas/MLDSA*J2M.eas); for src/mldsa/geas/MLDSA*J2I.eas, whose last field is M', `prefix` is empty."""
+    (src/mldsa/*/geas/MLDSA*J2M.eas); for src/mldsa/*/geas/MLDSA*J2I.eas, whose last field is M', `prefix` is empty."""
     k, l, tau, g1bits, g2, omega, ctb = PARAMS[name]
     keyb, sigb = mldsa_k2pk.size(name), mldsa.sizes(name)[1]
     if len(data) < keyb + sigb + BYTES:

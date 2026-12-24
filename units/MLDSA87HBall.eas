@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; SampleInBall of src/mldsa/geas/MLDSA87H.eas run alone (%BallH of lib/MLDSAHCore.eas), on an input
+;;; SampleInBall of src/mldsa/87/geas/MLDSA87H.eas run alone (%BallH of lib/MLDSAHCore.eas), on an input
 ;;; laid out as the verifier's: c~ after where the key is, O* at its place in the hint. The output is c, 64 words.
 ;;; units/test_mldsa_h.py compares it with ref/mldsa_hint.py's `ball`.
 

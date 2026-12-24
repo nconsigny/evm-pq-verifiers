@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The comparisons of src/mldsa/geas/MLDSA87J2.eas run alone (lib/MLDSAJThree.eas, lib/MLDSAJCore.eas): the junctions
+;;; The comparisons of src/mldsa/87/geas/MLDSA87J2.eas run alone (lib/MLDSAJThree.eas, lib/MLDSAJCore.eas): the junctions
 ;;; against what was computed, and c~' against c~. The input is, after as many bytes as a signature has, which
 ;;; are not read as a lane whatever they are: the junctions, 600 bytes, as the verifier is given them; the four
 ;;; states after the second wave and after the third, 25 words each; the lanes of mu and of w1Encode(w1'), 1,088

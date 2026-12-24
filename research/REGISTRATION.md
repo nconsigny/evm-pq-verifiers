@@ -256,7 +256,7 @@ accepted there": conjectured from that, not tried.
 ## 7. The repository
 
 Added: `src/mldsa/geas/lib/MLDSAExpand.eas`, `MLDSAExpandKey2.eas`, `MLDSAExpandKeyPacked.eas`, `MLDSARegister.eas`;
-`src/mldsa/geas/MLDSA44Expand.eas`, `MLDSA44Register.eas`, `MLDSA44ExpandP.eas` and the same for 65 and 87, with their
+`src/mldsa/44/geas/MLDSA44Expand.eas`, `MLDSA44Register.eas`, `MLDSA44ExpandP.eas` and the same for 65 and 87, with their
 codes; `units/MLDSA44ExpandRejections.eas`, 65, 87 and `units/MLDSAExpandSix.eas` with their codes;
 `units/test_mldsa_expand.py`; `ref/mldsa_register.py`, `ref/mldsa_r_vectors.py`;
 `vectors/MLDSA44Register.json`, 65, 87; `research/tools/register_estimate.py`; this note.

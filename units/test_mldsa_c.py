@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The ML-DSA verifiers that read their key in the code of contracts (src/mldsa/geas/MLDSA44KC.eas, MLDSA65KC.eas,
+"""The ML-DSA verifiers that read their key in the code of contracts (src/mldsa/44/geas/MLDSA44KC.eas, MLDSA65KC.eas,
 MLDSA87KC.eas, and with a hint MLDSA44HC.eas, MLDSA65HC.eas, MLDSA87HC.eas) against the references.
 
     .venv/bin/python units/test_mldsa_c.py [cases for each set, default 300] [seed, default 1]

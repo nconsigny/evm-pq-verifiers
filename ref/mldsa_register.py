@@ -1,6 +1,6 @@
 """The expansion of a standard ML-DSA public key on chain, and the registration of the contracts that hold it:
-what src/mldsa/geas/MLDSA44Expand.eas, MLDSA65Expand.eas and MLDSA87Expand.eas answer, what src/mldsa/geas/MLDSA*ExpandP.eas answer,
-and what src/mldsa/geas/MLDSA44Register.eas, MLDSA65Register.eas and MLDSA87Register.eas answer and create, for any input.
+what src/mldsa/44/geas/MLDSA44Expand.eas, MLDSA65Expand.eas and MLDSA87Expand.eas answer, what src/mldsa/*/geas/MLDSA*ExpandP.eas answer,
+and what src/mldsa/44/geas/MLDSA44Register.eas, MLDSA65Register.eas and MLDSA87Register.eas answer and create, for any input.
 
 A verifier that takes an expanded key (ref/mldsa_k2pk.py: MLDSA*K2, J2; ref/mldsa_ckey.py: MLDSA*KC2, JC2, whose
 key is in the code of contracts; ref/mldsa_pkey.py: MLDSA*KP) trusts the bytes that it is given. These programs
