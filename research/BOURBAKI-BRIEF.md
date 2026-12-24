@@ -74,7 +74,7 @@ verdict. For anything that looks alive, an entry with:
 - the mathematical statement relied on (work, theorem, section), and the trick it suggests for this machine;
 - the modeled gain in gas for ML-DSA-44 from the table above, with the arithmetic shown;
 - the cheapest experiment that could kill it, and its result if you can run it (Python is at
-  `/projects/PQverifiers/.venv/bin/python`; `ref/` has a plain FIPS 204 and Keccak; the assembler and `evm` are in
+  `/projects/pq-evm-verifiers/.venv/bin/python`; `ref/` has a plain FIPS 204 and Keccak; the assembler and `evm` are in
   `.scratch/BRIEF.md`; small straight-line programs can be measured as `research/arith/KT*.eas` were);
 - its status in the vocabulary of the crypto-research skill (modeled, measured, refuted, conjectured), and
   whether it changes the interface.

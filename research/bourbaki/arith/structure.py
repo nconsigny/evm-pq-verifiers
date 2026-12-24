@@ -1,6 +1,6 @@
 """Three structural checks behind research/BOURBAKI-ARITHMETIC.md.
 
-    /projects/PQverifiers/.venv/bin/python -I research/bourbaki/arith/structure.py
+    /projects/pq-evm-verifiers/.venv/bin/python -I research/bourbaki/arith/structure.py
 
 A. The chirp cannot be pushed through the transform.  A per-element twist of the output of
    the six-layer transform (lane j of the element n multiplied by s_n^j) is realised by a

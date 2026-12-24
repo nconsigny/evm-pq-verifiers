@@ -19,13 +19,13 @@ is FIPS 204 Verify with one extra input that is uniquely determined by (pk, sig,
 This script checks that on real Keccak, and checks that a single flipped bit anywhere in
 a hint -- including in the capacity, which no sponge output ever reveals -- is caught.
 
-Run: /projects/PQverifiers/.venv/bin/python exact_chain.py
+Run: /projects/pq-evm-verifiers/.venv/bin/python exact_chain.py
 """
 import os
 import random
 import sys
 
-sys.path.insert(0, "/projects/PQverifiers/ref")
+sys.path.insert(0, "/projects/pq-evm-verifiers/ref")
 import keccak as K  # noqa: E402
 
 RATE = 136

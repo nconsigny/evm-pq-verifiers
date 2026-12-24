@@ -106,7 +106,7 @@ ePrint, all **0 results**: `keccak precompile`, `multi-user security sponge doma
 ## B. Keccak-f[1600] techniques on a shift-only 256-bit machine
 
 Baseline re-derived from our own code by an opcode counter
-(`python3 -I /projects/sessions/autoresearch/keccakB/count.py /projects/PQverifiers/src/lib/Keccak4x.eas Round Theta Plane0..Plane4`):
+(`python3 -I /projects/sessions/autoresearch/keccakB/count.py /projects/pq-evm-verifiers/src/lib/Keccak4x.eas Round Theta Plane0..Plane4`):
 **Round = 749 ops, 2,212 gas** (push 192, dup 140, and 83, xor 76, mload 51, pop 35, swap 34, shl 29, shr 29,
 or 29, not 25, mstore 25, add 1); 24 rounds + loop ≈ 53.3k, matching the measured 53,700. Decomposition
 (`modeled`): 29 lane rotations at 11 ops = **957 gas (43.3%)**, of which lane-boundary masking alone 348

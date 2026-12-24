@@ -1,6 +1,6 @@
 """Drafts the two units of research/bourbaki/arith (KB1.eas, KB2.eas) with their constants.
 
-    /projects/PQverifiers/.venv/bin/python -I research/bourbaki/arith/draft_units.py
+    /projects/pq-evm-verifiers/.venv/bin/python -I research/bourbaki/arith/draft_units.py
 
 KB1: the chirp.  One word of four 64-bit lanes, each lane j multiplied by its own constant
      s^j and reduced below q: the per-lane diagonal that Bluestein, Rader and any twist of

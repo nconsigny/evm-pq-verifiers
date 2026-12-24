@@ -15,7 +15,7 @@ import hmac
 import os
 import sys
 
-ROOT = "/projects/PQverifiers"
+ROOT = "/projects/pq-evm-verifiers"
 sys.path.insert(0, os.path.join(ROOT, "ref"))
 import slhdsa_ref as R
 

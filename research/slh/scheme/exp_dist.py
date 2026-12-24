@@ -6,7 +6,7 @@ import os
 import sys
 import multiprocessing as mp
 
-sys.path.insert(0, "/projects/PQverifiers/research/slh/scheme")
+sys.path.insert(0, "/projects/pq-evm-verifiers/research/slh/scheme")
 import signer
 
 
@@ -40,4 +40,4 @@ if __name__ == "__main__":
         col = [s[j] for s in rows]
         print("  layer %d mean %.2f" % (j, statistics.mean(col)))
     import json
-    json.dump(rows, open("/projects/PQverifiers/research/slh/scheme/out_dist.json", "w"))
+    json.dump(rows, open("/projects/pq-evm-verifiers/research/slh/scheme/out_dist.json", "w"))

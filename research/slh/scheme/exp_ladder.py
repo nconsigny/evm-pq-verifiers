@@ -12,7 +12,7 @@ import sys
 import time
 import multiprocessing as mp
 
-ROOT = "/projects/PQverifiers"
+ROOT = "/projects/pq-evm-verifiers"
 sys.path.insert(0, os.path.join(ROOT, "research/slh/scheme"))
 sys.path.insert(0, os.path.join(ROOT, "ref"))
 sys.path.insert(0, os.path.join(ROOT, "tools"))

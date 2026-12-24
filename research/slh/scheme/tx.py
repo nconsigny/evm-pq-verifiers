@@ -14,7 +14,7 @@ Transaction model, from research/SLH-BRIEF.md (Sepolia and hegota-devnet-0):
 """
 
 import sys
-sys.path.insert(0, "/projects/PQverifiers/research/slh/scheme")
+sys.path.insert(0, "/projects/pq-evm-verifiers/research/slh/scheme")
 import dist
 import grind
 

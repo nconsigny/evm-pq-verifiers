@@ -1,7 +1,7 @@
 """Structural facts about the four permutation inputs of HINTED-SPONGE.md section 3, and the
 birthday shape of the one- and two-fingerprint checks.
 
-Run:  /projects/PQverifiers/.venv/bin/python /projects/PQverifiers/research/attacks/structure.py
+Run:  /projects/pq-evm-verifiers/.venv/bin/python /projects/pq-evm-verifiers/research/attacks/structure.py
 """
 import os
 import random

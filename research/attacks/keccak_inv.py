@@ -1,6 +1,6 @@
 """Inverse of Keccak-f[1600], and the two structural facts used in REVIEW-HINTED-SPONGE.md.
 
-Run:  /projects/PQverifiers/.venv/bin/python /projects/PQverifiers/research/attacks/keccak_inv.py
+Run:  /projects/pq-evm-verifiers/.venv/bin/python /projects/pq-evm-verifiers/research/attacks/keccak_inv.py
 """
 import os
 import random

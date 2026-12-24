@@ -1,6 +1,6 @@
 """The roots of the ML-DSA transform, measured against the shapes a 256-bit machine likes.
 
-    /projects/PQverifiers/.venv/bin/python -I research/bourbaki/arith/roots.py
+    /projects/pq-evm-verifiers/.venv/bin/python -I research/bourbaki/arith/roots.py
 
 Answers, for q = 8380417 = 2^23 - 2^13 + 1 and X^256 + 1:
   1. the 63 twiddles of the six word-level layers, and whether any is +/- a power of two

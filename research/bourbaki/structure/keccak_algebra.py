@@ -26,12 +26,12 @@ Checks, all against ref/keccak.py:
  D. The EVM consequence, counted: the floor on instructions per round in the 4-lane
     packing, and what lane complementing is worth.
 
-Run: /projects/PQverifiers/.venv/bin/python keccak_algebra.py
+Run: /projects/pq-evm-verifiers/.venv/bin/python keccak_algebra.py
 """
 import random
 import sys
 
-sys.path.insert(0, "/projects/PQverifiers/ref")
+sys.path.insert(0, "/projects/pq-evm-verifiers/ref")
 import keccak as K  # noqa: E402
 
 M64 = (1 << 64) - 1

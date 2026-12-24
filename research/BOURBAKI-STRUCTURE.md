@@ -10,7 +10,7 @@ Statuses are the vocabulary of `~/.claude/skills/crypto-research`: **proved**, *
 
 Scripts and their saved output are in `research/bourbaki/structure/`. Reproduce with
 
-    P=/projects/PQverifiers/.venv/bin/python
+    P=/projects/pq-evm-verifiers/.venv/bin/python
     $P research/bourbaki/structure/sched.py          # the schedule search            -> sched.txt
     $P research/bourbaki/structure/exact_chain.py    # exactness on real Keccak        -> exact_chain.txt
     $P research/bourbaki/structure/keccak_algebra.py # the group algebra, the op floor -> keccak_algebra.txt
@@ -20,7 +20,7 @@ Scripts and their saved output are in `research/bourbaki/structure/`. Reproduce 
 and the two kernel units measured here (go-ethereum 1.16.8, `evm` of `.scratch/BRIEF.md`):
 
     /projects/.t-ls5/geas-bin/evm run --input $(python3 -c "print('aa'*800)") --statdump \
-        "$(cat /projects/PQverifiers/units/Keccak4x.hex)"      # EVM gas used: 53,763  (four states)
+        "$(cat /projects/pq-evm-verifiers/units/Keccak4x.hex)"      # EVM gas used: 53,763  (four states)
     ... units/Keccak1x.hex                                     # EVM gas used: 22,630  (one state)
 
 ---

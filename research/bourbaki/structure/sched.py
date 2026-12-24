@@ -21,7 +21,7 @@ Cost
   4a + b >= s, cost a*C4 + b*C1.   C4 = 53371, C1 = 22150 (measured, see BOURBAKI-BRIEF).
   A hint is 200 bytes of calldata at GB gas a byte.
 
-Run:  /projects/PQverifiers/.venv/bin/python sched.py
+Run:  /projects/pq-evm-verifiers/.venv/bin/python sched.py
 """
 import itertools
 import sys
