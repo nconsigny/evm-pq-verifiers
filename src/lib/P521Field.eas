@@ -30,12 +30,18 @@
 ;;; 125: the rest is the stack and the memory. So sums and differences are not computed alone, and an element that
 ;;; the next products read stays on the stack, and is not written and read back (tools/p521_gen.py says which,
 ;;; and how a product uses up its operands). An operand of a multiplication is a sum of elements, limb by limb, as
-;;; it is loaded, and what is to be added to a product is added to its columns before they are carried. A difference a - b is a + 2^k p - b, with 2^k p written in limbs that are each above those
-;;; of b (M << k four times and M4 << k), so that no limb goes below zero. The limbs then grow: the columns must
-;;; stay below 2^256, which they do by a wide margin here (operands' limbs are below 2^112 at most, and a column
-;;; is 5 products, most of them times 16). The bounds of every operand were followed when this was written, from
-;;; carried limbs at the entry of each routine; units/test_p521_field.py runs the routines on elements whose
-;;; limbs are at those bounds.
+;;; it is loaded, and what is to be added to a product is added to its columns before they are carried. A
+;;; difference a - b is a + 2^k p - b, with 2^k p written in limbs that are each at least those of b (M << k four
+;;; times and M4 << k), so that no limb goes below zero. The limbs then grow: the columns must stay below 2^256,
+;;; which they do by a wide margin (no word of a routine is above 2^220).
+;;;
+;;; What a caller must give: elements with carried limbs. One exception is used, by src/P521H.eas: the y of the
+;;; point, or of the other point, may be 2 p - y limb by limb, limbs of up to 2 M (2 M4 for the last). The
+;;; difference R = S2 + 2 p - S1 of an addition then has nothing to spare (2 M less a limb of 2 M is zero): a limb
+;;; of y above 2 M would make it borrow. The audit of 2026-12-24 followed the intervals of every word of every
+;;; routine in the assembled code, from what each caller of src/P521.eas and src/P521H.eas gives: no sum or
+;;; product leaves a word, no difference borrows, and every element left is carried.
+;;; units/test_p521_field.py runs the routines on elements whose limbs are at those bounds.
 ;;;
 ;;; The points. A point is (X, Y, Z) in Jacobian coordinates, x = X / Z^2 and y = Y / Z^3, at RX, RY, RZ; the
 ;;; point at infinity is not three elements but the word at INF, which is 1 when the point is that one (RX, RY,

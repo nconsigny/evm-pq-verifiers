@@ -195,6 +195,18 @@ def compared(args):
             name, bit, at, "not found" if found[at] else "found, and is not compared")
         key = ("before the junctions" if at < sigb else "the junctions" if at < sigb + mj.BYTES else "what was computed", found[at])
         tally[key] = tally.get(key, 0) + 1
+    # Two bits at a time, the same bit of the same lane in two rows of the junctions: the differences of the words are
+    # gathered into one, and where they were gathered by `xor` and not by `or` these two would cancel (a program so
+    # changed passed the single bits: audit of 2026-12-24).
+    for _ in range(60 if worker == 0 else 0):
+        i, j = rng.sample(range(25), 2)
+        k, bit = rng.randrange(24), rng.randrange(8)
+        other = bytearray(data)
+        other[sigb + 24 * i + k] ^= 1 << bit
+        other[sigb + 24 * j + k] ^= 1 << bit
+        out, gas = pq.run(code, bytes(other))
+        assert out is not None and int(out, 16) != 0, "%s: the bit %d of the byte %d of the rows %d and %d of the junctions, changed together, is not found" % (name, bit, k, i, j)
+        tally[("two rows of the junctions, the same bit", True)] = tally.get(("two rows of the junctions, the same bit", True), 0) + 1
     return name, tally
 
 

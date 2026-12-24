@@ -1,17 +1,24 @@
-"""Why src/lib/Keccak1x.eas no longer writes zeros at 88 and 504 (2026-12-23).
+"""Why src/lib/Keccak1x.eas no longer writes zeros at 88 and 504 (2026-12-23; corrected by the audit of 2026-12-24).
 
 The helper that the routine is ported from zeroed two ranges of its working memory in the first round, the state being
-at 0. Here they were written at the addresses 88 and 504 wherever KECCAK_A is. This builds units/Keccak1x.eas with the
-state at 0x60 and at 0, the writes copying bytes of the input in the place of the zeros, and runs it on random states
-against ref/keccak.py:
+at 0. Here they were written at the addresses 88 and 504 wherever KECCAK_A is. This builds units/Keccak1x.eas as it was
+(commit 5de9986) with the state at 0x60, at 0x40 (where FN-DSA has it) and at 0 (where the ML-DSA X programs have it),
+the two writes copying bytes of the input in the place of the zeros, and runs it on random states against ref/keccak.py:
 
-  - random bytes in the places of the lanes (the low 8 bytes of a word of the state) of those ranges, zeros above them:
-    the permutation is right. So no lane of those ranges is read after the writes before a store covers it.
-  - random bytes in all of those ranges: it is wrong. What is read there is the 24 bytes above a lane, which the
-    routine's contract already makes zero (a word of the state is its lane and zeros, before the routine and after).
+  - random bytes in the places of the lanes (the low 8 bytes of a word of the state) of those ranges, zeros above
+    them: every word of the result is right, at the three places. No lane of the ranges is read after the writes
+    before a store covers it.
+  - random bytes in all of the ranges. With the state at 0x60 or 0x40 the 25 lanes are still right: no byte of the
+    ranges is read before it is written again, and what differs is only that the random bytes are left above some
+    lanes of the words returned, which the routine never writes (words 3, 5, 8, 16, 18, parts of 20 and 23). With
+    the state at 0 the lanes are wrong: the 24 bytes above the lane 24 are read.
 
-So the writes give nothing that the contract does not, wherever the state is, and the routine without them is right
-for every state that keeps the contract (units/test_keccak1x.py, with any bytes in the 64 bytes above the state).
+So what the writes gave is zeros in the 24 bytes above some lanes, at the exit and, with the state at 0, at one read:
+bytes that the routine's contract already makes zero (a word of the state is its lane and zeros, before the routine
+and after), and that the routine never writes. Without the writes the routine is right for every state that keeps the
+contract, and a caller that breaks it (a byte left above a lane) gets wrong permutations from then on, where the old
+routine cleared some of those bytes at each call. The callers were checked on that in the audit of 2026-12-24: FN-DSA
+(43,863 inputs through a routine that fails if a word reaches 2^64: never) and the ML-DSA X programs (2,731 calls).
 
     python3 research/yul/keccak1x_zeros.py"""
 import os, random, re, subprocess, sys, tempfile
@@ -54,13 +61,21 @@ def image(at, rng, lanes_only):
 
 if __name__ == "__main__":
     rng = random.Random(1223)
-    for at in (0x60, 0):
+    seen = {}
+    for at in (0x60, 0x40, 0):
         code = build(at)
         for lanes_only in (True, False):
-            right = 0
+            words = lanes = 0
             for _ in range(40):
                 state = [rng.getrandbits(64) for _ in range(25)]
                 data = b"".join(v.to_bytes(32, "big") for v in state) + (1).to_bytes(32, "big") + rng.randbytes(864) + image(at, rng, lanes_only)
                 out, _ = pq.run(code, data)
-                right += out == "0x" + b"".join(v.to_bytes(32, "big") for v in keccak.f1600(state)).hex()
-            print("state at %#5x, random bytes %-36s %2d of 40 permutations right" % (at, "in the lanes of the ranges only:" if lanes_only else "in all of the ranges:", right))
+                want = keccak.f1600(state)
+                got = [int(out[2 + 64 * i:66 + 64 * i], 16) for i in range(25)]
+                words += got == want
+                lanes += [g & (2**64 - 1) for g in got] == want
+            seen[at, lanes_only] = (words, lanes)
+            print("state at %#5x, random bytes %-34s the 25 lanes right in %2d of 40, the 25 words whole in %2d" % (
+                at, "in the lanes of the ranges only:" if lanes_only else "in all of the ranges:", lanes, words))
+    assert all(seen[at, True] == (40, 40) for at in (0x60, 0x40, 0)), "a lane of the ranges is read before it is written"
+    assert seen[0x60, False][1] == seen[0x40, False][1] == 40 and seen[0, False][1] < 40

@@ -19,7 +19,7 @@
 ;;; The verification is lib/MLDSAKCore.eas's, with the kernels of MLDSA65K.eas at the same addresses; the reading
 ;;; of the key is lib/MLDSAKeyPacked.eas's: for each row, t1 is unpacked and MLDSAForward.eas transforms it (6
 ;;; more calls of that kernel), and the row of A is unpacked, to where the kernel of the rows reads them. If a
-;;; kernel is not deployed, or a call of it runs out of gas, the call of this program reverts. About 804,300 gas
+;;; kernel is not deployed, or a call of it runs out of gas, the call of this program fails with no data. About 804,300 gas
 ;;; for a message of 32 bytes, the kernels' accounts being cold (MLDSA65K.eas: 603,800). Where calldata has a
 ;;; floor of 64 gas a byte (research/CLAIMS.md, C5), a transaction that calls this program pays the floor,
 ;;; 1,768,920 for a message of 32 bytes (15,000 and 64 for each of the 27,405 bytes of its input), where one that

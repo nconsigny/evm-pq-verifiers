@@ -106,13 +106,19 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
   units/fuzz_slhdsa2.py compares SLHDSA128s2, SLHDSA128s, the reference and Parallax's runtime on thousands of
   tampered inputs; units/slhdsa2_comments.py has geas check every stack comment.
 - **The SHA-256 precompile.** The SLH-DSA programs and SHRINCS call SHA-256 at address 2. Each answers 1 only if
-  its last call returned the 32 bytes of a hash: on a chain where address 2 has no code, every call would
-  succeed and compute nothing, and the signature is refused. If a call that hashes the message fails for want of gas, the
-  program executes INVALID: the call fails with no data, and gives no answer. Until 2026-12-23 SLHDSA128s, SLHDSA192s and
+  its last call returned a hash (the test is the bit 5 of the size returned, which 32 bytes set: 32 to 63 bytes
+  pass it): on a chain where address 2 has no code, every call would succeed and compute nothing, and the
+  signature is refused. If a call that hashes the message fails for want of gas, SLHDSA128s and SHRINCS execute
+  INVALID, and SLHDSA128s2 and SLHDSA128s2I go on with the 64th of the gas that is left, which does not reach
+  their end: the call fails with no data, and gives no answer, at every gas limit that a chain has (111,673 limits tried on the five programs in the audit of
+  2026-12-24). Two cases that no chain reaches do refuse a valid signature: as the 1025th call of a stack, where
+  every call fails (SLHDSA192s, SLHDSA128s2, SLHDSA128s2I; that takes about 4 x 10^12 gas at the first call), and
+  SLHDSA128s2 on a message of 100 MB at one gas limit near 19 x 10^9. Until 2026-12-23 SLHDSA128s, SLHDSA192s and
   SHRINCS did neither: with no code at address 2 SLHDSA128s accepted a signature of zeros and SLHDSA192s a
   forgery made from one valid signature, and SLHDSA128s answered 0 to a valid signature of a 65,536-byte message
-  at gas limits from 37,250 to 46,075 (findings of the audit; units/test_slhdsa_env.py runs both cases on the
-  five programs). The first deployments of SLHDSA128s and SHRINCS (Deployments, "earlier code") are that code.
+  at gas limits from 37,250 to 46,075 (findings of the audit; units/test_slhdsa_env.py runs the first case on
+  the five programs, with a forgery for each core, and the second on the four that call the precompile for the
+  message, SHRINCS on both its paths). The first deployments of SLHDSA128s and SHRINCS (Deployments, "earlier code") are that code.
 - **FN-DSA** is not a standard yet: FIPS 206 is not published. The verifiers match Thomas Pornin's fn-dsa
   (github.com/pornin/rust-fn-dsa, commit 0629bb1, v0.4.0; raw message, empty context), which differs from
   round-3 Falcon. They must be checked again when FIPS 206 is published.
@@ -373,6 +379,34 @@ scripts.
 - Wordings that claimed more than this were corrected, in this file, in research/ and in the headers of the
   programs. None of this is a proof: agreement on every input tested, and the arguments the sources give.
 
+## The audit of 2026-12-24
+
+Before publication, of what had changed since the audit above (the field of P-521, the rounds of SHA-512, the
+transforms of FN-DSA, z written at `msize` in the J programs, Keccak1x without its writes of zeros, and the
+refusals by a revert), by four reviewers who did not write the changes, each with one family, and a static
+reading of every code. research/CLAIMS.md C33 has the counts.
+
+- **No input was found on which a program accepts what it must not, refuses a valid signature, or differs from
+  its reference or from its code before the changes**: about 48,000 differential inputs on FN-DSA, 90,000 on
+  ML-DSA, 20,000 on the hash-based programs and 9,600 on P-521, with the outside vectors of the first audit run
+  again on every family.
+- **Proved on the assembled codes, not tested**: SHA-512's routine stores, bit for bit, the words of FIPS 180-4
+  for every state and block (a symbolic execution of its 6,361 instructions); no sum or product of the P-521
+  routines leaves a word and no difference borrows, for what their callers give (intervals; the largest word has
+  220 bits); the J programs' memory ends at ZS before z is decoded, on every input; and, for the 60 verifiers, a
+  call that succeeds has returned the word 1 (units/test_endings.py).
+- **Tests that could not fail were found and made to**: units/test_slhdsa_env.py had no forgery and no stateless
+  signature for SHRINCS, units/test_refusals.py did not reach SHRINCS's stateless path, units/test_p521_field.py
+  passed on 77 programs with one instruction of a test of zero changed, and units/test_mldsa_j.py on a program
+  that gathers the differences of the junctions by `xor`. Each now fails on the wrong programs that the reviewers
+  built. The codes of src/ were right in every case.
+- **Statements corrected**: a valid signature is refused in two cases that no chain reaches ("The SHA-256
+  precompile", above); the reason given for the writes of zeros of Keccak1x (research/yul/keccak1x_zeros.py);
+  gas figures and wordings of headers that were those of before the changes.
+- Not covered: the Yul programs of yul/ (a measure, with no review of their own), the deployed codes, and a
+  second reading of the reviewers' own checkers. None of this is a proof of the verifiers: the proofs above are
+  of the properties they state.
+
 ## Tests
 
 Beyond `tools/pq.py test` (the vectors: official ones where they fit the call, signatures of reference
@@ -388,6 +422,7 @@ implementations, and negatives that each fail one check):
     python3 units/slhdsa_comments.py                # the stack comments geas does not follow alone
     .venv/bin/python units/test_slhdsa_env.py       # SLH-DSA and SHRINCS without the precompile, and under a gas limit
     python3 units/test_refusals.py                   # every verifier: the call fails on what holds no signature, a proof frame's input among them
+    python3 units/test_endings.py                    # every verifier, in its code: a call that succeeds has returned the word 1, on any input
     python3 units/test_p521_field.py; .venv/bin/python units/fuzz_p521.py
     python3 units/test_p521h.py                     # P521H: P521's vectors with hints, a fuzz against ref/p521h.py, the routines at their bounds, programs less one test
     python3 units/p521h_gas.py                      # P521H: the execution by part, what a transaction pays by tail

@@ -24,7 +24,7 @@
 ;;; The verification is lib/MLDSAKCore.eas's and lib/MLDSAHCore.eas's, with the kernels of MLDSA65K2.eas at the same
 ;;; addresses (lib/MLDSAKernels2.eas); the reading of the key is lib/MLDSAKeyCode.eas's: the length of each code is
 ;;; tested, and the key is copied row by row, from the code to where the kernel of the rows reads it. If a kernel is
-;;; not deployed, or a call of it runs out of gas, the call of this program reverts. About 430,400 gas for a message
+;;; not deployed, or a call of it runs out of gas, the call of this program fails with no data. About 430,400 gas for a message
 ;;; of 32 bytes, the accounts of the kernels and of the key being cold (MLDSA65HC.eas: 473,700). Where calldata has a
 ;;; floor of 64 gas a byte (research/CLAIMS.md, C5), a transaction that calls this program pays what it executes:
 ;;; about 504,700 by that rule with go-ethereum's count of the execution, and 507,800 as Sepolia and hegota-devnet-0

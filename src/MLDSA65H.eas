@@ -13,7 +13,7 @@
 ;;; The verification is that of MLDSA65K.eas (lib/MLDSAKCore.eas), with the same two kernels at the same
 ;;; addresses, MLDSAForward.eas and MLDSA65Matrix.eas; its hashing is lib/MLDSAHCore.eas's: one permutation of
 ;;; four states where MLDSA65K.eas has nine of one. If a kernel is not deployed, or a call of it runs out of gas,
-;;; the call of this program reverts. About 467,100 gas for a message of 32 bytes, the kernels' accounts being cold
+;;; the call of this program fails with no data. About 467,100 gas for a message of 32 bytes, the kernels' accounts being cold
 ;;; (MLDSA65K.eas: 603,800), and the 5,600 of the hint's calldata. This file is the parameters of the set.
 
 #pragma target "cancun"

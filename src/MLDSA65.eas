@@ -3,7 +3,7 @@
 ;;;
 ;;; The input is pk || sig || M: a public key of 1952 bytes, a signature of 3309 bytes, and the message, which
 ;;; is the rest. The output is one word: 1 if sig is a signature of M for pk (ML-DSA.Verify with an empty
-;;; context), 0 if not. lib/MLDSACore.eas is the verification, and says how it is done.
+;;; context); if not, the call reverts, with the word 0. lib/MLDSACore.eas is the verification, and says how it is done.
 
 #pragma target "cancun"
 

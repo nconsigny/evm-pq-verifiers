@@ -17,7 +17,7 @@
 ;;; lib/MLDSAExpand.eas is the computation (ExpandA with RejNTTPoly on SHAKE128, tr on SHAKE256, both on
 ;;; lib/Keccak4y.eas) and lib/MLDSAExpandKey2.eas what the key has for each polynomial. The elements of t1 are those
 ;;; that the kernel MLDSAForward2.eas returns, at the address below, which tools/kernels.py computes from its code:
-;;; if it is not there, or its call fails, the call of this program reverts. It executes about 1,800,100 and
+;;; if it is not there, or its call fails, the call of this program fails with no data. It executes about 1,800,100 and
 ;;; 1,800,200 gas for the two first chunks, 1,640,200 for the last and 4,765,100 for the whole key, the account of
 ;;; the kernel being cold where it is called (units/test_mldsa_expand.py: 304 keys). This file is the parameters of
 ;;; the set.

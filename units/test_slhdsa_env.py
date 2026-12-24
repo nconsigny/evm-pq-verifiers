@@ -7,18 +7,22 @@ SHA-256 precompile is not there, and the caller chooses the gas. Two findings of
      The answer must then never be 1: each program requires that its last call returned the 32 bytes of a hash.
      Before that test was added, SLHDSA128s accepted a signature of zeros whose one chain value was PK.root, and
      SLHDSA192s a forgery made from one valid signature (units/data/*_forged_without_precompile.hex, found by the
-     audit). Each program is run in a copy of its bytes in which every PUSH1 2 that names the precompile names
+     audit). SHRINCS's stateless path had the same fault, and its forgery is the same kind (the byte 255, zeros, and
+     sl_root as the last chain value of the top layer; added by the audit of 2026-12-24, which found that this test
+     passed on a SHRINCS without the fix). Each program is run in a copy of its bytes in which every PUSH1 2 that names the precompile names
      0x42 instead, with 0x42 an empty account, then an account that reverts.
 
   2. The calls that hash the message are priced by its length. When one fails for want of gas, the program must
      fail, not answer 0: otherwise a caller who chooses the gas limit has a valid signature answered 0. Before,
      SLHDSA128s answered 0 to a valid signature of a 65,536-byte message at gas limits from 37,250 to 46,075, and
      SHRINCS to a stateful one at limits from 37,525 to 46,300. A valid signature of such a message is run on
-     SLHDSA128s, SLHDSA128s2 and SHRINCS at every limit from 25,000 to 60,000 by steps of 25.
+     SLHDSA128s, SLHDSA128s2, SLHDSA128s2I and SHRINCS, a stateful signature and a stateless one, at every limit from
+     25,000 to 60,000 by steps of 25. (SLHDSA192s hashes the message in its own code, with no call.)
 
     .venv/bin/python units/test_slhdsa_env.py        (needs the package slh-dsa, as ref/slhdsa_vectors.py)
 """
 
+import concurrent.futures
 import hashlib
 import os
 import sys
@@ -86,7 +90,7 @@ def without_precompile():
         print("%-14s %2d places of the precompile; %3d valid vectors, with no code there and with a revert: never 1"
               % (name, len(places), len(valid)))
     forged = [("SLHDSA128s", "slhdsa128s_forged_without_precompile.hex"), ("SLHDSA128s2", "slhdsa128s_forged_without_precompile.hex"),
-              ("SLHDSA192s", "slhdsa192s_forged_without_precompile.hex")]
+              ("SLHDSA192s", "slhdsa192s_forged_without_precompile.hex"), ("SHRINCS", "shrincs_forged_without_precompile.hex")]
     for name, file in forged:
         data = bytes.fromhex(open(os.path.join(ROOT, "units", "data", file)).read().strip())
         assert pq.run(pq.code_of(name), data)[0] == pq.REFUSED, "not a signature with the precompile"
@@ -99,7 +103,8 @@ def without_precompile():
 
 
 def long_inputs():
-    """A valid signature of a 65,536-byte message for SLHDSA128s (and SLHDSA128s2), and a stateful one for SHRINCS."""
+    """A valid signature of a 65,536-byte message for SLHDSA128s (and SLHDSA128s2, and SLHDSA128s2I with the two bytes
+    of M' before the message), and for SHRINCS a stateful one and a stateless one (by the BIP's implementation)."""
     import shrincs
     import shrincs_vectors
     par, package = slhdsa_vectors.SETS["SLHDSA128s"]
@@ -110,22 +115,26 @@ def long_inputs():
     spk, key = shrincs_vectors.path_key("units/test_slhdsa_env.py", shrincs.HEIGHT - 1, 0)
     ssig = shrincs_vectors.path_sign(key, msg)
     assert shrincs.verify(spk, ssig, msg)
-    return {"SLHDSA128s": pk + sig + msg, "SLHDSA128s2": pk + sig + msg, "SHRINCS": spk + ssig + msg}
+    impl = shrincs_vectors.bip()
+    sk, lpk = impl.shrincs_keygen(hashlib.shake_256(b"units/test_slhdsa_env.py").digest(48), bytes([0, 3]))
+    lsig = impl.shrincs_sign(msg, b"", sk, None, None)
+    assert lsig[0] == 255 and shrincs.verify(lpk, lsig, msg)
+    return [("SLHDSA128s", pk + sig + msg), ("SLHDSA128s2", pk + sig + msg), ("SLHDSA128s2I", pk + sig + b"\x00\x00" + msg),
+            ("SHRINCS", spk + ssig + msg), ("SHRINCS", lpk + lsig + msg)]
 
 
 def gas_limits():
-    for name, data in long_inputs().items():
+    for name, data in long_inputs():
         code = pq.code_of(name)
         out, need = pq.run(code, data)
         assert out == pq.ONE, name
-        answered = 0
-        for gas in range(25000, 60001, 25):
-            out = pq.run_at(HERE, data, {HERE: code}, gas=gas)[0]
-            assert out is None or out == pq.ONE, "%s answers %s to a valid signature at a gas limit of %d" % (name, out, gas)
-            answered += out is not None
-        assert answered == 0, name
-        print("%-14s a valid signature of 65,536 bytes: no answer at the 1,401 limits from 25,000 to 60,000 (it takes %d)"
-              % (name, need))
+        limits = range(25000, 60001, 25)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            outs = list(pool.map(lambda gas: pq.run_at(HERE, data, {HERE: code}, gas=gas)[0], limits))
+        for gas, out in zip(limits, outs):
+            assert out is None, "%s answers %s to a valid signature at a gas limit of %d" % (name, out, gas)
+        print("%-14s a valid %s of 65,536 bytes: no answer at the 1,401 limits from 25,000 to 60,000 (it takes %d)"
+              % (name, "stateless signature" if name == "SHRINCS" and data[48] == 255 else "stateful signature" if name == "SHRINCS" else "signature", need))
 
 
 if __name__ == "__main__":

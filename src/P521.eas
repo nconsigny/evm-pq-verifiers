@@ -359,8 +359,6 @@ product:                                ; []
     mstore                              ; []
 }
 
-;;; dst = src^2 mod n, integers of 66 bytes: the lengths, the exponent 2 and n are at MX already, the base goes
-;;; there, and MODEXP writes the square. ok stays 1 if the call succeeds and returns 66 bytes.
 ;;; The additions of a bit, after its doubling: the multiple of G that the digit of u1 says, if any, then that of
 ;;; Q. The stack is [i], i being twice the bit plus two, and stays. The two digits of the bit are two bytes that
 ;;; one word gives: most bits have neither.
@@ -482,6 +480,8 @@ noQ:                                    ; [d, i]
 addedQ:                                 ; [i]
 }
 
+;;; dst = src^2 mod n, integers of 66 bytes: the lengths, the exponent 2 and n are at MX already, the base goes
+;;; there, and MODEXP writes the square. ok stays 1 if the call succeeds and returns 66 bytes.
 #define %SquareModN(dst, src) {         ; [ok]
     push 66                             ; [66, ok]
     push $src + 30                      ; [$src + 30, 66, ok]
@@ -901,8 +901,8 @@ fromInf:                                ; [i]
     jump @summed                        ; [i]
 bit:                                    ; [i]
     ;; the sum is a point, doubled. (If a sum of opposite points has made it the point at infinity since, INF is
-    ;; 1: the doubling of the old point is of no use and does no harm, since the next addition starts from the
-    ;; other point and the last test refuses INF.)
+    ;; 1 and RX, RY, RZ hold what that addition left, carried elements that are no point: doubling them is of no
+    ;; use and does no harm, since the next addition starts from the other point and the last test refuses INF.)
     %P521DoubleInline                   ; [i]
     %Digits                             ; [i]
 point:                                  ; [i]

@@ -5,7 +5,7 @@ the two sources (the table of G, the limbs of b, p - n, n).
 
     python3 units/test_p521_field.py [cases]
 """
-import os, random, re, sys
+import collections, os, random, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "ref")]
 import pq, p521 as c
@@ -178,6 +178,109 @@ def test_is_zero(cases):
     return gas
 
 
+def forms(low, high, multiples, moves):
+    """Limbs D, each between `low` and `high` of its place, of a number that is zero modulo p in half of the cases: a
+    multiple of p limb by limb, then amounts moved from a limb to the next one down (one unit of a limb is 2^105 of the
+    one below, and 2^101 units of the last are one of the first, 2^521 being 1), so that the carries of the test meet
+    limbs of every shape; and, for the other half, a small number added to one limb or taken from it, at its low bits
+    or at the bits where a limb ends and a carry starts. Whether the number is zero modulo p is for the caller to
+    compute."""
+    while True:
+        k = rng.choice(multiples)
+        d = [k * x for x in limbs(P)]
+        for _ in range(rng.randrange(moves + 1)):
+            i, a = rng.randrange(5), rng.choice((1, -1, 2, -2, 3, rng.randrange(1, 1 << rng.randrange(1, 60))))
+            if i < 4:
+                d[i + 1] -= a
+                d[i] += a << 105
+            else:
+                d[4] -= a << 101
+                d[0] += a
+        if rng.random() < 0.5:
+            near = (0, 0, 0, 0, 0, 1, 1, 2, 3, 99, 100, 101, 102, 103, 104, 105, 106, rng.randrange(105))   # low bits, and where a limb or a carry ends
+            d[rng.randrange(5)] += rng.choice((1, -1, 2, -2, 3, -3, 5, 7)) << rng.choice(near)
+        if all(l <= x <= h for l, x, h in zip(low, d, high)):
+            return d
+
+
+def test_zero_tests(cases):
+    """The three tests of zero: IsZero, the test of H in AddCore and that of R in AddSameX, which are copies of it on
+    the stack. The unit tests above give the two inline ones only differences that are exactly 2 p limb by limb or
+    random, and programs with one instruction of those tests changed passed them (audit of 2026-12-24). Here each gets
+    the `forms` above. For the inline ones the point has z = 1, so that H = x2 + 2 p - X and R = y2 + 2 p - Y limb by
+    limb, and X, Y are chosen, within what a caller may give, to make H and R the forms wanted; the points are not on
+    the curve, and what the routine leaves is compared with the formulas, which are polynomials."""
+    import concurrent.futures
+    two_p, top_ = [2 * x for x in limbs(P)], CARRIED
+    low, high = [t - c for t, c in zip(two_p, top_)], [3 * x for x in limbs(P)]       # what x2 + 2 p - X can be
+    jobs, pairs = [], []
+    for t in range(6 * cases):
+        # H is zero modulo p in two cases of three, so that the test of R is reached; R in one of two of those
+        h = forms(low, high, (1, 2, 3), 4)
+        while t % 3 == 0 and value(h) % P:
+            h = forms(low, high, (1, 2, 3), 4)
+        r = forms(low, high, (1, 2, 3), 4)
+        pairs.append((h, r))
+    # and every multiple of p limb by limb with a few units added to one limb or taken from it, or one bit where a
+    # limb ends, as H and as R: the carry into a limb then meets the low bits of that limb, and each bit of the
+    # constants of the test is the one that decides
+    for k in (1, 2, 3):
+        for i in range(5):
+            for s in (0, 1, -1, 2, -2, 3, -3) + tuple(sign << e for e in (1, 99, 100, 101, 102, 103, 104) for sign in (1, -1)):
+                d = [k * x + s * (j == i) for j, x in enumerate(limbs(P))]
+                if all(l <= x <= h_ for l, x, h_ in zip(low, d, high)):
+                    pairs += [(d, forms(low, high, (1, 2, 3), 4)), (two_p, d)]
+    for h, r in pairs:
+        point = {}
+        for d, own, other in ((h, "RX", "RX2"), (r, "RY", "RY2")):
+            own_l, other_l = [], []
+            for i in range(5):
+                least, most = max(0, two_p[i] - d[i]), min(top_[i], 3 * limbs(P)[i] - d[i])     # other = d - 2 p + own is 0 .. M
+                x = rng.choice((least, most, rng.randrange(least, most + 1)))
+                own_l.append(x)
+                other_l.append(d[i] - two_p[i] + x)
+            point[own], point[other] = own_l, other_l
+        point["RZ"] = [1, 0, 0, 0, 0]
+        jobs.append((MIXED, point, h, r))
+    wide = [(1 << 200) - 1] * 5
+    for t in range(3 * cases):
+        d = forms([0] * 5, wide, (0, 1, 2, 3, 16, rng.randrange(1 << 80)), 6) if t % 3 else forms([0] * 5, [1 << 108] * 5, (0, 1, 2, 3), 6)
+        jobs.append((ISZERO, {"RD": d}, d, None))
+    for i in range(5):                      # one limb alone, and the limbs of p with one of them changed
+        for v in (1, 2, 1 << 100, 1 << 104, M, M + 1, 1 << 106):
+            jobs.append((ISZERO, {"RD": [v * (j == i) for j in range(5)]}, [v * (j == i) for j in range(5)], None))
+        for v in (-1, 1, 2, -(1 << 100), 1 << 100, 1 << 104):
+            d = [x + v * (j == i) for j, x in enumerate(limbs(P))]
+            jobs.append((ISZERO, {"RD": d}, d, None))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        answers = list(pool.map(lambda job: run(job[0], job[1]), jobs))
+    count = collections.Counter()
+    for (which, regs, h, r), (word, inf, got, _) in zip(jobs, answers):
+        if which == ISZERO:
+            assert word == (value(h) % P == 0), ("IsZero", h)
+            count["IsZero, zero" if word else "IsZero, not zero"] += 1
+            continue
+        x, y, x2, y2 = (value(regs[n]) for n in ("RX", "RY", "RX2", "RY2"))
+        assert (x2 - x - value(h)) % P == 0 and (y2 - y - value(r)) % P == 0
+        hv, rv = (x2 - x) % P, (y2 - y) % P
+        if hv:                              # the addition: Z' = H, since ZF = Z = 1
+            x3 = rv * rv - hv**3 - 2 * x * hv * hv
+            want = (x3, rv * (x * hv * hv - x3) - y * hv**3, hv)
+            count["H not zero"] += 1
+        elif rv:                            # opposite points
+            assert inf == 1, ("H zero, R not", h, r)
+            count["H zero, R not"] += 1
+            continue
+        else:                               # the same point: its double
+            t3 = 3 * (x - 1) * (x + 1)
+            x3 = t3 * t3 - 8 * x * y * y
+            want = (x3, t3 * (4 * x * y * y - x3) - 8 * y**4, 2 * y)
+            count["H zero, R zero"] += 1
+        assert inf == 0 and all(carried(got[n]) for n in ("RX", "RY", "RZ")), (h, r)
+        assert all((value(got[n]) - w) % P == 0 for n, w in zip(("RX", "RY", "RZ"), want)), (h, r)
+    return ", ".join("%s %d" % kv for kv in sorted(count.items()))
+
+
 def test_constants():
     field = open(os.path.join(ROOT, "src", "lib", "P521Field.eas")).read()
     program = open(os.path.join(ROOT, "src", "P521.eas")).read()
@@ -205,3 +308,4 @@ if __name__ == "__main__":
     print("AddMixed: %d cases, gas %s" % (cases, test_add(cases, False)))
     print("AddFull: %d cases, gas %s" % (cases, test_add(cases, True)))
     print("IsZero: %d cases, gas %s" % (cases, test_is_zero(cases)))
+    print("the three tests of zero, on zeros and near zeros in many limb forms: %s" % test_zero_tests(cases))

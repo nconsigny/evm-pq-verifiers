@@ -83,10 +83,10 @@
 ;;; kernel's code and of nothing else (tools/kernels.py computes it, and fails if a verifier's source has
 ;;; another). So a verifier is bound to the code of its kernels on every chain, and a kernel is built before the
 ;;; verifier that names it. If a call of a kernel does not succeed, or does not return what it must (PLACE
-;;; bytes, W1ROW bytes), the verifier reverts: it has no answer. That is the case when the kernel is not
-;;; deployed, and when the call was given too little gas for the kernel to end (a call that reverts cannot be
-;;; taken for the answer 0 of a signature that is not one). In no case does a kernel that did not run lead to
-;;; the answer 1.
+;;; bytes, W1ROW bytes), the verifier reverts with no data: it has no answer. That is the case when the kernel is
+;;; not deployed, and when the call was given too little gas for the kernel to end. (What is not a signature is
+;;; a revert too, with the word 0 as its data: the data tells the two apart.) In no case does a kernel that did
+;;; not run lead to the answer 1.
 ;;;
 ;;; What the kernels are given, whatever the input is. A kernel of the transforms asks lanes below 2 Q, which
 ;;; is 16,760,834. For z this program writes Q + GAMMA1 - f for a field f of ZBITS bits of the signature,

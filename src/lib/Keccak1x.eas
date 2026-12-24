@@ -14,7 +14,7 @@
 ;;;     KECCAK_A     864 bytes: the state in the first 800, which the routine also works in, and 64 more
 ;;;     KECCAK_RC    736 bytes: the constants of the rounds 1 to 23
 ;;;
-;;; The routine takes about 22,600 gas.
+;;; The routine takes about 22,100 gas (22,065 from its label to its return, as FN-DSA calls it).
 ;;;
 ;;; The instructions of %Keccak1Entry, %Keccak1Round and %Keccak1Exit are those of the Keccak-f[1600] helper of
 ;;; ZKNoxHQ/ETHDILITHIUM (pythonref/gen_f1600_170.py, branch perf/dot-kernels, commit 3c8a728), which unrolls the
@@ -71,7 +71,7 @@
 }
 
 ;;; The permutation of the state at KECCAK_A, the round placed three times: the round 1 reads its constant at
-;;; KECCAK_RC, then eleven times two rounds read theirs at p and after p. About 22,150 gas, 4,750 bytes of code.
+;;; KECCAK_RC, then eleven times two rounds read theirs at p and after p. About 22,100 gas, 4,700 bytes of code.
 #define %Keccak1Routine {                   ; [back]
 Keccak1F:                                   ; [back]
     push KECCAK_RC + 32                     ; [p, back]
@@ -128,7 +128,7 @@ Keccak1Rounds:                              ; [s6, s5, s4, s3, s2, s1, s0, p, ba
     jump                                    ; []
 }
 
-;;; The first round, from the state in memory: leaves the seven words, and the zeros of the working memory.
+;;; The first round, from the state in memory: leaves the seven words.
 #define %Keccak1Entry {                     ; [p, back]
     push 0                                  ; [k, p, back]
     push KECCAK_A + 800                     ; [at, k, p, back]

@@ -16,7 +16,7 @@
 ;;;
 ;;; The permutations are in its own code, by lib/MLDSAJHashFour.eas: two calls of four states (lib/Keccak4y.eas),
 ;;; and none of a state alone but for a second block of SHAKE256(c~), which the same routine does. The kernels
-;;; are those of MLDSA44JC2.eas, at the same addresses. About 359,700 gas, every account cold, where
+;;; are those of MLDSA44JC2.eas, at the same addresses. About 357,300 gas, every account cold, where
 ;;; MLDSA44JC2.eas takes 382,200 for a message of 32 bytes (units/mldsa_2_gas.py): the permutation of the state
 ;;; of mu and what absorbs tr and the message are what is saved. This file is the parameters of the set.
 

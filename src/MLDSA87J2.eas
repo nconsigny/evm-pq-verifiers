@@ -6,7 +6,7 @@
 ;;; answer is the word 1 if sig is a signature of M (FIPS 204, ML-DSA.Verify, empty context) for the key that
 ;;; xpk is the expansion of and the junctions are those of that key, signature and message; a revert with the
 ;;; word 0 if not. For every public key pk, the program on expand(pk) || sig || junctions || M answers as
-;;; ML-DSA.Verify does on pk, sig and M when the junctions are the ones that `junctions` computes, and 0 for any
+;;; ML-DSA.Verify does on pk, sig and M when the junctions are the ones that `junctions` computes, and refuses any
 ;;; other 600 bytes in their place. Nothing is assumed for that: lib/MLDSAJCore.eas says what the junctions are,
 ;;; three states of the last hash that let the eleven permutations of a verification be done four at a time, and
 ;;; why the answer is Verify's.
@@ -23,7 +23,7 @@
 ;;; routine also permutes one state alone, for about 47,700 gas, when tr || M' is more than one block, once a
 ;;; block but the last, or when SampleInBall reads a second block of SHAKE256(c~): a message of more than 69
 ;;; bytes costs that for each 136 bytes more, where MLDSA87K2.eas spends 21,100. If a kernel is not deployed, or
-;;; a call of it runs out of gas, the call of this program reverts. About 693,500 gas for a message of 32 bytes,
+;;; a call of it runs out of gas, the call of this program fails with no data. About 689,600 gas for a message of 32 bytes,
 ;;; the kernels' accounts being cold: MLDSA87K2.eas takes 785,200, and ZKNox's verifier 863,407 by its own
 ;;; figures (units/mldsa_2_gas.py). Where calldata has a floor of 64 gas a byte (research/CLAIMS.md, C5), a
 ;;; transaction that calls this program pays the floor, 4,683,096 for a message of 32 bytes: the key is in its

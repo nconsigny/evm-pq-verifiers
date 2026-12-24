@@ -20,7 +20,7 @@
 ;;; The verification is lib/MLDSAKCore.eas's and lib/MLDSAHCore.eas's, with the kernels of MLDSA65K.eas at the same
 ;;; addresses; the reading of the key is lib/MLDSAKeyCode.eas's: the length of each code is tested, and the key is
 ;;; copied row by row, from the code to where the kernel of the rows reads it. If a kernel is not deployed, or a
-;;; call of it runs out of gas, the call of this program reverts. About 473,700 gas for a message of 32 bytes, the
+;;; call of it runs out of gas, the call of this program fails with no data. About 473,700 gas for a message of 32 bytes, the
 ;;; accounts of the kernels and of the key being cold (MLDSA65H.eas: 467,100). Where calldata has a floor of 64 gas
 ;;; a byte (research/CLAIMS.md, C5), a transaction that calls this program pays about 548,000, and one that calls
 ;;; MLDSA65H.eas, with the key in its input, 2,691,000 (units/mldsa_c_gas.py). This file is the parameters of the

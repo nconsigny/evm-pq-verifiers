@@ -43,12 +43,14 @@
 ;;; it fails in two cases only: the depth of the calls is 1024, and then every call of this execution fails; or
 ;;; the gas that the call is given, all but one 64th of what is left, is below its price, and then less than 2 gas
 ;;; is left. The program ends with one more call of the precompile, on no bytes, which is tested: it fails at
-;;; depth 1024, and with 2 gas it cannot be paid, so that the execution runs out of gas. Either way no answer is
-;;; given by a run in which a hash was not computed. The answer also takes that this last call returned 32 bytes:
+;;; depth 1024, and with 2 gas it cannot be paid, so that the execution runs out of gas. So a run in which a hash
+;;; failed for want of gas gives no answer. (At the depth 1024, where every call fails, the answer is the refusal:
+;;; a valid signature is refused there. Reaching that depth with the gas of a verification left takes about
+;;; 8 x 10^13 gas at the first call, which no chain has: audit of 2026-12-24.) The answer also takes that this last call returned 32 bytes:
 ;;; were there no precompile at address 2 (an account with no code), every call would succeed and compute nothing,
-;;; and the answer is then 0.
+;;; and the signature is then refused. (The test is the bit 5 of the size returned: 32 to 63 bytes pass it.)
 ;;;
-;;; A verification takes about 8.4 million gas for a short message: 7.7 million are its 379 blocks of SHA-512 (301
+;;; A verification takes about 8.2 million gas for a short message: 7.4 million are its 379 blocks of SHA-512 (301
 ;;; H, 74 in the 8 T, 3 for the digest, 1 for PK.seed), 0.54 million the 2,600 calls of the precompile. It depends
 ;;; on the signature, by the steps of its chains, and on the message: 19,600 gas for each 128 bytes.
 

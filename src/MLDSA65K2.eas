@@ -19,7 +19,7 @@
 ;;; The verification is lib/MLDSAKCore.eas's, with the two kernels of lib/MLDSAKernels2.eas at the addresses below:
 ;;; MLDSAForward2.eas, which stops the transform of FIPS 204 after six of its eight layers, and MLDSA65Matrix2.eas,
 ;;; which multiplies what is left, an element of four coefficients a word. If one of them is not deployed, or a call
-;;; of it runs out of gas, the call of this program reverts. About 560,400 gas for a message of 32 bytes, the
+;;; of it runs out of gas, the call of this program fails with no data. About 560,400 gas for a message of 32 bytes, the
 ;;; kernels' accounts being cold: MLDSA65K.eas takes 603,800, and ZKNox's verifier 618,042 by its own figures
 ;;; (units/mldsa_2_gas.py). Where calldata has a floor of 64 gas a byte (research/CLAIMS.md, C5), a transaction that
 ;;; calls this program pays the floor, 2,667,992 for a message of 32 bytes, as one that calls MLDSA65K.eas does: the

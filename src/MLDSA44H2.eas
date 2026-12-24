@@ -20,7 +20,7 @@
 ;;; The verification is that of MLDSA44K2.eas (lib/MLDSAKCore.eas), with the same two kernels at the same addresses,
 ;;; MLDSAForward2.eas and MLDSA44Matrix3.eas (lib/MLDSAKernels2.eas); its hashing is lib/MLDSAHCore.eas's: one
 ;;; permutation of four states where MLDSA44K2.eas has nine of one. If a kernel is not deployed, or a call of it runs
-;;; out of gas, the call of this program reverts. About 316,500 gas for a message of 32 bytes, the kernels' accounts
+;;; out of gas, the call of this program fails with no data. About 316,500 gas for a message of 32 bytes, the kernels' accounts
 ;;; being cold (MLDSA44H.eas: 364,900; MLDSA44K2.eas: 454,500; ZKNox's verifier, which takes no hint: 517,536 by its
 ;;; own figures), and the 5,900 of the hint's calldata (units/mldsa_2_gas.py). Where calldata has a floor of 64 gas a
 ;;; byte (research/CLAIMS.md, C5), a transaction that calls this program pays the floor, 1,553,304 for a message of

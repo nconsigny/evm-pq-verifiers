@@ -6,7 +6,7 @@
 ;;;     SLHDSA128s2.eas     slh_verify for the empty context string: PREFIX = 2, the message hashed after 0 || 0
 ;;;     SLHDSA128s2I.eas    slh_verify_internal: PREFIX = 0, the message hashed as it is given (it is M')
 ;;;
-;;; The input is pk || sig || msg (32 bytes, 7,856 bytes, the rest) and the output one word, 1 or 0, as for
+;;; The input is pk || sig || msg (32 bytes, 7,856 bytes, the rest) and the output the word 1, or a revert with the word 0, as for
 ;;; SLHDSA128s.eas, the first verifier of this repository, which this one has answered as on every input of the
 ;;; tests (README.md says which).
 ;;;
