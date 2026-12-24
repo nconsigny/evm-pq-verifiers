@@ -9,26 +9,32 @@ of a valid signature, by go-ethereum's `evm run`, as in the rest of the reposito
 computed jump) or where a loop is short, and it is clearly ahead in code size on two programs. The gaps where Yul is ahead
 are mostly choices of arrangement that the geas could copy.
 
+**What the Yul taught is now in the geas** (P-521's arrangement, and the savings of [its section](#savings-ported-to-the-geas)):
+Yul takes from 4.4% less (SHRINCS, which it unrolls) to 4.4% more (SLHDSA128s2), and is ahead on five verifiers of nine,
+by 1.1% at most apart from SHRINCS.
+
 **P521 shows it.** Its arrangement, ported from the Yul into the geas, made the geas 1.0% cheaper than the Yul; with more
 values on the stack, which solc's code does not take as well, 2.5% cheaper, both programs having the same algorithm
 again ([below](#p-521-the-arrangement-of-the-yul-in-the-geas)). The geas is now 10.1% below what it was.
 
 ## Results
 
-The baseline is `src/` at commit 5de9986, except P521 (its section below). A negative number means that Yul is cheaper.
+The geas as it was at commit 5de9986, and as it is now; the Yul as it is now. A negative number means that Yul is cheaper.
 
-| Verifier | geas (gas) | Yul (gas) | Yul against geas | Code, geas / Yul (bytes) |
-|---|---|---|---|---|
-| MLDSA44J2 | 387,039 | 381,348 | −1.47% | 24,329 / 23,004 |
-| MLDSA65J2 | 493,488 | 491,541 | −0.39% | 24,253 / 23,846 |
-| MLDSA87J2 | 711,806 | 705,696 | −0.86% | 21,341 / 20,597 |
-| FNDSA512 | 823,936 | 808,137 | −1.92% | 8,727 / 8,998 |
-| FNDSA1024 | 1,625,897 | 1,591,260 | −2.13% | 9,751 / 10,032 |
-| SLHDSA128s2 | 513,090 | 535,670 | **+4.40%** | 16,498 / 9,788 |
-| SLHDSA192s | 8,590,252 | 8,406,206 | −2.14% | 10,502 / 20,997 |
-| SHRINCS | 111,664 | 106,809 | −4.35% | 1,761 / 10,169 |
-| P521 (now) | 3,668,270 | 3,761,479 | **+2.54%** | 22,862 / 24,119 |
-| P521 at 5de9986 | 4,078,958 | 3,790,316 | −7.08% | 20,624 / 24,219 |
+| Verifier | geas at 5de9986 (gas) | geas now | Yul now | Yul against geas now | Code now, geas / Yul (bytes) |
+|---|---|---|---|---|---|
+| MLDSA44J2 | 387,039 | 384,670 | 381,348 | −0.86% | 24,330 / 23,004 |
+| MLDSA65J2 | 493,488 | 490,659 | 491,541 | +0.18% | 24,254 / 23,846 |
+| MLDSA87J2 | 711,806 | 707,919 | 705,696 | −0.31% | 21,343 / 20,597 |
+| FNDSA512 | 823,936 | 815,222 | 806,981 | −1.01% | 9,092 / 8,984 |
+| FNDSA1024 | 1,625,897 | 1,607,203 | 1,589,098 | −1.13% | 10,116 / 10,018 |
+| SLHDSA128s2 | 513,090 | 513,090 | 535,670 | **+4.40%** | 16,498 / 9,788 |
+| SLHDSA192s | 8,590,252 | 8,349,262 | 8,406,206 | +0.68% | 10,269 / 20,997 |
+| SHRINCS | 111,664 | 111,664 | 106,809 | −4.35% | 1,761 / 10,169 |
+| P521 | 4,078,958 | 3,668,270 | 3,761,479 | **+2.54%** | 22,862 / 24,119 |
+
+At 5de9986 the Yul took 808,137 and 1,591,260 for FN-DSA (it has the lifted Keccak1x, which lost its writes of zeros too)
+and 3,790,316 for P521 (before the loop that both have now).
 
 Each figure is the mean over the valid vectors of `vectors/`. The ML-DSA programs call their kernels, geas kernels for the
 geas program and Yul kernels for the Yul one; the code sizes do not count the kernels.
@@ -40,13 +46,13 @@ geas program and Yul kernels for the Yul one; the code sizes do not count the ke
 | MLDSA65Matrix2 | 40,405 | 40,682 | +0.69% | 20,307 / 24,138 |
 | MLDSA87Matrix3 | 47,625 | 47,541 | −0.18% | 20,777 / 23,502 |
 | KeccakF2 | 20,622 | 20,647 | +0.12% | 22,512 / 22,275 |
-| Keccak1x | 43,603 | 44,426 | +1.89% | 4,716 / 4,770 |
+| Keccak1x | 43,473 | 44,295 | +1.89% | 4,702 / 4,756 |
 | Keccak1y | 42,247 | 43,381 | +2.68% | 5,455 / 5,477 |
 | Keccak4y | 93,286 | 94,561 | +1.37% | 4,331 / 4,435 |
-| Sha512 | 41,048 | 40,107 | −2.29% | 8,638 / 14,290 |
-| FN-DSA-512: hash to a point | 444,210 | 451,509 | +1.64% | |
-| FN-DSA-512: decode the signature | 99,628 | 89,878 | −9.79% | |
-| FN-DSA-512: the product and the norm | 371,204 | 347,942 | −6.27% | |
+| Sha512 | 39,798 | 40,107 | +0.78% | 8,405 / 14,290 |
+| FN-DSA-512: hash to a point | 442,459 | 450,353 | +1.78% | |
+| FN-DSA-512: decode the signature | 99,466 | 89,878 | −9.64% | |
+| FN-DSA-512: the product and the norm | 364,082 | 347,942 | −4.43% | |
 | P-521: multiply | 1,758 | 1,770 | +0.7% | |
 | P-521: double | 5,367 | 5,439 | +1.3% | |
 | P-521: add an affine point | 7,366 | 7,585 | +3.0% | |
@@ -70,12 +76,11 @@ learn from, so the table alone flatters Yul.
 - **SHRINCS (−4.4%): the arrangement.** The Yul is unrolled and the geas has loops. With the geas's loops, the Yul takes
   3.1% more than the geas on stateless signatures (426,793 against 413,903) and 3.5% more on stateful ones (80,197 against
   77,448): `research/yul/shrincs_loops.py`. Unrolling takes the Yul from 3,153 bytes of code to 10,169.
-- **ML-DSA (−0.4% to −1.5%): about even.** With the three savings below in the geas, and geas kernels on both sides, Yul
-  leads by 111, 449 and 1,071 gas, less than 0.2%.
-- **FN-DSA (−2%): about half arrangement.** With the two savings below in the geas, Yul is still 1% cheaper. An automatic
-  search over the order of the instructions found that order.
-- **SLHDSA192s (−2.1%): the arrangement of SHA-512.** With the savings below, the geas takes 8,348,100, 0.7% less than the
-  Yul, with half its code.
+- **ML-DSA (−0.9% to +0.2%): about even.** At 5de9986 it was −0.4% to −1.5%; the geas now has the three savings below.
+- **FN-DSA (−1.0% and −1.1%): the order of the instructions.** At 5de9986 it was −2%; with the two savings below in the
+  geas, Yul is still 1% cheaper, by an order of the instructions that an automatic search found.
+- **SLHDSA192s (+0.7%): the arrangement of SHA-512.** At 5de9986 the Yul was 2.1% cheaper; with the rounds of the Yul,
+  the geas takes 8,349,262, with half the code.
 - **P521 (−7.1% at 5de9986): the arrangement.** The Yul left elements on the stack between two products where the geas
   wrote them to memory and read them back: 25,600 MLOAD and 11,100 MSTORE fewer in a verification. Ported to the geas,
   that arrangement put the geas ahead (next section).
@@ -127,30 +132,49 @@ X, Y and Z are anything.
   SLHDSA128s2 it is the Yul that is smaller.
 - What is written is what runs. The gas of a Yul program depends on settings that have no stable best choice (below).
 
-## Savings for the geas
+## Savings ported to the geas
 
-Found while writing the Yul. Those of this table were applied to a copy of `src/`, assembled and run on every vector of the
-program, with no wrong answer; `src/` has not been changed. `python3 research/yul/geas_savings.py` does it again.
+Found while writing the Yul, and in `src/` since 2026-12-23. Each is written with its stack comments, as the rest of the
+repository is, and tested as below. Gas is the mean of the valid vectors, before and after.
 
-| Change | Program | Saves (gas) |
-|---|---|---|
-| Transforms: `a & hb` for `a & (hb - 1)` at the end of a half block; add the opposite of a constant | FNDSA512, FNDSA1024 | 7,558, 16,531 |
-| Keccak1x without its two writes of zeros | FNDSA512, FNDSA1024 | 1,155, 2,163 more |
-| z written at `msize`; one shift for the checks of the junctions; the lanes of w1 turned four at a time | MLDSA44J2, 65, 87 | 2,410, 2,875, 3,943 |
-| SHA-512: h kept on top of the stack | SLHDSA192s | 156,140 |
-| SHA-512: the same, and Maj from the xor of the round before | SLHDSA192s | 242,153 |
+| Change | Program | Before | After | Saves |
+|---|---|---|---|---|
+| Keccak1x without its two writes of zeros | MLDSA44X, 65X, 87X | | | 641, 643, 775 |
+| The same; and FN-DSA's transforms: a half block ends where `a & hb` is not zero, not where `a & (hb - 1)` is zero, and a constant is subtracted by adding its opposite | FNDSA512 | 823,936 | 815,222 | 8,714 |
+| | FNDSA1024 | 1,625,897 | 1,607,203 | 18,694 |
+| z written at `msize`; one shift for the checks of the junctions; the lanes of w1 turned four a turn | MLDSA44J2 | 387,039 | 384,670 | 2,369 |
+| | MLDSA65J2 | 493,488 | 490,659 | 2,829 |
+| | MLDSA87J2 | 711,806 | 707,919 | 3,887 |
+| SHA-512: h is where T1 is added up, and Maj is b ^ ((a ^ b) & (b ^ c)) with b ^ c from the round before | SLHDSA192s | 8,590,252 | 8,349,262 | 240,990 |
 
-The vectors are the only test that these had: the fuzzers and unit tests of `units/` should run on them before they are
-adopted.
+How each is made:
+
+- **Keccak1x.** The helper that the routine is ported from zeroed two ranges of its working memory, the state being at
+  0; here the writes were at the addresses 88 and 504 wherever the state is. What they made zero there and was read
+  is the 24 bytes above a lane, which the routine's contract already makes zero: with random bytes in the places of the
+  lanes of those ranges the permutation is the same, with random bytes in all of them it is not, the state being at 0
+  or at 0x60 (`research/yul/keccak1x_zeros.py`). So they are gone from every program; `units/test_keccak1x.py` runs
+  2,000 states with any bytes in the 64 bytes above the state. 67 gas a permutation.
+- **FN-DSA.** A block starts at a multiple of 2 hb (PA is a multiple of 8 N), so within its first half `a & hb` is zero
+  exactly where `a & (hb - 1)` is not. `push X; swap1; sub` is `push 2^256 - X; add`: 3 gas less, and 31 bytes more,
+  which makes the codes 365 bytes longer.
+- **ML-DSA J2, z at `msize`.** The decoder of z is shared by every family, and the others have their polynomials of z
+  apart (the ported kernels: PLACE 4096). So the J programs place a second decoder, `%ZDecodeAtSizeRoutine` of
+  `src/lib/MLDSAKCore.eas`, which writes each word at `msize`, and their plan makes memory end at ZS before it and
+  refuses the signature if it does not (18 gas): nothing before the decoder depends on the input, and the message is
+  hashed after it, so this holds for every input or for none. The other two are in the J files alone.
+- **SHA-512.** The places of the variables then turn with a period of 7 rounds: `tools/sha512_gen.py` writes the seven
+  round macros and the part of the routine that runs them, each value of the 80 rounds with a name of its own.
+
+Tested: every vector of the 24 verifiers whose code changed; NIST's ACVP cases for ML-DSA through four paths (180 of
+180) and for SLH-DSA-192s; `units/test_mldsa_j.py`, `test_mldsa_x.py`, `test_fndsa.py`, `test_sha512.py`,
+`test_keccak1x.py`; and against the Yul, `units/fuzz_yul_mldsa.py` (with SampleInBall's second block forced),
+`fuzz_yul_fndsa.py`, `test_yul_fndsa_stages.py`, `fuzz_yul_slh.py` and `test_yul_env.py`, with no difference.
 
 Not tried in geas, so these are estimates:
 
 - SHRINCS on the layout of SLHDSA128s2: about 37,000 gas on a stateless signature.
 - FN-DSA's decoding in the order of the Yul; the ML-DSA-44 kernels as solc schedules them, about 3,600 gas a signature.
-
-**Keccak1x writes at fixed addresses.** `src/lib/Keccak1x.eas` writes zeros at 88 and 504 wherever `KECCAK_A` is
-(lines 197 and 201), which its header does not say. No program of the repository is affected, but one that placed the state
-elsewhere would lose what it keeps there. The writes look useless (660 runs are right without them): tested, not proved.
 
 ## Method
 

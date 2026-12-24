@@ -182,7 +182,8 @@
 ;;; The three junctions against what was computed, the word i: the lanes 0, 1 and 2 of the row i as it is read 8
 ;;; bytes before it, which are I_2, I_4 and I_6, with the lanes 0, 1 and 2 of the four states after the second
 ;;; wave, which are the states after the blocks 1, 3 and 5, and with the lane i of the blocks 2, 4 and 6. The
-;;; lane 3 of the three is not of them: it leaves by the shift. What differs is added to `differ`.
+;;; lane 3 of the three is not of them: it leaves by the shift that %JChecks makes once, after the 25 words (a
+;;; shift of the or of the words is the or of their shifts). What differs is added to `differ`.
 #define %JCheck(i) {                     ; [differ, M0, M1, M2, ..]
     push XL + 136*1 + 8*$i - 24          ; [at, differ, M0, M1, M2, ..]
     mload                                ; [m, differ, M0, M1, M2, ..]
@@ -204,8 +205,6 @@
     push KECCAK_A + 32*$i                ; [at, d, differ, M0, M1, M2, ..]
     mload                                ; [word, d, differ, M0, M1, M2, ..]
     xor                                  ; [d, differ, M0, M1, M2, ..]
-    push 64                              ; [64, d, differ, M0, M1, M2, ..]
-    shl                                  ; [d, differ, M0, M1, M2, ..]
     or                                   ; [differ, M0, M1, M2, ..]
 }
 
@@ -216,8 +215,6 @@
     push KECCAK_A + 32*$i                ; [at, given, differ, ..]
     mload                                ; [word, given, differ, ..]
     xor                                  ; [d, differ, ..]
-    push 64                              ; [64, d, differ, ..]
-    shl                                  ; [d, differ, ..]
     or                                   ; [differ, ..]
 }
 
@@ -247,6 +244,8 @@
     %JCheckOver(22)                      ; [differ, M0, M1, M2, ..]
     %JCheckOver(23)                      ; [differ, M0, M1, M2, ..]
     %JCheckOver(24)                      ; [differ, M0, M1, M2, ..]
+    push 64                              ; [64, differ, M0, M1, M2, ..]
+    shl                                  ; [differ, M0, M1, M2, ..]
 }
 
 ;;; -------------------------------------------------------------------------------------------------------------
@@ -258,6 +257,14 @@
 
     ;; the hints (Algorithm 21), and z (Algorithm 27) with the range of its coefficients
     %Hints                               ; []
+    ;; z is written where memory ends (msize, lib/MLDSAKCore.eas): it ends at ZS here, or nothing is accepted
+    push ZS - 32                         ; [at]
+    mload                                ; [word]
+    pop                                  ; []
+    msize                                ; [size]
+    push ZS                              ; [ZS, size]
+    xor                                  ; [elsewhere]
+    jumpi @Reject                        ; []
     push 0                               ; [bad]
     %ZPolys                              ; [bad]
     push Z_FLAGS                         ; [Z_FLAGS, bad]

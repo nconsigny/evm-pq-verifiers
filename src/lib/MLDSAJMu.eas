@@ -65,7 +65,7 @@
 }
 
 #define %MLDSAJRoutines {
-    %ZDecodeRoutine
+    %ZDecodeAtSizeRoutine
     %JBallRoutine
     %HintLadder
 }

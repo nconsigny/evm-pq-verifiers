@@ -14,8 +14,7 @@
 ;;;     KECCAK_A     864 bytes: the state in the first 800, which the routine also works in, and 64 more
 ;;;     KECCAK_RC    736 bytes: the constants of the rounds 1 to 23
 ;;;
-;;; The routine takes 22,700 gas. It reads no calldata: `calldatacopy` from the end of the calldata is how it
-;;; writes zeros.
+;;; The routine takes about 22,600 gas.
 ;;;
 ;;; The instructions of %Keccak1Entry, %Keccak1Round and %Keccak1Exit are those of the Keccak-f[1600] helper of
 ;;; ZKNoxHQ/ETHDILITHIUM (pythonref/gen_f1600_170.py, branch perf/dot-kernels, commit 3c8a728), which unrolls the
@@ -47,9 +46,11 @@
 ;;; rotation of rho is a product: a lane times PAIR << r, PAIR being 1 + 2^64, is the lane twice, side by side,
 ;;; shifted by r, and 64 bits of it, wherever they are read, are the lane rotated. The products are stored at
 ;;; places of memory that overlap, each store covering the bytes of the one before that are not wanted, and the
-;;; words of the next state are read where four of those rotated lanes lie side by side: two ranges of the
-;;; working memory must be zero for that, which the entry writes. The entry is the first round, from the state in
-;;; memory; the exit writes the lanes back, each alone in its word.
+;;; words of the next state are read where four of those rotated lanes lie side by side: where no store has
+;;; covered them yet, those words have the bits of the state above its lanes, which are zero by the contract above.
+;;; (The helper wrote zeros over two ranges of its working memory there, the state being at 0; their lanes are not
+;;; read again, so the zeros give nothing that the contract does not: research/yul/keccak1x_zeros.py.) The entry is
+;;; the first round, from the state in memory; the exit writes the lanes back, each alone in its word.
 ;;;
 ;;; Every instruction is followed by the stack that it leaves, top first: s0 to s6 are the seven words, m and a
 ;;; number a word read at that place of the working memory, t and a number a result.
@@ -192,14 +193,6 @@ Keccak1Rounds:                              ; [s6, s5, s4, s3, s2, s1, s0, p, ba
     push KECCAK_A + 624                     ; [at, m64, t9, t8, t7, t6, t5, t4, m480, m0, m160, t3, t2, m320, t1, m640, p, back]
     mload                                   ; [m624, m64, t9, t8, t7, t6, t5, t4, m480, m0, m160, t3, t2, m320, t1, m640, p, back]
     or                                      ; [t10, t9, t8, t7, t6, t5, t4, m480, m0, m160, t3, t2, m320, t1, m640, p, back]
-    push 192                                ; [k, t10, t9, t8, t7, t6, t5, t4, m480, m0, m160, t3, t2, m320, t1, m640, p, back]
-    calldatasize                            ; [size, k, t10, t9, t8, t7, t6, t5, t4, m480, m0, m160, t3, t2, m320, t1, m640, p, back]
-    push 88                                 ; [k, size, k, t10, t9, t8, t7, t6, t5, t4, m480, m0, m160, t3, t2, m320, t1, m640, p, back]
-    calldatacopy                            ; [t10, t9, t8, t7, t6, t5, t4, m480, m0, m160, t3, t2, m320, t1, m640, p, back]
-    push 288                                ; [k, t10, t9, t8, t7, t6, t5, t4, m480, m0, m160, t3, t2, m320, t1, m640, p, back]
-    calldatasize                            ; [size, k, t10, t9, t8, t7, t6, t5, t4, m480, m0, m160, t3, t2, m320, t1, m640, p, back]
-    push 504                                ; [k, size, k, t10, t9, t8, t7, t6, t5, t4, m480, m0, m160, t3, t2, m320, t1, m640, p, back]
-    calldatacopy                            ; [t10, t9, t8, t7, t6, t5, t4, m480, m0, m160, t3, t2, m320, t1, m640, p, back]
     dup12                                   ; [t2, t10, t9, t8, t7, t6, t5, t4, m480, m0, m160, t3, t2, m320, t1, m640, p, back]
     dup12                                   ; [t3, t2, t10, t9, t8, t7, t6, t5, t4, m480, m0, m160, t3, t2, m320, t1, m640, p, back]
     xor                                     ; [t11, t10, t9, t8, t7, t6, t5, t4, m480, m0, m160, t3, t2, m320, t1, m640, p, back]

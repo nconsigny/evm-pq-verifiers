@@ -40,12 +40,12 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
 | MLDSA44 | FIPS 204 ML-DSA-44 | 1312, 2420 | 18,588 | 3.07M (32-byte message) |
 | MLDSA65 | FIPS 204 ML-DSA-65 | 1952, 3309 | 18,591 | 4.73M |
 | MLDSA87 | FIPS 204 ML-DSA-87 | 2592, 4627 | 18,590 | 7.28M |
-| FNDSA512 | FN-DSA-512 (provisional, see below) | 897, 666 | 6,766 | 1.16M to 1.21M |
-| FNDSA1024 | FN-DSA-1024 (provisional) | 1793, 1280 | 7,790 | 2.31M to 2.36M |
+| FNDSA512 | FN-DSA-512 (provisional, see below) | 897, 666 | 9,092 | 0.78M to 0.95M |
+| FNDSA1024 | FN-DSA-1024 (provisional) | 1793, 1280 | 10,116 | 1.57M to 1.77M |
 | SLHDSA128s | FIPS 205 SLH-DSA-SHA2-128s | 32, 7856 | 1,108 | 0.55M to 0.58M |
 | SLHDSA128s2 | FIPS 205 SLH-DSA-SHA2-128s, written for gas | 32, 7856 | 16,498 | 0.50M to 0.53M |
 | SLHDSA128s2I | the same, given M' (slh_verify_internal) | 32, 7856 | 16,498 | 0.50M to 0.53M |
-| SLHDSA192s | FIPS 205 SLH-DSA-SHA2-192s | 48, 16224 | 10,502 | 8.4M to 8.6M (short message) |
+| SLHDSA192s | FIPS 205 SLH-DSA-SHA2-192s | 48, 16224 | 10,269 | 8.15M to 8.24M (short message) |
 | SHRINCS | BIP 363 SHRINCS (draft, see below) | 48, 548 to 4615 or 5777 | 1,761 | 64k to 156k stateful, 0.40M to 0.44M stateless |
 | P521 | ECDSA P-521 on a SHA-512 digest | 132, 132 | 22,862 | 3.61M to 3.74M |
 
@@ -53,7 +53,7 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
   HashSLH-DSA and other contexts are not supported; the constant PREFIX of the cores, set to 0, gives the
   internal function (units/MLDSA*Internal.eas, units/test_slhdsa_acvp.py). A longer message costs about 54k gas
   per 136 bytes (ML-DSA) and 20k per 128 bytes (SLH-DSA-192s).
-- **SLH-DSA** is the SHA2 sets: SHA-256 is the precompile, SHA-512 is src/lib/Sha512.eas (about 20.2k gas a
+- **SLH-DSA** is the SHA2 sets: SHA-256 is the precompile, SHA-512 is src/lib/Sha512.eas (about 19.6k gas a
   block, 91% of the gas of 192s). The SHAKE sets would take a Keccak permutation for each of about 2,100 hashes.
 - **SLHDSA128s2** takes the call of SLHDSA128s and answers every input as it does, for about 50,000 gas less: on
   the same 21 signatures, 83,744 + 233.86 gas a step of the chains (521,035 at the mean of a signature, 1,869.86
@@ -86,7 +86,7 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
   The routines of its field and points (src/lib/P521Field.eas) are written by tools/p521_gen.py.
 - The Keccak permutations: src/lib/Keccak1y.eas permutes one state in code (21,138 gas; the round of
   MuncleUscles/pq-ratchets #943, looped) and src/lib/Keccak4y.eas four states at once (46,834); the exact
-  ML-DSA families use them. src/lib/Keccak1x.eas (22,147), src/lib/Keccak4x.eas (53,393) and the kernel
+  ML-DSA families use them. src/lib/Keccak1x.eas (22,080), src/lib/Keccak4x.eas (53,393) and the kernel
   src/KeccakF2.eas (20,753 a call, a program of its own) are the earlier and the alternative forms
   (research/KECCAK-RESULTS.md).
 
@@ -136,12 +136,12 @@ Execution, mean of 100 signatures of 32-byte messages, every account cold (go-et
 | K2 | 454,492 | 560,407 | 785,233 |
 | H (hinted) | 364,854 | 467,065 | 666,998 |
 | H2 (hinted) | 316,500 | 423,696 | 605,576 |
-| J2 (junctions) | 378,605 | 484,740 | 693,517 |
+| J2 (junctions) | 376,236 | 481,911 | 689,630 |
 | KC, KC2 (key in code) | 506,453, 458,099 | 610,445, 567,076 | 856,382, 794,960 |
 | HC, HC2 (hinted, key in code) | 368,461, 320,107 | 473,734, 430,365 | 676,725, 615,303 |
-| JC2 (junctions, key in code) | 382,212 | 491,409 | 703,244 |
-| J2I, JC2I (M' given) | 378,608, 382,215 | 484,743, 491,412 | 693,520, 703,247 |
-| J2M, JC2M (mu given) | 356,157, 359,656 | 462,067, 468,627 | 692,298, 701,916 |
+| JC2 (junctions, key in code) | 379,843 | 488,580 | 699,357 |
+| J2I, JC2I (M' given) | 376,239, 379,846 | 481,914, 488,583 | 689,633, 699,360 |
+| J2M, JC2M (mu given) | 353,788, 357,287 | 459,238, 465,798 | 688,411, 698,029 |
 | KP (packed key) | 626,059 | 804,295 | 1,156,018 |
 
 ### Hinted hashing (H)
@@ -250,14 +250,16 @@ whatever is executed: that is the case of K, K2, H, H2, X, and of the design the
 | KC: key in code | 562,891 | 682,274 | 950,454 | the key's code |
 | KC2 | 514,547 | 638,952 | 888,836 | the key's code |
 | J2: expanded key and junctions in calldata | 1,568,152 | 2,706,392 | 4,683,096 | - |
-| JC2 (junctions) | 448,248 | 572,849 | 806,708 | the key's code |
+| JC2 (junctions) | 445,867 | 569,966 | 802,989 | the key's code |
 | HC (hinted) | 430,770 | 551,178 | 776,158 | the key's code |
 | HC2 (hinted) | 382,487 | 507,763 | 714,587 | the key's code |
 
 The KC2, JC2 and HC2 figures are the least gas with which the nodes of both networks answer 1 to the call of
 one vector, the programs and the key given as code overrides (one gas less: out of gas); the others are the
 rule on the bytes of real inputs, with the nodes' count of an account's first access (3,000, and 100 more a
-read of code than the local `evm`). Nothing of ML-DSA is deployed.
+read of code than the local `evm`). JC2's figures are of that rule too (units/mldsa_2_gas.py), since the change of
+2026-12-23 that took about 2,400, 2,800 and 3,900 gas off the J programs; the nodes answered 1 at 448,248,
+572,849 and 806,708 before it. Nothing of ML-DSA is deployed.
 
 research/CLAIMS.md has the measurements, research/SYNTHESIS.md the options and what was tried and does not
 work (research/DEAD-LEVERS.md).

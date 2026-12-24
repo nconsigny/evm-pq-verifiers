@@ -176,7 +176,8 @@
 
 ;;; The first junction against what was computed, the word i: the lane 0 of the row i as it is read 8 bytes
 ;;; before it, which is I_2, with the lane 0 of the four states after the second wave, which is the state after
-;;; the block 1, and with the lane i of the block 2. The other lanes leave by the shift. What differs is added to
+;;; the block 1, and with the lane i of the block 2. The other lanes leave by the shift that %JChecksA makes once,
+;;; after the 25 words (a shift of the or of the words is the or of their shifts). What differs is added to
 ;;; `differ`.
 #define %JCheckA(i) {            ; [differ, ..]
     push XL + 136*1 + 8*$i - 24  ; [at, differ, ..]
@@ -187,8 +188,6 @@
     push KECCAK_A + 32*$i        ; [at, d, differ, ..]
     mload                        ; [word, d, differ, ..]
     xor                          ; [d, differ, ..]
-    push 192                     ; [192, d, differ, ..]
-    shl                          ; [d, differ, ..]
     or                           ; [differ, ..]
 }
 
@@ -199,8 +198,6 @@
     push KECCAK_A + 32*$i        ; [at, given, differ, ..]
     mload                        ; [word, given, differ, ..]
     xor                          ; [d, differ, ..]
-    push 192                     ; [192, d, differ, ..]
-    shl                          ; [d, differ, ..]
     or                           ; [differ, ..]
 }
 
@@ -230,6 +227,8 @@
     %JCheckAOver(22)             ; [differ, ..]
     %JCheckAOver(23)             ; [differ, ..]
     %JCheckAOver(24)             ; [differ, ..]
+    push 192                     ; [192, differ, ..]
+    shl                          ; [differ, ..]
 }
 
 ;;; The word i of the four states of the third wave, for i below 17: the lanes 1, 2 and 3 are those of the states
@@ -362,6 +361,14 @@
 
     ;; the hints (Algorithm 21), and z (Algorithm 27) with the range of its coefficients
     %Hints                       ; []
+    ;; z is written where memory ends (msize, lib/MLDSAKCore.eas): it ends at ZS here, or nothing is accepted
+    push ZS - 32                 ; [at]
+    mload                        ; [word]
+    pop                          ; []
+    msize                        ; [size]
+    push ZS                      ; [ZS, size]
+    xor                          ; [elsewhere]
+    jumpi @Reject                ; []
     push 0                       ; [bad]
     %ZPolys                      ; [bad]
     push Z_FLAGS                 ; [Z_FLAGS, bad]

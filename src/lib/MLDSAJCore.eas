@@ -297,13 +297,29 @@ opened:                               ; []
 }
 
 ;;; The lanes of w1Encode(w1'), where its bytes are: the 8 bytes of each lane are reversed, so that a lane is a
-;;; number, from its highest byte. K W1ROW bytes, a multiple of 32, from W1.
+;;; number, from its highest byte. K W1ROW bytes from W1, four words a turn: 768 (ML-DSA-44 and 65) or 1,024
+;;; (ML-DSA-87), a multiple of 128.
 #define %JLanesOfW1 {                 ; []
     push EVERY32                      ; [m32]
     push EVERY16                      ; [m16, m32]
     push EVERY8                       ; [m8, m16, m32]
     push W1                           ; [p, m8, m16, m32]
 turn:                                 ; [p, m8, m16, m32]
+    dup1                              ; [p, p, m8, m16, m32]
+    mload                             ; [w, p, m8, m16, m32]
+    %JTurnStore                       ; [p, m8, m16, m32]
+    push 32                           ; [32, p, m8, m16, m32]
+    add                               ; [p, m8, m16, m32]
+    dup1                              ; [p, p, m8, m16, m32]
+    mload                             ; [w, p, m8, m16, m32]
+    %JTurnStore                       ; [p, m8, m16, m32]
+    push 32                           ; [32, p, m8, m16, m32]
+    add                               ; [p, m8, m16, m32]
+    dup1                              ; [p, p, m8, m16, m32]
+    mload                             ; [w, p, m8, m16, m32]
+    %JTurnStore                       ; [p, m8, m16, m32]
+    push 32                           ; [32, p, m8, m16, m32]
+    add                               ; [p, m8, m16, m32]
     dup1                              ; [p, p, m8, m16, m32]
     mload                             ; [w, p, m8, m16, m32]
     %JTurnStore                       ; [p, m8, m16, m32]

@@ -339,13 +339,12 @@ KERNELS = {
 
 
 A1Y, A4Y = 0x298, 0x240          # where the units have the state
-# Keccak1x: src/lib/Keccak1x.eas writes zeros at the numbers 88 and 504 wherever the state is; here they are places of the
-# state's 864 bytes, those that the numbers are when it is at 0. And one lane is read twice in its entry in place of
-# waiting on the stack: solc then finds no variable too deep (22,630 gas for the unit in geas; 23,053, for 23,567).
+# Keccak1x: one lane is read twice in its entry in place of waiting on the stack, and four loads are written earlier:
+# solc then finds no variable too deep. (Until 2026-12-23 the geas wrote zeros at the numbers 88 and 504 wherever the
+# state was, which this file placed in the state's 864 bytes; research/yul/keccak1x_zeros.py says why they went.)
 PERMUTATIONS = {
     "Keccak1x": ("Keccak1x", "keccak1x", [("KECCAK_A()", 0x60, 0x60, 0x3c0), ("KECCAK_RC()", 0x3c0, 0x3c0, 0x6a0)], "MIT", "Keccak-f[1600] of one state, in Yul: the 25 words at KECCAK_A(), which works in 864 bytes from there.", "", "KECCAK_RC()", 0, "near",
-                 {88: 0x60 + 88, 504: 0x60 + 504},
-                 (13,), (((106, 108, 117, 120), 81),)),
+                 {}, (13,), (((102, 104, 113, 116), 77),)),
     "Keccak1y": ("Keccak1y", "keccak1y", [("KECCAK_A()", A1Y - 88, A1Y, A1Y + 808)], "MIT OR Apache-2.0", "Keccak-f[1600] of one state, in Yul: the 25 words at KECCAK_A(), which works in 896 bytes from KECCAK_A() - 88.", "", "KECCAK1_RC()"),
     "Keccak4y": ("Keccak4y", "keccak4y", [("KECCAK_A()", A4Y, A4Y, A4Y + 864), ("KECCAK_B()", A4Y + 864, A4Y + 864, A4Y + 864 + 800)], "MIT OR Apache-2.0", "Keccak-f[1600] of four states, in Yul: the 25 words at KECCAK_A(), a lane of each state in each; it works at KECCAK_B() too.", "", "KECCAK4_RC()"),
 }
