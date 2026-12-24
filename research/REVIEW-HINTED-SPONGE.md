@@ -3,7 +3,7 @@
 Reviewer: independent agent, 2026-12-19. Target: `research/HINTED-SPONGE.md` sections 1-5 and
 `CLAIMS.md` C2/C3/C4. Method: `~/.claude/skills/crypto-research`. Artifacts:
 `research/attacks/keccak_inv.py`, `research/attacks/structure.py` (both run with
-`/projects/PQverifiers/.venv/bin/python`).
+`/projects/pq-evm-verifiers/.venv/bin/python`).
 
 ## Verdict
 
@@ -231,9 +231,9 @@ pins it); a differential shortcut for `trunc_256(f(S xor D1)) = trunc_256(f(S xo
 ## Reproduction
 
 ```
-/projects/PQverifiers/.venv/bin/python /projects/PQverifiers/research/attacks/keccak_inv.py
-/projects/PQverifiers/.venv/bin/python /projects/PQverifiers/research/attacks/structure.py
-/projects/PQverifiers/.venv/bin/python /projects/PQverifiers/research/check_fingerprint.py
+/projects/pq-evm-verifiers/.venv/bin/python /projects/pq-evm-verifiers/research/attacks/keccak_inv.py
+/projects/pq-evm-verifiers/.venv/bin/python /projects/pq-evm-verifiers/research/attacks/structure.py
+/projects/pq-evm-verifiers/.venv/bin/python /projects/pq-evm-verifiers/research/check_fingerprint.py
 ```
 
 R10, exact DP over the rejection sampling of FIPS 204 Alg. 29 (`8` header bytes, then for

@@ -1,6 +1,6 @@
 """Runs and measures the units of research/bourbaki/arith against Python.
 
-    /projects/PQverifiers/.venv/bin/python -I research/bourbaki/arith/test_bourbaki.py [cases]
+    /projects/pq-evm-verifiers/.venv/bin/python -I research/bourbaki/arith/test_bourbaki.py [cases]
 
 The gas printed is that of the instructions of the straight-line unit (its loads and its store
 included), counted from the code and checked against what go-ethereum's `evm` charges.

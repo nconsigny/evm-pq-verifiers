@@ -1,6 +1,6 @@
 """One `mulmod` modulo 2^256 - g is the whole product in Z_q[X]/(X^4 - g), when g is small.
 
-    /projects/PQverifiers/.venv/bin/python -I research/bourbaki/arith/modg.py
+    /projects/pq-evm-verifiers/.venv/bin/python -I research/bourbaki/arith/modg.py
 
 The kernels of L2c take two instructions for a product of two elements of degree 3:
 `mul` gives the low four coefficients L, `mulmod` by 2^256 - 1 the cyclic sums CY, and the

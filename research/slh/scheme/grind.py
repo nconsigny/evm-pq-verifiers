@@ -22,7 +22,7 @@ import math
 import sys
 from fractions import Fraction
 
-sys.path.insert(0, "/projects/PQverifiers/research/slh/scheme")
+sys.path.insert(0, "/projects/pq-evm-verifiers/research/slh/scheme")
 import dist
 
 C_DRAW = 8

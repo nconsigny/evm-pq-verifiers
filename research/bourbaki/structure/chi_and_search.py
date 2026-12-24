@@ -12,14 +12,14 @@
  C3  The size of a superoptimiser's search space for a straight-line EVM block, which is
      what the automata/straight-line-program direction asks for.
 
-Run: /projects/PQverifiers/.venv/bin/python chi_and_search.py
+Run: /projects/pq-evm-verifiers/.venv/bin/python chi_and_search.py
 """
 import itertools
 import math
 import random
 import sys
 
-sys.path.insert(0, "/projects/PQverifiers/ref")
+sys.path.insert(0, "/projects/pq-evm-verifiers/ref")
 import keccak as K  # noqa: E402
 
 M = (1 << 64) - 1

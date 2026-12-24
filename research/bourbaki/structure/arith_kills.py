@@ -34,7 +34,7 @@ q = 8380417 = 2^23 - 2^13 + 1, 512 | q-1.
       [[1, w], [1, -w]] already costs ONE multiplication; the 3-shear factorisation costs
       three.  Counted below.
 
-Run: /projects/PQverifiers/.venv/bin/python arith_kills.py
+Run: /projects/pq-evm-verifiers/.venv/bin/python arith_kills.py
 """
 import itertools
 import math
