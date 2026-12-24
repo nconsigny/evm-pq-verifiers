@@ -1,4 +1,4 @@
-"""The hash-based verifiers in Yul (yul/*.hex) against the geas programs (src/*.hex, units/Sha512.hex): on every input
+"""The hash-based verifiers in Yul (src/*/yul/*.hex) against the geas programs (src/*/geas/*.hex, units/Sha512.hex): on every input
 the two answers must be the same, and be 1 on the signatures as they are made.
 
     .venv/bin/python -B units/fuzz_yul_slh.py PART [seed]          (each part takes about a minute, 8 processes)
@@ -21,6 +21,7 @@ import concurrent.futures as cf, os, random, re, subprocess, sys, tempfile, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, d) for d in ("tools", "ref", "units")]
 import pq, yul
+import layout
 import shrincs as sref, shrincs_vectors as sv
 NAMES = ("SLHDSA128s2", "SLHDSA192s", "SHRINCS")
 code = lambda name: (pq.code_of(yul.geas_of(name) if "/" in name else name), yul.code_of(name))
@@ -157,14 +158,15 @@ def depths(seed):
 def root_codes(name):
     """The two programs, changed to return the root and not its comparison with the key's."""
     tree = tempfile.mkdtemp()
-    os.makedirs(tree + "/lib")
+    layout.copy_geas(tree)
     for f in ("lib/SLHDSA2Core.eas", "lib/SLHDSACore.eas", "lib/Sha512.eas", name + ".eas"):
-        text = open(os.path.join(ROOT, "src", f)).read()
+        path = (layout.geas_lib(f[4:-4]) if f.startswith("lib/") else layout.geas(name)) + ".eas"
+        text = open(os.path.join(tree, path)).read()
         # after the root is loaded: return it
         text, n = re.subn(r"(^ +push (?:NODE_)?PAYLOAD +;[^\n]*\n +mload +; \[root,[^\n]*\n)", r"\1    push 0\n    mstore\n    push 32\n    push 0\n    return\n", text, flags=re.M)
         assert n == {"lib/SLHDSA2Core.eas": 1, "SLHDSA192s.eas": 1, "SHRINCS.eas": 2}.get(f, 0), (f, n)
-        open(os.path.join(tree, f), "w").write(re.sub(r"(;[^\n]*)?$", "", text, flags=re.M))
-    run = subprocess.run([pq.GEAS, "-a", name + ".eas"], capture_output=True, text=True, cwd=tree)
+        open(os.path.join(tree, path), "w").write(re.sub(r"(;[^\n]*)?$", "", text, flags=re.M))
+    run = subprocess.run([pq.GEAS, "-a", layout.geas(name) + ".eas"], capture_output=True, text=True, cwd=tree)
     assert run.returncode == 0, run.stderr[-1000:]
     text, settings = yul.source(name)
     old, new = {"SLHDSA192s": (r"mstore\(0, and\(shr\(5, returndatasize\(\)\), .*\n", "mstore(0, node)\n"),

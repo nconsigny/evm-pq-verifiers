@@ -1,6 +1,6 @@
 //@solc steps=eses:
 // SPDX-License-Identifier: MIT
-// SHRINCS in Yul with the loops of src/SHRINCS.eas: over the FORS trees, the levels, the layers, the chains. Only to measure.
+// SHRINCS in Yul with the loops of src/shrincs/geas/SHRINCS.eas: over the FORS trees, the levels, the layers, the chains. Only to measure.
 object "SHRINCS" {
     code {
         datacopy(0, dataoffset("SHRINCS_deployed"), datasize("SHRINCS_deployed"))
@@ -9,7 +9,7 @@ object "SHRINCS" {
     object "SHRINCS_deployed" {
         code {
             function N() -> v { v := 16 }
-            //@include lib/SLHChain.yul
+            //@include slhdsa/yul/lib/SLHChain.yul
             function LEFT() -> v { v := 87 }
             function RIGHT() -> v { v := 103 }
             function TB() -> v { v := 160 }

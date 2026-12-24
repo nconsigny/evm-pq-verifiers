@@ -2,7 +2,7 @@
 ;;; U3: one FORS tree of SLH-DSA-SHA2-128s (FIPS 205 Algorithm 14, one iteration of fors_pkFromSig): the leaf,
 ;;; F of the secret, and the 12 levels up to the root, which is written where T_k will read it.
 ;;;
-;;; What is measured, against %Climb of src/lib/SLHDSACore.eas (150 gas a level):
+;;; What is measured, against %Climb of src/slhdsa/geas/lib/SLHDSACore.eas (150 gas a level):
 ;;;
 ;;;   - the region hashed starts at memory 1 (so that in the WOTS+ ladder, where the stack is empty but for
 ;;;     the flag, the success flag a call leaves, 1, is the next call's input offset; idea from

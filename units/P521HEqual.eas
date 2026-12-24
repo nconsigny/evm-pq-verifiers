@@ -1,8 +1,8 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The two equalities of integers of src/P521H.eas, v1 s - v2 r = k1 n and g s - v2 e = k2 n with v2 not zero, run
-;;; alone (written by tools/p521h_gen.py). The input is laid out as that of the program, of which r, s, the digest,
-;;; the flags, g, |v1|, v2, |k1| and |k2| are read: no number is compared with n or with p here. The output is the
-;;; word 1 if both hold, and the word 0 if not.
+;;; The two equalities of integers of src/p521/geas/P521H.eas, v1 s - v2 r = k1 n and g s - v2 e = k2 n with v2 not
+;;; zero, run alone (written by tools/p521h_gen.py). The input is laid out as that of the program, of which r, s, the
+;;; digest, the flags, g, |v1|, v2, |k1| and |k2| are read: no number is compared with n or with p here. The output is
+;;; the word 1 if both hold, and the word 0 if not.
 
 #pragma target "cancun"
 

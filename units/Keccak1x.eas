@@ -1,11 +1,11 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The permutation of src/lib/Keccak1x.eas, run alone. The input is a state, 25 words, then a number n, a word,
-;;; then any bytes; the output is the state after n permutations (after one, if n is 0). The bytes after n are
+;;; The permutation of src/keccak/geas/lib/Keccak1x.eas, run alone. The input is a state, 25 words, then a number n, a
+;;; word, then any bytes; the output is the state after n permutations (after one, if n is 0). The bytes after n are
 ;;; first copied over the working memory of the routine, which must not depend on what it finds there.
 
 #pragma target "cancun"
 
-#include "../src/lib/Keccak1x.eas"
+#include "../src/keccak/geas/lib/Keccak1x.eas"
 
 #define KECCAK_A = 0x60
 #define KECCAK_RC = KECCAK_A + 864

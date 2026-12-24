@@ -3,7 +3,7 @@
 ;;; message and of its checksum, the table that says where each chain enters the ladder, the 35 chains, and
 ;;; T_len of their ends.
 ;;;
-;;; What is measured here, against the loop of src/lib/SLHDSACore.eas (%Hypertree's `chain:`), is
+;;; What is measured here, against the loop of src/slhdsa/geas/lib/SLHDSACore.eas (%Hypertree's `chain:`), is
 ;;;
 ;;;   - the rung table. Chain i enters the ladder at LADDER + RUNG d_i, which is below 256 because the rung is
 ;;;     16 bytes: so the 18 even digits, in the bytes of a word, give the 18 places by one `mul` and one `add`,

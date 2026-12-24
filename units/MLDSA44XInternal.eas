@@ -1,13 +1,13 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; src/MLDSA44X.eas with PREFIX = 0: ML-DSA.Verify_internal (Algorithm 8 of FIPS 204) on an expanded key. The
+;;; src/mldsa/geas/MLDSA44X.eas with PREFIX = 0: ML-DSA.Verify_internal (Algorithm 8 of FIPS 204) on an expanded key. The
 ;;; input is xpk || sig || M', M' being the formatted message, which the caller makes. units/test_mldsa_x.py runs
 ;;; it on NIST's vectors of the internal interface and of the external one with any context.
 
 #pragma target "cancun"
 
-#include "../src/lib/Keccak1x.eas"
-#include "../src/lib/MLDSAXCore.eas"
-#include "../src/lib/MLDSA44XCells.eas"
+#include "../src/keccak/geas/lib/Keccak1x.eas"
+#include "../src/mldsa/geas/lib/MLDSAXCore.eas"
+#include "../src/mldsa/geas/lib/MLDSA44XCells.eas"
 
 #define K = 4                          ; the rows of the matrix
 #define L = 4                          ; its columns

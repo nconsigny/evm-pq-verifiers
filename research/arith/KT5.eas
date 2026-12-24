@@ -1,8 +1,8 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
 ;;; A kill test of research/ARITHMETIC-RESULTS.md, not a part of any verifier: one window of twelve coefficients of z read as the ported decoder reads it, with constant offsets (lever L5).
 ;;;
-;;; The products are %ZProducts of src/lib/MLDSA44KZ.eas (ZKNox's, ported); what is around them is the %ZGroup of
-;;; src/lib/MLDSAKCore.eas with the places written as constants, as a kernel that read the signature itself
+;;; The products are %ZProducts of src/mldsa/geas/lib/MLDSA44KZ.eas (ZKNox's, ported); what is around them is the %ZGroup of
+;;; src/mldsa/geas/lib/MLDSAKCore.eas with the places written as constants, as a kernel that read the signature itself
 ;;; would have them. The input is the 6 bytes before the window and the window; the answer is its three words,
 ;;; then the flags of the fields that are not in range.
 ;;;
@@ -10,7 +10,7 @@
 
 #pragma target "cancun"
 
-#include "../../src/lib/MLDSA44KZ.eas"
+#include "../../src/mldsa/geas/lib/MLDSA44KZ.eas"
 
 #define ZBITS = 18
 #define BETA = 78

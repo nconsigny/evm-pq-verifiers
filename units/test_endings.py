@@ -2,7 +2,7 @@
 """How a call of a verifier can end, read in its code: for every verifier of src/, whatever the input is, a call that
 succeeds has returned the word 1, and nothing else makes it succeed.
 
-Proved here on the bytes of src/*.hex, not tested on inputs:
+Proved here on the bytes of src/*/geas/*.hex, not tested on inputs:
 
   - the code that can run has no STOP and does not run off its end (either would be a success with no data), no
     instruction that the EVM does not define, none that writes storage or logs, creates, or calls otherwise than by
@@ -47,6 +47,7 @@ for i in range(16):
     NAMES[0x80 + i], NAMES[0x90 + i] = "DUP", "SWAP"
 FORBIDDEN = {"STOP", "SSTORE", "TSTORE", "CREATE", "CREATE2", "CALL", "CALLCODE", "DELEGATECALL", "SELFDESTRUCT", "LOG"}
 ONE, ZERO, EMPTY = bytes.fromhex("60015f5260205ff3"), bytes.fromhex("5f5f5260205ffd"), bytes.fromhex("5f5ffd")
+CODES = {os.path.basename(p)[:-4]: p for p in glob.glob(os.path.join(ROOT, "src", "*", "geas", "*.hex"))}
 NOT_VERIFIERS = re.compile(r"Matrix|Forward|KeccakF2|Expand|Register")        # kernels, and what makes a key
 
 
@@ -140,7 +141,7 @@ def exactly(code, dests):
 
 
 def check(name):
-    code = bytes.fromhex(open(os.path.join(ROOT, "src", name + ".hex")).read().strip())
+    code = bytes.fromhex(open(CODES[name]).read().strip())
     dests = jumpdests(code)
     reached, bad = from_every_jumpdest(code, dests)
     # the code region ends at the last instruction that runs from pc 0 by pushed targets and the JUMPDESTs before it;
@@ -172,7 +173,7 @@ def check(name):
 
 
 if __name__ == "__main__":
-    names = sorted(os.path.basename(p)[:-4] for p in glob.glob(os.path.join(ROOT, "src", "*.hex")))
+    names = sorted(CODES)
     done = [check(name) for name in names if not NOT_VERIFIERS.search(name)]
     failed = [(name, bad) for name, _, _, bad in done if bad]
     for name, bad in failed:

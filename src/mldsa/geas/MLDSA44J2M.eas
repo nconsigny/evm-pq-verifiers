@@ -1,0 +1,77 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA-44 on an expanded public key, with kernels and with junctions, for a message that is given by its mu:
+;;; the EVM verifier, in geas (github.com/fjl/geas). It is MLDSA44J2.eas but for the message: the input is xpk
+;;; || sig || junctions || mu, and mu is 64 bytes, H(tr || M', 64) as whoever calls computed it. FIPS 204 lets
+;;; mu be computed in another module than the one that verifies (Algorithm 8, line 7): this program is
+;;; ML-DSA.Verify_internal from there on. The answer is the word 1 if the signature holds for that mu under the
+;;; key and the junctions are those of the key, the signature and mu (ref/mldsa_junctions.py); a revert with the
+;;; word 0 if not, and for an input whose last field is not 64 bytes exactly. MLDSA44J2.eas says what the
+;;; junctions are and why nothing is assumed.
+;;;
+;;; What this program does not do. It hashes no message and does not read tr: it cannot tell what message mu is
+;;; the hash of, nor under which tr. Whoever calls it computes mu from the tr of the key and from M', formatted
+;;; as the standard says, and answers for that: a signature that this program accepts is a signature of every
+;;; message whose mu, under the key's tr, is the 64 bytes that it was given. NIST's ACVP cases that give mu are
+;;; run on it (units/test_mldsa_acvp.py).
+;;;
+;;; The permutations are in its own code, by lib/MLDSAJHashFour.eas: two calls of four states
+;;; (src/keccak/geas/lib/Keccak4y.eas), and none of a state alone but for a second block of SHAKE256(c~), which
+;;; the same routine does. The kernels are those of MLDSA44J2.eas, at the same addresses. About 353,800 gas,
+;;; every account cold, where MLDSA44J2.eas takes 378,600 for a message of 32 bytes (units/mldsa_2_gas.py): the
+;;; permutation of the state of mu and what absorbs tr and the message are what is saved. This file is the
+;;; parameters of the set.
+
+#pragma target "cancun"
+
+#include "lib/MLDSAJHashFour.eas"
+#include "lib/MLDSAKCore.eas"
+#include "lib/MLDSAJCore.eas"
+#include "lib/MLDSAJTwo.eas"
+#include "lib/MLDSAJMu.eas"
+#include "lib/MLDSAKernels2.eas"
+#include "lib/MLDSAKeyCalldata.eas"
+#include "lib/MLDSA44KZ.eas"
+
+#define K = 4          ; the rows of the matrix
+#define L = 4          ; its columns
+#define TAU = 39       ; the coefficients of c that are not zero
+#define BETA = 78      ; TAU times eta
+#define ZBITS = 18     ; GAMMA1 is 2^17
+#define OMEGA = 80     ; the most hints
+#define CT = 32        ; the bytes of c~
+#define W1ROW = 192    ; 192 bytes a row: w1 is below 44, 6 bits a coefficient
+#define SQ_BYTES = 136 ; the bytes of a block of SHAKE256's output
+
+;;; The kernels: each at the address that tools/kernels.py computes from its code (src/mldsa/geas/MLDSAForward2.hex,
+;;; src/mldsa/geas/MLDSA44Matrix3.hex), and checks here.
+
+#define FORWARD = 0x378b1a8cb95120513d57b6ebe8a6bea4651b6ef3
+#define MATRIX = 0xb14402f07a897109776c2b40042de73d8d5635e3
+
+;;; The polynomials of z; their transforms and that of c; the rows.
+
+#define %ZPolys {      ; [bad]
+    %ZPoly(0)          ; [bad]
+    %ZPoly(1)          ; [bad]
+    %ZPoly(2)          ; [bad]
+    %ZPoly(3)          ; [bad]
+}
+
+#define %Forwards {    ; [ok]
+    %Forward(0)        ; [ok]
+    %Forward(1)        ; [ok]
+    %Forward(2)        ; [ok]
+    %Forward(3)        ; [ok]
+    %Forward(4)        ; [ok]
+}
+
+#define %Rows {        ; [ok]
+    %Row(0)            ; [ok]
+    %Row(1)            ; [ok]
+    %Row(2)            ; [ok]
+    %Row(3)            ; [ok]
+}
+
+    %MLDSAJVerify
+    %MLDSAJRoutines
+    %JHashRoutines

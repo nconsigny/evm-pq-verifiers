@@ -9,7 +9,7 @@ A kernel is a program of src/ that a verifier calls. Its address is the one at w
 
     keccak256(0xff || deployer || salt || keccak256(creation code))
 
-the creation code being 10 bytes that return the runtime code, src/Name.hex, which follows them (`creation`).
+the creation code being 10 bytes that return the runtime code, Name.hex, which follows them (`creation`).
 So the address is a function of the kernel's code. To deploy a kernel, send the deployer a transaction whose
 data is the salt (32 zero bytes) followed by the creation code. A verifier names its kernels by constants of
 its source, FORWARD and MATRIX: build a kernel, then set the constant, then build the verifier.
@@ -20,6 +20,8 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import layout
 sys.path.insert(0, os.path.join(ROOT, "ref"))
 import keccak
 
@@ -86,7 +88,7 @@ def keccak256(data):
 
 
 def code(name):
-    return bytes.fromhex(open(os.path.join(ROOT, "src", name + ".hex")).read().strip())
+    return bytes.fromhex(open(os.path.join(ROOT, layout.geas(name) + ".hex")).read().strip())
 
 
 def creation(runtime):
@@ -106,7 +108,7 @@ def kernels(verifier):
 
 
 def named(verifier, constant):
-    source = open(os.path.join(ROOT, "src", verifier + ".eas")).read()
+    source = open(os.path.join(ROOT, layout.geas(verifier) + ".eas")).read()
     found = re.search(r"^#define %s = (0x[0-9a-fA-F]{40})\b" % constant, source, re.M)
     return found and found.group(1).lower()
 
@@ -114,7 +116,7 @@ def named(verifier, constant):
 def main(argv):
     if argv == ["--check"]:
         wrong = [verifier + "." + constant for verifier, names in KERNELS.items() for constant, kernel in names.items()
-                 if os.path.exists(os.path.join(ROOT, "src", verifier + ".eas")) and named(verifier, constant) != "0x" + address(kernel).hex()]
+                 if os.path.exists(os.path.join(ROOT, layout.geas(verifier) + ".eas")) and named(verifier, constant) != "0x" + address(kernel).hex()]
         if wrong:
             sys.exit("not the address of its kernel: " + ", ".join(wrong))
         return

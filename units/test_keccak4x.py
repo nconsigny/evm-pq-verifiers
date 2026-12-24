@@ -1,4 +1,4 @@
-"""The permutation of src/lib/Keccak4x.eas against ref/keccak.py, on random states: four states in each call."""
+"""The permutation of src/keccak/geas/lib/Keccak4x.eas against ref/keccak.py, on random states: four states in each call."""
 import os, random, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "ref")]

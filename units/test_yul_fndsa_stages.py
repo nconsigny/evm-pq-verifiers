@@ -1,4 +1,4 @@
-"""The stages of FN-DSA-512 in Yul (yul/units/FNDSA512Hash, Decode, Product) against those in geas: the whole output, byte by
+"""The stages of FN-DSA-512 in Yul (units/yul/FNDSA512Hash, Decode, Product) against those in geas: the whole output, byte by
 byte, on the inputs of vectors/FNDSA512.json (valid and not), cut and empty ones, and random signatures of many kinds
 (those of units/test_fndsa.py). `python3 units/test_yul_fndsa_stages.py [random inputs]` prints the mean gas on the valid vectors."""
 import os,sys,random; R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))+'/'

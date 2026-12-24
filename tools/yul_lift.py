@@ -2,7 +2,7 @@
 """Writes the Yul of the programs whose geas is one computation without a choice: the kernels of ML-DSA, which do not
 jump, and the Keccak permutations, which are an entry, a loop of rounds and an exit.
 
-    python3 tools/yul_lift.py           writes yul/MLDSAForward2.yul, .. and yul/lib/Keccak*.yul
+    python3 tools/yul_lift.py           writes src/mldsa/yul/MLDSAForward2.yul, .. and src/keccak/yul/lib/Keccak*.yul
     python3 tools/yul_lift.py --check   fails if one is not what this writes
 
 These programs are thousands of instructions, most of them written by generators in the first place: a second one by
@@ -15,7 +15,7 @@ code would be above 24,576 bytes otherwise.
 """
 import collections, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import pq
+import layout, pq
 
 ROOT = pq.ROOT
 OPS = {0x01: ("add", 2), 0x02: ("mul", 2), 0x03: ("sub", 2), 0x04: ("div", 2), 0x06: ("mod", 2), 0x08: ("addmod", 3), 0x09: ("mulmod", 3),
@@ -255,7 +255,7 @@ def kernel(name, licence, what, settings, hoist, nest="near", guard=False, deep=
         lines.insert(0, "pop(memoryguard(%d))" % (top + 32 * held))
     body = ["let %s := %s" % (n, "not(0)" if a == (1 << 256) - 1 else hex(a)) for a, n in names.items()] + [
         "mstore(%s, %s)" % (where[6:-1], names.get(a, hex(a))) for a, where in late.items()] + lines
-    return HEAD % (settings, licence, what, "src/%s.eas" % name) + """object "%s" {
+    return HEAD % (settings, licence, what, layout.geas(name) + ".eas") + """object "%s" {
     code {
         datacopy(0, dataoffset("%s_deployed"), datasize("%s_deployed"))
         return(0, datasize("%s_deployed"))
@@ -317,12 +317,13 @@ def permutation(name, unit, function, bases, licence, what, settings, table, hoi
         body += ["if iszero(%s) { break }" % item(condition)]
     lines += ["    " + x for x in body] + ["}"]
     lines += said(exit_, [], names + ["0"] * 2, "x")[0]
-    out = {"yul/lib/%s.yul" % name: HEAD % (settings, licence, what, "src/lib/%s.eas" % unit) + "function %s() {\n%s\n}\n" % (function, "\n".join("    " + x for x in lines))}
-    out["yul/lib/%s.yul" % name] = out["yul/lib/%s.yul" % name].split("\n", 1)[1]      # the settings are the program's to give
+    lib = layout.yul_lib(name)
+    out = {lib + ".yul": HEAD % (settings, licence, what, layout.geas_lib(unit) + ".eas") + "function %s() {\n%s\n}\n" % (function, "\n".join("    " + x for x in lines))}
+    out[lib + ".yul"] = out[lib + ".yul"].split("\n", 1)[1]      # the settings are the program's to give
     if not constants:                           # the table of the geas program, which ends with it
         constants = [int.from_bytes(code[i:i + 32], "big") for i in range(len(code) - 32 * 23, len(code), 32)]
     if constants:
-        out["yul/lib/%s.data.yul" % name] = "// The constants of the rounds for lib/%s.yul, %d bytes. Written by tools/yul_lift.py: do not edit.\ndata \"%s\" hex\"%s\"\n" % (
+        out[lib + ".data.yul"] = "// The constants of the rounds for lib/%s.yul, %d bytes. Written by tools/yul_lift.py: do not edit.\ndata \"%s\" hex\"%s\"\n" % (
             name, 32 * len(constants), name, "".join("%064x" % a for a in constants))
     return out
 
@@ -353,7 +354,7 @@ PERMUTATIONS = {
 def files():
     out = {}
     for name, how in KERNELS.items():
-        out["yul/%s.yul" % name] = kernel(name, *how)
+        out[layout.yul(name) + ".yul"] = kernel(name, *how)
     for name, how in PERMUTATIONS.items():
         out.update(permutation(name, *how))
     return out

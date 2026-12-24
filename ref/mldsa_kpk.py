@@ -1,4 +1,4 @@
-"""The expanded public key of src/MLDSA44K.eas, MLDSA65K.eas and MLDSA87K.eas: that of ZKNoxHQ/ETHDILITHIUM's
+"""The expanded public key of src/mldsa/geas/MLDSA44K.eas, MLDSA65K.eas and MLDSA87K.eas: that of ZKNoxHQ/ETHDILITHIUM's
 verifiers (`flat_public_key` of its pythonref/prepare_pk_for_deployment.py; 21,216, 38,112 and 67,680 bytes).
 
 For a public key pk = (rho, t1) of k rows and l columns: k l + k polynomials of 1,056 bytes, the word 32 and 32
@@ -55,7 +55,7 @@ def expand(name, pk):
 
 
 def verify_k(name, xpk, sig, msg, prefix=b"\x00\x00"):
-    """What src/MLDSA*K.eas answers for the input xpk || sig || msg, when the kernels are there and every cell of
+    """What src/mldsa/geas/MLDSA*K.eas answers for the input xpk || sig || msg, when the kernels are there and every cell of
     the key is below Q: Algorithm 8 of FIPS 204 with the matrix, NTT(t1 2^13) and tr read in xpk. (For cells that
     are not below Q the answer is what the kernels' arithmetic gives, which this does not say.)"""
     std = base(name)

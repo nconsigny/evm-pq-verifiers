@@ -1,7 +1,7 @@
 # SLH-DSA-SHA2-128s: the scheme, the signer, the transaction around an exact verifier
 
 Scheme fork, 2026-12-20. Brief: `research/SLH-BRIEF.md`. Nothing here changes the verifier: it stays
-`src/SLHDSA128s.eas`, an exact FIPS 205 `slh_verify` of standard 7,856-byte signatures under standard
+`src/slhdsa/geas/SLHDSA128s.eas`, an exact FIPS 205 `slh_verify` of standard 7,856-byte signatures under standard
 32-byte keys. What is examined is everything around it — the cost law of the scheme, what a *compliant*
 signer may choose, what a caching or batching caller may skip, the public state of the art, and the
 transaction.
@@ -14,7 +14,7 @@ geas v0.3.3, execution only.
 
 ## 0. The two measured cost laws
 
-Counted from the trace of `src/SLHDSA128s.hex` on `vectors/SLHDSA128s.json`
+Counted from the trace of `src/slhdsa/geas/SLHDSA128s.hex` on `vectors/SLHDSA128s.json`
 (`evm run --json`, one vector; 2,086 `STATICCALL`, bucketed by input size):
 
 | input size | calls | gas each | what it is |
@@ -132,7 +132,7 @@ independent of the signature produced. **But §10.2 forces the search to live in
 module**: a wrapper that feeds a chosen `addrnd` to a validated module from outside is not compliant.
 A module that grinds internally is. ACVP `sigGen` is unaffected either way — it supplies `addrnd` and
 tests Algorithm 19, which the grinding module still implements unchanged. **The output is a bit-for-bit
-standard signature and `src/SLHDSA128s.hex` is untouched.**
+standard signature and `src/slhdsa/geas/SLHDSA128s.hex` is untouched.**
 
 ### B.2 The structure that makes grinding cheap — and the structure that makes it expensive
 
@@ -209,7 +209,7 @@ the C figure is ~26–33× the Python one, which is what the k = 3 run below sho
 ### B.4 Measured, on a real key, on the deployed-equivalent verifier
 
 `exp_ladder.py`, one key (`pk = 6772696e64…441a`), 32 cores, Python. Each run ends with
-`ref.verify(FIPS 205) = True` and a run of `src/SLHDSA128s.hex`.
+`ref.verify(FIPS 205) = True` and a run of `src/slhdsa/geas/SLHDSA128s.hex`.
 
 | run | ladder | measured layer costs over 512 real trees | `S` | calls | **measured gas** | wall clock |
 |---|---|---|---|---|---|---|
@@ -357,7 +357,7 @@ to precompute. `nothing-found`, consistent with S2.
 
 | project | figure | boundary / interface | comparable? |
 |---|---|---|---|
-| **ours, `src/SLHDSA128s.hex`** | **550,622 – 579,503** measured over the vectors; mean **570,661**, median 571,874, **proved worst case 971,894** | `evm run`, execution only, `pk‖sig‖msg`, standard 32-B key and 7,856-B signature | — |
+| **ours, `src/slhdsa/geas/SLHDSA128s.hex`** | **550,622 – 579,503** measured over the vectors; mean **570,661**, median 571,874, **proved worst case 971,894** | `evm run`, execution only, `pk‖sig‖msg`, standard 32-B key and 7,856-B signature | — |
 | ours + ladder k=3 | **493,994 measured** (k=1 515,234; k=2 529,394) | same code, same bytes, ground `addrnd` | — |
 | `ParallaxProtocol/slh-dsa-sha2-128s-evm` | **≈529,000 average** (32 random sigs, cold); worst case 920,246 verifier-only, 946,216 through Solidity; `VERIFY_GAS_BOUND() = 950,000`; 17,970 B runtime, Yul | `verify(bytes key, bytes32 hash, bytes sig)` returning the magic `0x024ad318`; key = seed‖root plus a 0–255 B context | **The only published 128s figure at our level.** It averages over 32 signatures, so it is the analogue of our mean 570,661 — **but it hashes a `bytes32`, not a message**, and vendors a 255-byte-context worst case |
 | `glaux-eth/slh-dsa-verifier` v0.1.0 | **831,665 median**, 758,525–880,420, worst observed 1,148,620; 2,058 B runtime, zero storage | `verifyPure(bytes pk, bytes ctx, bytes message, bytes sig) view returns (bool)`; Solidity 0.8.28; SHA-256 precompile only | Same interface shape as ours. Its README **does not discuss the digit-dependent gas** at all |
@@ -442,7 +442,7 @@ Ethereum that "the calldata floor rather than verification sets the price".
 | **SC20** | **EIP-8538** was merged as a draft on **2026-12-16**: `0x14` SLH-DSA-SHA2-128s at **230,000** + 6 a message word, priced on 3,825 compressions = our exact maximum call count | eips.ethereum.org, press 2026-12-16 | EIP draft | would be −264k against our ground figure | a precompile, not our code |
 | **SC21** | the calldata floor binds below **380,532** gas of execution; under it the transaction is pinned at **521,880** | brief's rule, `tx.py`; corroborated by arXiv **2611.08108** ("the calldata floor rather than verification sets the price") | **modeled** | caps every lever at −190,129 of transaction | — |
 | **SC22** | **nothing exact lowers the calldata.** The signature is 7,856 incompressible standard bytes; blobs are unreadable by the EVM; zero-byte grinding is worth ≈400 gas and 0 under the floor; registering the key saves 2,048 under the floor | §E | **proved** / **modeled** | ≤2,048 | key registration changes the interface |
-| **SC23** | `src/SLHDSA128s.hex` makes **one zero-length `STATICCALL`**, 160 gas, that FIPS 205 does not require (2,086 calls measured against 2,085 counted) | `evm run --json`, bucketed by `argsSize` | **measured** | −160 | nothing (for the instruction fork) |
+| **SC23** | `src/slhdsa/geas/SLHDSA128s.hex` makes **one zero-length `STATICCALL`**, 160 gas, that FIPS 205 does not require (2,086 calls measured against 2,085 counted) | `evm run --json`, bucketed by `argsSize` | **measured** | −160 | nothing (for the instruction fork) |
 | **SC24** | caching the "upper certificate" is independently proposed — as a **new scheme** — in ePrint **2026/1708** (SPHINCS-PE, PKC 2027 major revision): "recurring verifiers may cache the upper certificate" | ePrint 2026/1708 abstract | ePrint-only, abstract | — | SC16 is its FIPS-205-compatible analogue |
 
 ## Dead levers added

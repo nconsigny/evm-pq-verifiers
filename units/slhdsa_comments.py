@@ -20,9 +20,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import pq
 
-SOURCES = ["src/lib/SLHDSACore.eas", "src/lib/Sha512.eas", "src/SLHDSA128s.eas", "src/SLHDSA192s.eas", "src/SHRINCS.eas"]
-PROGRAMS = ["src/SLHDSA128s.eas", "src/SLHDSA192s.eas", "src/SHRINCS.eas"]
-CALLS = {"src/lib/SLHDSACore.eas": 1, "src/lib/Sha512.eas": 0, "src/SLHDSA128s.eas": 0, "src/SLHDSA192s.eas": 6, "src/SHRINCS.eas": 1}
+SOURCES = ["src/slhdsa/geas/lib/SLHDSACore.eas", "src/slhdsa/geas/lib/Sha512.eas", "src/slhdsa/geas/SLHDSA128s.eas", "src/slhdsa/geas/SLHDSA192s.eas", "src/shrincs/geas/SHRINCS.eas"]
+PROGRAMS = ["src/slhdsa/geas/SLHDSA128s.eas", "src/slhdsa/geas/SLHDSA192s.eas", "src/shrincs/geas/SHRINCS.eas"]
+CALLS = {"src/slhdsa/geas/lib/SLHDSACore.eas": 1, "src/slhdsa/geas/lib/Sha512.eas": 0, "src/slhdsa/geas/SLHDSA128s.eas": 0, "src/slhdsa/geas/SLHDSA192s.eas": 6, "src/shrincs/geas/SHRINCS.eas": 1}
 
 
 def linear(text):

@@ -90,13 +90,13 @@ assert all(mul(k, G) == slow_mul(k, G) for k in (1, 2, 3, 5, 2**520 + 12345, N -
 assert on_curve(G) and mul(N - 1, G) == neg(G) and add(mul(N - 1, G), G) is O and N.bit_length() == 521
 
 
-# ---------------------------------------------------------------- the computation of src/P521.eas, step by step
+# ---------------------------------------------------------------- the computation of src/p521/geas/P521.eas, step by step
 
 WG, WQ = 7, 5                               # the windows of u1 and of u2
 
 
 def scalars(r, s, e):
-    """u1 and u2 as src/P521.eas has them: e / s and r / s modulo n, each above 0 and below 2 n."""
+    """u1 and u2 as src/p521/geas/P521.eas has them: e / s and r / s modulo n, each above 0 and below 2 n."""
     w = pow(4 * s, N - 2, N)
     a = [pow(x, 2, N) for x in (e + w, e + N - w, r + w, r + N - w)]
     return a[0] + N - a[1], a[2] + N - a[3]
@@ -121,7 +121,7 @@ def digits(u, w):
 
 
 def trace(q, r, s, e):
-    """What src/P521.eas answers for a public key on the curve and r, s in range, and the cases its additions go
+    """What src/p521/geas/P521.eas answers for a public key on the curve and r, s in range, and the cases its additions go
     through: for the table of G and for that of Q, 'first' (the sum was the point at infinity), 'same' (the two
     points are the same: a doubling), 'opposite' (the sum is the point at infinity); and how it ends."""
     u1, u2 = scalars(r, s, e)

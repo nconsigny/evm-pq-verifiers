@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The recoding of the four scalars of src/P521H.eas, run alone (written by tools/p521h_gen.py). The input is
+;;; The recoding of the four scalars of src/p521/geas/P521H.eas, run alone (written by tools/p521h_gen.py). The input is
 ;;; laid out as that of the program: g is the 66 bytes at 397, |v1| the 33 at 463, v2 the 33 at 496. The output is the
 ;;; digits, 4 bytes a place, 272 places: for the place i, the bytes of g mod 2^261, of g >> 261, of |v1| and of v2.
 

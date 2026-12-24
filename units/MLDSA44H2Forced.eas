@@ -1,17 +1,17 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; src/MLDSA44H2.eas with SQ_BYTES = 24: SampleInBall reads the first 24 bytes of each block of SHAKE256(c~) in the
-;;; place of its 136, so that the block of the hint is used up and the program computes the others (BallFirst,
-;;; BallMore of lib/MLDSAHCore.eas), then goes on as it does: the verifier of a scheme that is ML-DSA but for that,
-;;; for which units/test_mldsa_2.py makes signatures and hints.
+;;; src/mldsa/geas/MLDSA44H2.eas with SQ_BYTES = 24: SampleInBall reads the first 24 bytes of each block of
+;;; SHAKE256(c~) in the place of its 136, so that the block of the hint is used up and the program computes the others
+;;; (BallFirst, BallMore of lib/MLDSAHCore.eas), then goes on as it does: the verifier of a scheme that is ML-DSA but
+;;; for that, for which units/test_mldsa_2.py makes signatures and hints.
 
 #pragma target "cancun"
 
-#include "../src/lib/Keccak4x.eas"
-#include "../src/lib/MLDSAKCore.eas"
-#include "../src/lib/MLDSAKernels2.eas"
-#include "../src/lib/MLDSAKeyCalldata.eas"
-#include "../src/lib/MLDSAHCore.eas"
-#include "../src/lib/MLDSA44KZ.eas"
+#include "../src/keccak/geas/lib/Keccak4x.eas"
+#include "../src/mldsa/geas/lib/MLDSAKCore.eas"
+#include "../src/mldsa/geas/lib/MLDSAKernels2.eas"
+#include "../src/mldsa/geas/lib/MLDSAKeyCalldata.eas"
+#include "../src/mldsa/geas/lib/MLDSAHCore.eas"
+#include "../src/mldsa/geas/lib/MLDSA44KZ.eas"
 
 #define K = 4          ; the rows of the matrix
 #define L = 4          ; its columns
@@ -24,8 +24,8 @@
 #define PREFIX = 2     ; the bytes of M' before the message: 0, and the length of the context, 0
 #define SQ_BYTES = 24  ; the bytes of a block of SHAKE256's output that SampleInBall reads: a test
 
-;;; The kernels: each at the address that tools/kernels.py computes from its code (src/MLDSAForward2.hex,
-;;; src/MLDSA44Matrix3.hex), and checks here.
+;;; The kernels: each at the address that tools/kernels.py computes from its code (src/mldsa/geas/MLDSAForward2.hex,
+;;; src/mldsa/geas/MLDSA44Matrix3.hex), and checks here.
 
 #define FORWARD = 0x378b1a8cb95120513d57b6ebe8a6bea4651b6ef3
 #define MATRIX = 0xb14402f07a897109776c2b40042de73d8d5635e3

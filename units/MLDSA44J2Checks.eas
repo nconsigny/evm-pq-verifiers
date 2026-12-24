@@ -1,20 +1,20 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The comparisons of src/MLDSA44J2.eas run alone (lib/MLDSAJTwo.eas, lib/MLDSAJCore.eas): the junctions against
-;;; what was computed, and c~' against c~. The input is, after as many bytes as a signature has, which are not
-;;; read as a lane whatever they are: the junctions, 600 bytes, as the verifier is given them; the four states
-;;; after the second wave, 25 words; the lanes of mu and of w1Encode(w1'), 832 bytes, as the verifier has them at
-;;; XL; and the two words of the lanes of c~. The output is one word, zero if nothing differs: what the verifier
-;;; compares with zero. units/test_mldsa_j.py changes every bit of the input, one at a time.
+;;; The comparisons of src/mldsa/geas/MLDSA44J2.eas run alone (lib/MLDSAJTwo.eas, lib/MLDSAJCore.eas): the junctions
+;;; against what was computed, and c~' against c~. The input is, after as many bytes as a signature has, which are not
+;;; read as a lane whatever they are: the junctions, 600 bytes, as the verifier is given them; the four states after
+;;; the second wave, 25 words; the lanes of mu and of w1Encode(w1'), 832 bytes, as the verifier has them at XL; and
+;;; the two words of the lanes of c~. The output is one word, zero if nothing differs: what the verifier compares with
+;;; zero. units/test_mldsa_j.py changes every bit of the input, one at a time.
 
 #pragma target "cancun"
 
-#include "../src/lib/MLDSAJHashKeccak1y.eas"
-#include "../src/lib/MLDSAKCore.eas"
-#include "../src/lib/MLDSAJCore.eas"
-#include "../src/lib/MLDSAJTwo.eas"
-#include "../src/lib/MLDSAJMessage.eas"
-#include "../src/lib/MLDSAKernels2.eas"
-#include "../src/lib/MLDSA44KZ.eas"
+#include "../src/mldsa/geas/lib/MLDSAJHashKeccak1y.eas"
+#include "../src/mldsa/geas/lib/MLDSAKCore.eas"
+#include "../src/mldsa/geas/lib/MLDSAJCore.eas"
+#include "../src/mldsa/geas/lib/MLDSAJTwo.eas"
+#include "../src/mldsa/geas/lib/MLDSAJMessage.eas"
+#include "../src/mldsa/geas/lib/MLDSAKernels2.eas"
+#include "../src/mldsa/geas/lib/MLDSA44KZ.eas"
 
 #define K = 4                   ; the rows of the matrix
 #define L = 4                   ; its columns

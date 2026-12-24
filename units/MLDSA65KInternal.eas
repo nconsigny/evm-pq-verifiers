@@ -1,15 +1,15 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; src/MLDSA65K.eas with PREFIX = 0: the input is xpk || sig || M', the message as Algorithm 8 of FIPS 204
+;;; src/mldsa/geas/MLDSA65K.eas with PREFIX = 0: the input is xpk || sig || M', the message as Algorithm 8 of FIPS 204
 ;;; (ML-DSA.Verify_internal) takes it, formatted by who calls. For the tests: NIST's ACVP cases give M', or a
 ;;; context that is not empty (units/test_mldsa_k.py).
 
 #pragma target "cancun"
 
-#include "../src/lib/MLDSAHashKeccak1y.eas"
-#include "../src/lib/MLDSAKCore.eas"
-#include "../src/lib/MLDSAKernelsPorted.eas"
-#include "../src/lib/MLDSAKeyCalldata.eas"
-#include "../src/lib/MLDSA65KZ.eas"
+#include "../src/mldsa/geas/lib/MLDSAHashKeccak1y.eas"
+#include "../src/mldsa/geas/lib/MLDSAKCore.eas"
+#include "../src/mldsa/geas/lib/MLDSAKernelsPorted.eas"
+#include "../src/mldsa/geas/lib/MLDSAKeyCalldata.eas"
+#include "../src/mldsa/geas/lib/MLDSA65KZ.eas"
 
 #define K = 6                          ; the rows of the matrix
 #define L = 5                          ; its columns
@@ -22,8 +22,8 @@
 #define PREFIX = 0                     ; the bytes of M' before the message: none, the input has M'
 #define SQ_BYTES = 136                 ; the bytes of a block of SHAKE256's output
 
-;;; The kernels: each at the address that tools/kernels.py computes from its code (src/MLDSAForward.hex,
-;;; src/MLDSA65Matrix.hex), and checks here.
+;;; The kernels: each at the address that tools/kernels.py computes from its code (src/mldsa/geas/MLDSAForward.hex,
+;;; src/mldsa/geas/MLDSA65Matrix.hex), and checks here.
 
 #define FORWARD = 0xeadb48bccea858725cf85230a6a34ef081e78f5b
 #define MATRIX = 0x716a3aef59dc3cef42d0458caacaf924e87d94ba

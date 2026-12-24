@@ -22,9 +22,9 @@ Any other input (another length, another c) has no bytes for its answer, and the
 string of the length of a key is a key. `ref/mldsa_register.py` is the reference of the answers (`expanded`,
 `packed`, `register`, `registered`, `addresses`, `holds`).
 
-Sources: `src/lib/MLDSAExpand.eas` (ExpandA and tr on `lib/Keccak4y.eas`, with two hooks for the layout),
-`src/lib/MLDSAExpandKey2.eas` (the key of ref/mldsa_k2pk.py), `src/lib/MLDSAExpandKeyPacked.eas` (the packed
-key), `src/lib/MLDSARegister.eas` (the creation), and nine files of parameters. Units:
+Sources: `src/mldsa/geas/lib/MLDSAExpand.eas` (ExpandA and tr on `lib/Keccak4y.eas`, with two hooks for the layout),
+`src/mldsa/geas/lib/MLDSAExpandKey2.eas` (the key of ref/mldsa_k2pk.py), `src/mldsa/geas/lib/MLDSAExpandKeyPacked.eas` (the packed
+key), `src/mldsa/geas/lib/MLDSARegister.eas` (the creation), and nine files of parameters. Units:
 `units/MLDSA44ExpandRejections.eas`, 65, 87 (A_BELOW = 2^22) and `units/MLDSAExpandSix.eas` (the conversion
 alone).
 
@@ -65,7 +65,7 @@ Why it holds, each step with its status:
 
 | id | step | status | evidence |
 |---|---|---|---|
-| R1 | R returns 20 bytes only after it has read that the code at that address has the hash of 0x00 \|\| chunk, the chunk being what its own expansion left in memory | proved (reading of `%Register`: the two `jumpi @Registered` follow `extcodehash`, `eq` on H = keccak256 of the bytes at OUT - 1) and measured (section 4, items 7 and 8) | `src/lib/MLDSARegister.eas` |
+| R1 | R returns 20 bytes only after it has read that the code at that address has the hash of 0x00 \|\| chunk, the chunk being what its own expansion left in memory | proved (reading of `%Register`: the two `jumpi @Registered` follow `extcodehash`, `eq` on H = keccak256 of the bytes at OUT - 1) and measured (section 4, items 7 and 8) | `src/mldsa/geas/lib/MLDSARegister.eas` |
 | R2 | The expansion is the standard's: for every pk, the bytes at OUT are `mldsa_k2pk.expand(pk)` cut by `mldsa_ckey.chunks` | measured, not proved: byte for byte on every key of section 4; the arithmetic of each step is argued in the headers for any input (R3 to R5) | `units/test_mldsa_expand.py` |
 | R3 | The conversion of a polynomial of ExpandA to its 64 elements is exact for any lanes below 2^23: `(V k mod 2^256) mod Q` is the sum of the four coefficients by the four weights | proved (header of `lib/MLDSAExpandKey2.eas`: the products with i + j above 3 are multiples of 2^256, the others add to less than 2^240) and measured (the 193 constants recomputed from the zetas; saturated lanes) | test items 1 and 2 |
 | R4 | `%ExpandCanonical` is the residue of each lane below 2^27; the lanes that MLDSAForward2 returns for inputs from 1 to Q are below 2^27 | proved (header: BARRETT) on the kernel's own bound (its header, by intervals on its code: `units/test_mldsa_k2.py`) | - |
@@ -88,7 +88,7 @@ Two things to know.
 
 ## 3. How it is computed
 
-`src/lib/MLDSAExpand.eas` says it in full. In short:
+`src/mldsa/geas/lib/MLDSAExpand.eas` says it in full. In short:
 
 - **Four states, each with a job.** Keccak4y permutes four states at once (46,834 gas). Each state runs a
   stream of SHAKE128, or, for the state 3 when the end of the key is asked for, absorbs the key for tr
@@ -255,8 +255,8 @@ accepted there": conjectured from that, not tried.
 
 ## 7. The repository
 
-Added: `src/lib/MLDSAExpand.eas`, `MLDSAExpandKey2.eas`, `MLDSAExpandKeyPacked.eas`, `MLDSARegister.eas`;
-`src/MLDSA44Expand.eas`, `MLDSA44Register.eas`, `MLDSA44ExpandP.eas` and the same for 65 and 87, with their
+Added: `src/mldsa/geas/lib/MLDSAExpand.eas`, `MLDSAExpandKey2.eas`, `MLDSAExpandKeyPacked.eas`, `MLDSARegister.eas`;
+`src/mldsa/geas/MLDSA44Expand.eas`, `MLDSA44Register.eas`, `MLDSA44ExpandP.eas` and the same for 65 and 87, with their
 codes; `units/MLDSA44ExpandRejections.eas`, 65, 87 and `units/MLDSAExpandSix.eas` with their codes;
 `units/test_mldsa_expand.py`; `ref/mldsa_register.py`, `ref/mldsa_r_vectors.py`;
 `vectors/MLDSA44Register.json`, 65, 87; `research/tools/register_estimate.py`; this note.

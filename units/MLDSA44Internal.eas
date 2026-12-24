@@ -1,5 +1,6 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; ML-DSA-44 (FIPS 204): ML-DSA.Verify_internal, for the tests: src/MLDSA44.eas with no prefix before the message.
+;;; ML-DSA-44 (FIPS 204): ML-DSA.Verify_internal, for the tests: src/mldsa/geas/MLDSA44.eas with no prefix before the
+;;; message.
 ;;;
 ;;; The input is pk || sig || M: a public key of 1312 bytes, a signature of 2420 bytes, and the message, which
 ;;; is the rest: here M is the formatted message M' of Algorithm 8, whatever its first bytes are, so that the
@@ -7,8 +8,8 @@
 
 #pragma target "cancun"
 
-#include "../src/lib/Keccak4x.eas"
-#include "../src/lib/MLDSACore.eas"
+#include "../src/keccak/geas/lib/Keccak4x.eas"
+#include "../src/mldsa/geas/lib/MLDSACore.eas"
 
 #define K = 4                          ; the rows of the matrix
 #define L = 4                          ; its columns

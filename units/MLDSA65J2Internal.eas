@@ -1,18 +1,18 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; src/MLDSA65J2.eas with PREFIX = 0: the input is xpk || sig || junctions || M', the message as Algorithm 8 of
-;;; FIPS 204 (ML-DSA.Verify_internal) takes it, formatted by who calls. For the tests: NIST's ACVP cases give M',
+;;; src/mldsa/geas/MLDSA65J2.eas with PREFIX = 0: the input is xpk || sig || junctions || M', the message as Algorithm
+;;; 8 of FIPS 204 (ML-DSA.Verify_internal) takes it, formatted by who calls. For the tests: NIST's ACVP cases give M',
 ;;; or a context that is not empty (units/test_mldsa_j.py).
 
 #pragma target "cancun"
 
-#include "../src/lib/MLDSAJHashKeccak1y.eas"
-#include "../src/lib/MLDSAKCore.eas"
-#include "../src/lib/MLDSAJCore.eas"
-#include "../src/lib/MLDSAJTwo.eas"
-#include "../src/lib/MLDSAJMessage.eas"
-#include "../src/lib/MLDSAKernels2.eas"
-#include "../src/lib/MLDSAKeyCalldata.eas"
-#include "../src/lib/MLDSA65KZ.eas"
+#include "../src/mldsa/geas/lib/MLDSAJHashKeccak1y.eas"
+#include "../src/mldsa/geas/lib/MLDSAKCore.eas"
+#include "../src/mldsa/geas/lib/MLDSAJCore.eas"
+#include "../src/mldsa/geas/lib/MLDSAJTwo.eas"
+#include "../src/mldsa/geas/lib/MLDSAJMessage.eas"
+#include "../src/mldsa/geas/lib/MLDSAKernels2.eas"
+#include "../src/mldsa/geas/lib/MLDSAKeyCalldata.eas"
+#include "../src/mldsa/geas/lib/MLDSA65KZ.eas"
 
 #define K = 6          ; the rows of the matrix
 #define L = 5          ; its columns
@@ -25,8 +25,8 @@
 #define PREFIX = 0     ; the bytes of M' before the message: none, the input has M'
 #define SQ_BYTES = 136 ; the bytes of a block of SHAKE256's output
 
-;;; The kernels: each at the address that tools/kernels.py computes from its code (src/MLDSAForward2.hex,
-;;; src/MLDSA65Matrix2.hex), and checks here.
+;;; The kernels: each at the address that tools/kernels.py computes from its code (src/mldsa/geas/MLDSAForward2.hex,
+;;; src/mldsa/geas/MLDSA65Matrix2.hex), and checks here.
 
 #define FORWARD = 0x378b1a8cb95120513d57b6ebe8a6bea4651b6ef3
 #define MATRIX = 0x01261f7ec80d117c4b0cd666eb2c2234d0746eb6

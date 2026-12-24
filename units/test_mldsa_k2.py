@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The kernels on a key given modulo the factors of degree 4 of X^256 + 1 (src/MLDSAForward2.eas and
-src/MLDSA44Matrix2.eas, MLDSA65Matrix2.eas, MLDSA87Matrix2.eas; and src/MLDSA44Matrix3.eas and MLDSA87Matrix3.eas,
+"""The kernels on a key given modulo the factors of degree 4 of X^256 + 1 (src/mldsa/geas/MLDSAForward2.eas and
+src/mldsa/geas/MLDSA44Matrix2.eas, MLDSA65Matrix2.eas, MLDSA87Matrix2.eas; and src/mldsa/geas/MLDSA44Matrix3.eas and MLDSA87Matrix3.eas,
 which are MLDSA44Matrix2 and MLDSA87Matrix2 with another last stage), alone, against the references. No verifier
 calls them yet.
 
@@ -85,6 +85,7 @@ import mldsa
 import mldsa_k2pk as k2
 import mldsa_kpk
 import pq
+import layout
 from mldsa import D, Q
 
 NAMES = ("MLDSA44", "MLDSA65", "MLDSA87")
@@ -860,7 +861,7 @@ STAGE_FAULTS = {   # and in the last stage of a Matrix3
 def faults(args):
     name, kind = args
     cols = mldsa.PARAMS[name][1] + 1
-    source = open(os.path.join(ROOT, "src", name + kind + ".eas")).read()
+    source = open(os.path.join(ROOT, layout.geas(name + kind) + ".eas")).read()
     rng = random.Random(hashlib.sha256(repr((name, "faults")).encode()).digest())
     cases = [a_row(rng, n % 16, cols) for n in range(16)]
     cases += [(t, [[rng.choice([0, Q, 2 * Q]) for _ in range(256)] for _ in range(cols)], [1] * 256) for t, c, h in cases[:2]]       # rows of zero coefficients, every hint

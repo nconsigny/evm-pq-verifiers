@@ -14,13 +14,28 @@ interface Vm {
     function etch(address target, bytes calldata code) external;
 }
 
-/// Every verifier of src/, deployed as its code is in src/Name.hex and called on each vector of
+/// Every verifier of src/, deployed as its code is in src/SCHEME/geas/Name.hex and called on each vector of
 /// vectors/Name.json: it must return the word 1 for the valid ones, and revert with the word 0 for the others. The
 /// gas logged is that of the call from this contract, the account being warm.
 contract VerifiersTest {
     event log_named_uint(string key, uint256 val);
 
     Vm constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
+
+    /// The file of the code of a program, src/SCHEME/geas/Name.hex: the scheme is read in the name, as
+    /// tools/layout.py reads it.
+    function hexFile(string memory name) internal pure returns (string memory) {
+        bytes memory n = bytes(name);
+        string memory scheme = starts(n, "MLDSA") ? "mldsa" : starts(n, "FNDSA") ? "fndsa" : starts(n, "SLHDSA") ? "slhdsa"
+            : starts(n, "SHRINCS") ? "shrincs" : starts(n, "P521") ? "p521" : "keccak";
+        return string.concat("src/", scheme, "/geas/", name, ".hex");
+    }
+
+    function starts(bytes memory name, bytes memory prefix) internal pure returns (bool) {
+        if (name.length < prefix.length) return false;
+        for (uint256 i = 0; i < prefix.length; i++) if (name[i] != prefix[i]) return false;
+        return true;
+    }
 
     function check(string memory name) internal {
         checkOn(name, name);
@@ -29,7 +44,7 @@ contract VerifiersTest {
     /// The verifier `name` on the vectors of vectors/`file`.json: those of another verifier that takes the same call.
     function checkOn(string memory name, string memory file) internal {
         address verifier = address(uint160(uint256(keccak256(bytes(name)))));
-        vm.etch(verifier, vm.parseBytes(string.concat("0x", vm.readLine(string.concat("src/", name, ".hex")))));
+        vm.etch(verifier, vm.parseBytes(string.concat("0x", vm.readLine(hexFile(name)))));
         string memory json = vm.readFile(string.concat("vectors/", file, ".json"));
         uint256 most;
         uint256 least = type(uint256).max;
@@ -73,10 +88,10 @@ contract VerifiersTest {
         return string.concat("[", vm.toString(i), "]", field);
     }
 
-    /// A kernel of a verifier that has some: the code of src/Name.hex, at the address at which the deterministic
+    /// A kernel of a verifier that has some: the code of its file (hexFile), at the address at which the deterministic
     /// deployer creates it by CREATE2 with the salt 0 (tools/kernels.py). The verifier names it by that address.
     function kernel(string memory name) internal {
-        bytes memory code = vm.parseBytes(string.concat("0x", vm.readLine(string.concat("src/", name, ".hex"))));
+        bytes memory code = vm.parseBytes(string.concat("0x", vm.readLine(hexFile(name))));
         bytes memory creation = bytes.concat(hex"61", bytes2(uint16(code.length)), hex"80600a5f395ff3", code);
         address deployer = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
         vm.etch(address(uint160(uint256(keccak256(abi.encodePacked(bytes1(0xff), deployer, bytes32(0), keccak256(creation)))))), code);
@@ -89,14 +104,14 @@ contract VerifiersTest {
         check(name);
     }
 
-    /// A verifier that reads its key in the code of contracts (src/lib/MLDSAKeyCode.eas, tools/keyblob.py), on its
+    /// A verifier that reads its key in the code of contracts (src/mldsa/geas/lib/MLDSAKeyCode.eas, tools/keyblob.py), on its
     /// vectors, its kernels being there. `cuts` is the bytes of each chunk of an expanded key of its set. An entry
     /// {"vectors": "Other"} of its list stands for the vectors of vectors/Other.json, each run on this verifier.
     function checkCodeKey(string memory name, string memory matrix, uint256[] memory cuts) internal {
         kernel("MLDSAForward");
         kernel(matrix);
         address verifier = address(uint160(uint256(keccak256(bytes(name)))));
-        vm.etch(verifier, vm.parseBytes(string.concat("0x", vm.readLine(string.concat("src/", name, ".hex")))));
+        vm.etch(verifier, vm.parseBytes(string.concat("0x", vm.readLine(hexFile(name)))));
         string memory json = vm.readFile(string.concat("vectors/", name, ".json"));
         uint256[3] memory seen = [uint256(0), type(uint256).max, 0];      // the vectors run, the least and the most gas of a valid one
         for (uint256 i = 0; vm.keyExistsJson(json, at(i, "")); i++) {
@@ -216,7 +231,7 @@ contract VerifiersTest {
         kernel(matrix);
         Two memory t;
         (t.verifier, t.name, t.cuts, t.k, t.l, t.least) = (address(uint160(uint256(keccak256(bytes(name))))), name, cuts, k, l, type(uint256).max);
-        vm.etch(t.verifier, vm.parseBytes(string.concat("0x", vm.readLine(string.concat("src/", name, ".hex")))));
+        vm.etch(t.verifier, vm.parseBytes(string.concat("0x", vm.readLine(hexFile(name)))));
         runFile(t, name);
         require(t.count > 0 && t.most > 0, string.concat(name, ": no valid vector"));
         emit log_named_uint(string.concat(name, ": vectors"), t.count);
@@ -274,7 +289,7 @@ contract VerifiersTest {
             for (uint256 j = 0; j < 7; j++) set[j] = bytes(t.name)[j];
             string memory program = string.concat(string(set), t.cuts.length == 0 ? "Expand" : "Register");
             t.made = address(uint160(uint256(keccak256(bytes(program)))));
-            vm.etch(t.made, vm.parseBytes(string.concat("0x", vm.readLine(string.concat("src/", program, ".hex")))));
+            vm.etch(t.made, vm.parseBytes(string.concat("0x", vm.readLine(hexFile(program)))));
         }
         if (t.cuts.length == 0) {
             (bool ok, bytes memory out) = t.made.staticcall(bytes.concat(spk, bytes1(uint8(chunks))));
@@ -394,8 +409,8 @@ contract VerifiersTest {
     }
 
     // ------------------------------------------------------------------------------------------------------------
-    // The expansion and the registration of a standard public key (src/MLDSA*Expand.eas, src/MLDSA*ExpandP.eas,
-    // src/MLDSA*Register.eas; ref/mldsa_register.py). A vector of vectors/MLDSA44Register.json is {"name", "vector",
+    // The expansion and the registration of a standard public key (src/mldsa/geas/MLDSA*Expand.eas, src/mldsa/geas/MLDSA*ExpandP.eas,
+    // src/mldsa/geas/MLDSA*Register.eas; ref/mldsa_register.py). A vector of vectors/MLDSA44Register.json is {"name", "vector",
     // "hint"}: the vector "vector" of vectors/MLDSA44.json, which has a standard public key, and the junctions
     // that MLDSA44JC2 takes for it. Its key is registered by the program, here, and the verifiers that take an
     // expanded key are given what the programs made of it and nothing else: MLDSA*KC2 and MLDSA*JC2 the addresses
@@ -421,20 +436,20 @@ contract VerifiersTest {
     mapping(bytes32 => bytes) registered;      // by the hash of a public key: the addresses that its registration returned
     mapping(bytes32 => bytes) expanded;        // and the whole expanded key that the expansion returned for it
 
-    /// The program src/Name.hex where the deterministic deployer creates it by CREATE2 with the salt 0
+    /// The program Name where the deterministic deployer creates it by CREATE2 with the salt 0
     /// (tools/kernels.py): its address.
     function deployed(string memory name) internal returns (address where) {
-        bytes memory code = vm.parseBytes(string.concat("0x", vm.readLine(string.concat("src/", name, ".hex"))));
+        bytes memory code = vm.parseBytes(string.concat("0x", vm.readLine(hexFile(name))));
         bytes memory creation = bytes.concat(hex"61", bytes2(uint16(code.length)), hex"80600a5f395ff3", code);
         address deployer = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
         where = address(uint160(uint256(keccak256(abi.encodePacked(bytes1(0xff), deployer, bytes32(0), keccak256(creation))))));
         vm.etch(where, code);
     }
 
-    /// A verifier, as `check` puts it: the code of src/Name.hex at the last 20 bytes of the hash of its name.
+    /// A verifier, as `check` puts it: the code of its file at the last 20 bytes of the hash of its name.
     function verifierAt(string memory name) internal returns (address verifier) {
         verifier = address(uint160(uint256(keccak256(bytes(name)))));
-        vm.etch(verifier, vm.parseBytes(string.concat("0x", vm.readLine(string.concat("src/", name, ".hex")))));
+        vm.etch(verifier, vm.parseBytes(string.concat("0x", vm.readLine(hexFile(name)))));
     }
 
     /// The registration of the public key pk, which is not registered yet: each of its chunks (`registerChunk`),
@@ -455,7 +470,7 @@ contract VerifiersTest {
     }
 
     /// The registration of a chunk: the program must return 20 bytes, the address at which CREATE2 puts the
-    /// contract of tools/keyblob.py for the chunk that src/MLDSA*Expand.eas returns, and that code must be there.
+    /// contract of tools/keyblob.py for the chunk that src/mldsa/geas/MLDSA*Expand.eas returns, and that code must be there.
     /// Before it, if the contract is not there, a call that cannot change the state fails, and one with too little
     /// gas for the code returns nothing and creates nothing; after it, the same call returns the same address
     /// where nothing can be created.
@@ -545,8 +560,8 @@ contract VerifiersTest {
         answers(r.verifiers[3], bytes.concat(expanded[keccak256(pk)], hinted), valid, what);
     }
 
-    /// The packed key: for each vector of the set that has a whole key, src/MLDSA*KP.eas on what
-    /// src/MLDSA*ExpandP.eas returns for its key, which must answer as the vector says.
+    /// The packed key: for each vector of the set that has a whole key, src/mldsa/geas/MLDSA*KP.eas on what
+    /// src/mldsa/geas/MLDSA*ExpandP.eas returns for its key, which must answer as the vector says.
     function checkPacked(string memory set, string memory matrix) internal {
         kernel("MLDSAForward");
         kernel(matrix);

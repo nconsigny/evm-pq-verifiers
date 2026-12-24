@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; A caller of src/KeccakF2.eas, as a verifier would be one: the test of the kernel through a call, and the
+;;; A caller of src/keccak/geas/KeccakF2.eas, as a verifier would be one: the test of the kernel through a call, and the
 ;;; measure of what a permutation then costs. The input is a state, 25 words, then a number n, a word; the state
 ;;; goes to memory and is permuted n times, each time by a call of the kernel on the 800 bytes where it is, which
 ;;; the kernel's answer is written over. The output is the 800 bytes of the state if every call succeeded and
@@ -11,7 +11,7 @@
 
 #pragma target "cancun"
 
-#define KECCAK = 0xba3b30a5eb508d2e3a7d77dee8e5cd0b6783a153 ; where src/KeccakF2.hex is: tools/kernels.py's rule
+#define KECCAK = 0xba3b30a5eb508d2e3a7d77dee8e5cd0b6783a153 ; where src/keccak/geas/KeccakF2.hex is: tools/kernels.py's rule
 #define STATE = 0x80
 
 ;;; The state at STATE, permuted where it is. ok stays 1 if the call succeeds and returns 800 bytes: a call to

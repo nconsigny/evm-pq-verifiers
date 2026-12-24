@@ -11,7 +11,7 @@ that directory and checked against `hashlib` through the FIPS 205 model in
 is not a measurement of a whole program.
 
     .venv/bin/python research/slh/verifier/test_units.py            # all units: exactness and gas
-    python3 research/slh/verifier/trace.py 1                        # profile src/SLHDSA128s.hex by span
+    python3 research/slh/verifier/trace.py 1                        # profile src/slhdsa/geas/SLHDSA128s.hex by span
 
 ---
 
@@ -19,7 +19,7 @@ is not a measurement of a whole program.
 
 | | own instructions | precompile | total | status |
 |---|---|---|---|---|
-| `src/SLHDSA128s.eas` (ours, deployed) | 126,775 | 441,544 | **568,319** | measured, vector 1 of `vectors/SLHDSA128s.json`, 1,860 chain steps |
+| `src/slhdsa/geas/SLHDSA128s.eas` (ours, deployed) | 126,775 | 441,544 | **568,319** | measured, vector 1 of `vectors/SLHDSA128s.json`, 1,860 chain steps |
 | ParallaxProtocol/slh-dsa-sha2-128s-evm (Yul, MIT) | 79,648 | 441,384 | **521,032** | measured, same vector, `verifyInternal` |
 | the design of section 2 | 80,709 | 443,435 | **524,144** | **modeled** at the mean 1,869.86 steps |
 

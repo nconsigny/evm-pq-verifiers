@@ -1,16 +1,16 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The routines of src/lib/P521HField.eas, and those of src/lib/P521Field.eas that the hinted verifier places, run
-;;; alone (written by tools/p521h_gen.py). The input is three words: which routine (0 ADouble, 1 APlus, 2 AAdd,
-;;; 3 ADoubleAdd, 4 LoadG0, 5 LoadG1, 6 LoadQ, 7 Double, 8 AddMixed, 9 Multiply, 10 IsZero), the word of INF, and
-;;; the digit that a load is given; then the bytes of memory from RX to P521_END and those of the 32 entries of the
-;;; tables at QT; then the slopes. The output is the memory from 0 to P521_END: the word 0 is what IsZero answers,
-;;; and the word at 0x40 is the place in the calldata where a routine stopped reading slopes. A slope that is
-;;; refused gives one byte.
+;;; The routines of src/p521/geas/lib/P521HField.eas, and those of src/p521/geas/lib/P521Field.eas that the hinted
+;;; verifier places, run alone (written by tools/p521h_gen.py). The input is three words: which routine (0 ADouble, 1
+;;; APlus, 2 AAdd, 3 ADoubleAdd, 4 LoadG0, 5 LoadG1, 6 LoadQ, 7 Double, 8 AddMixed, 9 Multiply, 10 IsZero), the word
+;;; of INF, and the digit that a load is given; then the bytes of memory from RX to P521_END and those of the 32
+;;; entries of the tables at QT; then the slopes. The output is the memory from 0 to P521_END: the word 0 is what
+;;; IsZero answers, and the word at 0x40 is the place in the calldata where a routine stopped reading slopes. A slope
+;;; that is refused gives one byte.
 
 #pragma target "cancun"
 
-#include "../src/lib/P521Field.eas"
-#include "../src/lib/P521HField.eas"
+#include "../src/p521/geas/lib/P521Field.eas"
+#include "../src/p521/geas/lib/P521HField.eas"
 
     push 32                           ; [32]
     push 32                           ; [32, 32]

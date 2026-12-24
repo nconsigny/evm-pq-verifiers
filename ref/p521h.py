@@ -1,4 +1,4 @@
-"""ECDSA over P-521 verified with hints: the computation of src/P521H.eas, step by step, and what makes its hints.
+"""ECDSA over P-521 verified with hints: the computation of src/p521/geas/P521H.eas, step by step, and what makes its hints.
 
 The verifier is given a public key Q, a signature (r, s), a digest e, and hints that anyone can compute from them.
 It answers 1 only if (r, s) is a signature of e for Q as FIPS 186-5 says (`p521.verify`), whatever the hints are;
@@ -36,7 +36,7 @@ three multiplications and two squares in place of four and three. It needs A and
 too: if not, the doubling and the addition are done one after the other.
 
 The tail. The caller chooses how many of the last doublings are done on projective points, by the routines of
-src/P521.eas, which need no slope: none (every slope is given: the least execution), all of them (no slope but
+src/p521/geas/P521.eas, which need no slope: none (every slope is given: the least execution), all of them (no slope but
 those of the two tables), or what makes the transaction cheapest where a byte of calldata has a floor price.
 
 The scalars are recoded in signed windows (width-w non-adjacent forms): digits odd, below 2^(w-1) in absolute
@@ -200,7 +200,7 @@ def double_add(a, t, hints, count):
 
 def total(scalars, tables, tail, hints, count):
     """The sum of the scalars times the bases of the tables, from the top digit down: with slopes above the bit
-    `tail`, and below it as src/P521.eas's routines do, on projective points and with no slope."""
+    `tail`, and below it as src/p521/geas/P521.eas's routines do, on projective points and with no slope."""
     digits = [wnaf(k, w) for k, w in zip(scalars, (WG, WG, WP, WP))]
     acc = c.O
     for i in range(max(len(d) for d in digits) - 1, -1, -1):

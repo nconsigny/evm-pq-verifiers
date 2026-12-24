@@ -1,10 +1,10 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The permutation of src/lib/Keccak4x.eas, run alone: the input is a state, 25 words, and the output is the
+;;; The permutation of src/keccak/geas/lib/Keccak4x.eas, run alone: the input is a state, 25 words, and the output is the
 ;;; state that KeccakF makes of it.
 
 #pragma target "cancun"
 
-#include "../src/lib/Keccak4x.eas"
+#include "../src/keccak/geas/lib/Keccak4x.eas"
 
 #define KECCAK_A = 0
 #define KECCAK_B = 800

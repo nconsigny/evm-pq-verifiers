@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """The verifiers of this repository: their codes, their runs, their vectors.
 
-    python3 tools/pq.py build [Name ...]     assembles src/Name.eas into src/Name.hex (every program, if none is named)
+    python3 tools/pq.py build [Name ...]     assembles Name.eas into Name.hex (every program, if none is named)
     python3 tools/pq.py check                fails if a code is not what geas assembles from its source
-    python3 tools/pq.py run Name HEX|@file   runs src/Name.hex on an input: prints what it returns and the gas
+    python3 tools/pq.py run Name HEX|@file   runs Name.hex on an input: prints what it returns and the gas
     python3 tools/pq.py test [Name ...]      runs each program on its vectors, vectors/Name.json, and prints its gas
 
-A program is a file of src/ (the files of src/lib/ are included by programs and emit nothing alone). Its vectors
-are a JSON list of {"name", "pk", "sig", "msg", "valid"}, in hexadecimal: the input is pk || sig || msg, and the
-program must return the word 1 if `valid` and revert with the word 0 if not. A vector may give "input" in place of the three,
+A program is a file src/SCHEME/geas/Name.eas (tools/layout.py; the files of a lib/ are included by programs and emit
+nothing alone). Its vectors are a JSON list of {"name", "pk", "sig", "msg", "valid"}, in hexadecimal: the input is
+pk || sig || msg, and the program must return the word 1 if `valid` and revert with the word 0 if not. A vector may
+give "input" in place of the three,
 or, in place of "pk", "key": the index in the list of a vector that has the same "pk" (the keys of some schemes are long).
 A vector of a program that takes a hint has it as "hint": the input is then pk || sig || hint || msg.
 An entry {"vectors": "Other"} of a list stands for the vectors of vectors/Other.json, run on this program. And a
@@ -24,15 +25,15 @@ vector's "codes" that is as long as a chunk and one byte; the answer must be the
 in another file: "keyfile", with "key" the index there. And it can change bytes of its key, once the key is in
 the program's layout: "patch", a list of {"at": offset, "bytes": hexadecimal}.
 
-A registration program (src/MLDSA*Register.eas, ref/mldsa_register.py) has other vectors: {"name", "vector", "hint"},
+A registration program (src/mldsa/geas/MLDSA*Register.eas, ref/mldsa_register.py) has other vectors: {"name", "vector", "hint"},
 for the vector "vector" of the list of its set (vectors/MLDSA44.json), which has a standard public key. That key is
 registered: the program runs at its own address (tools/keyblob.py) for each chunk, each run from the state that
 the one before left, and must return 20 bytes, the address of a contract that it has left there and that
-`keyblob.registered` gives for its code; and the code must be 0x00 and what src/MLDSA*Expand.eas returns for the
+`keyblob.registered` gives for its code; and the code must be 0x00 and what src/mldsa/geas/MLDSA*Expand.eas returns for the
 same input, the chunks together being what it returns for the whole key. Then the vector's signature and message
 are given to the verifiers that take an expanded key, each with what the programs made of the vector's key and
 nothing else: MLDSA*KC2 and MLDSA*JC2 after those addresses ("hint": the junctions that JC2 and J2 take),
-MLDSA*K2 and MLDSA*J2 after the whole key, MLDSA*KP after what src/MLDSA*ExpandP.eas returns. Each must answer
+MLDSA*K2 and MLDSA*J2 after the whole key, MLDSA*KP after what src/mldsa/geas/MLDSA*ExpandP.eas returns. Each must answer
 as the vector says. The gas printed is that of the registration of the vector's key, all its chunks.
 
 GEAS is the assembler (geas v0.3.3) and EVM go-ethereum's `evm`; the defaults are the ones of this sandbox. The
@@ -53,6 +54,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kernels
 import keyblob
+import layout
 import mldsa_k2pk
 import mldsa_rekey              # of ref/, which keyblob puts on the path
 
@@ -74,7 +76,7 @@ REFUSED = "revert " + ZERO              # what a verifier says of what is not a 
 
 
 def programs(names=()):
-    found = sorted(os.path.basename(path)[:-4] for path in glob.glob(os.path.join(ROOT, "src", "*.eas")))
+    found = layout.geas_programs()
     for name in names:
         assert os.path.exists(os.path.join(ROOT, path_of(name) + ".eas")), "no program %s.eas" % path_of(name)
     return list(names) or found
@@ -94,8 +96,9 @@ def assemble(name):
 
 
 def path_of(name):
-    """A program is named by its file of src/ without `.eas`, or by its path from the root (`units/Keccak4x`)."""
-    return name if "/" in name else "src/" + name
+    """A program is named by its file without `.eas` (tools/layout.py finds its folder, src/SCHEME/geas/), or by its
+    path from the root (`units/Keccak4x`)."""
+    return name if "/" in name else layout.geas(name)
 
 
 def code_of(name):

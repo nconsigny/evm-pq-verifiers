@@ -1,5 +1,5 @@
-"""Has geas check every stack comment of src/P521H.eas and of the routines that it places, those of
-src/lib/P521HField.eas and those of src/lib/P521Field.eas (Double, AddMixed, IsZero, Multiply).
+"""Has geas check every stack comment of src/p521/geas/P521H.eas and of the routines that it places, those of
+src/p521/geas/lib/P521HField.eas and those of src/p521/geas/lib/P521Field.eas (Double, AddMixed, IsZero, Multiply).
 
 geas's stack checker follows `jump @Label` inside one document and nothing else. It does not follow a routine: a
 routine is entered by a jump from another document (a macro of a library is a document of its own), and it comes
@@ -32,7 +32,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import pq
 
-PROGRAM, FIELD, HFIELD = "src/P521H.eas", "src/lib/P521Field.eas", "src/lib/P521HField.eas"
+PROGRAM, FIELD, HFIELD = "src/p521/geas/P521H.eas", "src/p521/geas/lib/P521Field.eas", "src/p521/geas/lib/P521HField.eas"
 PLACED = [("P521HParts", PROGRAM), ("P521Mixed", FIELD), ("P521Core", FIELD), ("P521Zero", FIELD), ("P521HRoutines", HFIELD),
           ("P521Table", FIELD), ("P521HTable", HFIELD)]
 
@@ -200,7 +200,7 @@ def main():
             open(sys.argv[1], "w").write(text)
         run = subprocess.run([pq.GEAS, "-a", "P521H.eas"], capture_output=True, text=True, cwd=copy)
         assert run.returncode == 0 and not run.stderr, run.stderr[:3000] or run.stdout[:2000]
-    print("src/P521H.eas and what it places: %d instructions, %d calls and %d returns made jumps that geas follows, %d routines reached"
+    print("src/p521/geas/P521H.eas and what it places: %d instructions, %d calls and %d returns made jumps that geas follows, %d routines reached"
           % (instructions, calls, returns, len(ROUTINES)))
     print("every stack comment is as geas computes the stack, and has every word of it")
 

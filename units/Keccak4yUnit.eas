@@ -1,12 +1,12 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; What the programs that run a routine of src/lib/Keccak4y.eas alone are made of: units/Keccak4y*.eas. This file
-;;; emits no code. The input of such a program is four states, 25 words (the lane of the state j in the bits 64 j
-;;; of each), then a number n, a word, then REGION_SIZE bytes; the output is REGION_SIZE bytes of memory from
-;;; REGION, in which the states are at KECCAK_A, after n permutations (n is one or more). The bytes after n are
-;;; first copied over that memory, which holds KECCAK_A and KECCAK_B, the two places that the routine writes, and
-;;; 64 bytes around each where the program has room for them: the routine must not depend on what it finds at
-;;; KECCAK_B, and must leave what is not its own as it was. A program defines REGION, REGION_SIZE, KECCAK_A and
-;;; KECCAK_B, and places %Keccak4yUnit, then a routine.
+;;; What the programs that run a routine of src/keccak/geas/lib/Keccak4y.eas alone are made of: units/Keccak4y*.eas.
+;;; This file emits no code. The input of such a program is four states, 25 words (the lane of the state j in the bits
+;;; 64 j of each), then a number n, a word, then REGION_SIZE bytes; the output is REGION_SIZE bytes of memory from
+;;; REGION, in which the states are at KECCAK_A, after n permutations (n is one or more). The bytes after n are first
+;;; copied over that memory, which holds KECCAK_A and KECCAK_B, the two places that the routine writes, and 64 bytes
+;;; around each where the program has room for them: the routine must not depend on what it finds at KECCAK_B, and
+;;; must leave what is not its own as it was. A program defines REGION, REGION_SIZE, KECCAK_A and KECCAK_B, and places
+;;; %Keccak4yUnit, then a routine.
 
 #define %Keccak4yUnit {                 ; []
     push REGION_SIZE                    ; [size]

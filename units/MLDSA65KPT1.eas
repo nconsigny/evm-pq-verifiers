@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; t1 of a packed key, as src/MLDSA65KP.eas makes of it what the kernel of the rows reads (%KeyT1 of
+;;; t1 of a packed key, as src/mldsa/geas/MLDSA65KP.eas makes of it what the kernel of the rows reads (%KeyT1 of
 ;;; lib/MLDSAKeyPacked.eas), alone: each polynomial unpacked to t1 2^13, transformed by MLDSAForward.eas, and
 ;;; laid out 8 coefficients a word. The input is a packed key. The output is, for each of the 6 rows, the 32
 ;;; words that the verifier has at ROW + 1056 L + 32 then: NTT(t1 2^13). The call fails if the kernel is not there.
@@ -7,11 +7,11 @@
 
 #pragma target "cancun"
 
-#include "../src/lib/MLDSAHashKeccak1y.eas"
-#include "../src/lib/MLDSAKCore.eas"
-#include "../src/lib/MLDSAKernelsPorted.eas"
-#include "../src/lib/MLDSAKeyPacked.eas"
-#include "../src/lib/MLDSA65KZ.eas"
+#include "../src/mldsa/geas/lib/MLDSAHashKeccak1y.eas"
+#include "../src/mldsa/geas/lib/MLDSAKCore.eas"
+#include "../src/mldsa/geas/lib/MLDSAKernelsPorted.eas"
+#include "../src/mldsa/geas/lib/MLDSAKeyPacked.eas"
+#include "../src/mldsa/geas/lib/MLDSA65KZ.eas"
 
 #define K = 6               ; the rows of the matrix
 #define L = 5               ; its columns

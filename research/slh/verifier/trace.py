@@ -1,4 +1,4 @@
-"""Profile src/SLHDSA128s.hex on one valid vector by a JSON trace: gas by opcode, and gas by span of PC.
+"""Profile src/slhdsa/geas/SLHDSA128s.hex on one valid vector by a JSON trace: gas by opcode, and gas by span of PC.
 
     python3 research/slh/verifier/trace.py [vector-index]
 

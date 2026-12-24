@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The ML-DSA verifiers with kernels (src/MLDSA44K.eas, MLDSA65K.eas, MLDSA87K.eas) and their kernels against the
+"""The ML-DSA verifiers with kernels (src/mldsa/geas/MLDSA44K.eas, MLDSA65K.eas, MLDSA87K.eas) and their kernels against the
 references.
 
     .venv/bin/python units/test_mldsa_k.py [cases for each set, default 300] [seed, default 1]

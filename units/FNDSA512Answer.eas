@@ -1,7 +1,7 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The end of FN-DSA-512's verification (src/lib/FNDSACore.eas), run alone. The input is the word of the flags, the
-;;; word of the squares of s2, the coefficients of s2 h and those of the hashed point, 8 bytes each; the output is
-;;; the verifier's answer, and a refusal (a revert with 0) for an input of another size.
+;;; The end of FN-DSA-512's verification (src/fndsa/geas/lib/FNDSACore.eas), run alone. The input is the word of the
+;;; flags, the word of the squares of s2, the coefficients of s2 h and those of the hashed point, 8 bytes each; the
+;;; output is the verifier's answer, and a refusal (a revert with 0) for an input of another size.
 
 #pragma target "cancun"
 
@@ -12,8 +12,8 @@
 #define SIG = 666
 #define SQBETA = 34034726
 
-#include "../src/lib/Keccak1x.eas"
-#include "../src/lib/FNDSACore.eas"
+#include "../src/keccak/geas/lib/Keccak1x.eas"
+#include "../src/fndsa/geas/lib/FNDSACore.eas"
 
     push 64 + 16*N                      ; [64 + 16 N]
     calldatasize                        ; [size, 64 + 16 N]

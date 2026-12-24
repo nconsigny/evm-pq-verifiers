@@ -1,16 +1,16 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The reading of z of src/MLDSA44K.eas run alone (%ZPolys, ZDecode), on an input laid out as the verifier's (z
-;;; after where the key and c~ are). The output is the places of the polynomials, 4,096 bytes each, of which the
-;;; second half is the polynomial, then a word that is zero if every coefficient is in range.
+;;; The reading of z of src/mldsa/geas/MLDSA44K.eas run alone (%ZPolys, ZDecode), on an input laid out as the
+;;; verifier's (z after where the key and c~ are). The output is the places of the polynomials, 4,096 bytes each, of
+;;; which the second half is the polynomial, then a word that is zero if every coefficient is in range.
 ;;; units/test_mldsa_k.py compares it with BitUnpack.
 
 #pragma target "cancun"
 
-#include "../src/lib/MLDSAHashKeccak1y.eas"
-#include "../src/lib/MLDSAKCore.eas"
-#include "../src/lib/MLDSAKernelsPorted.eas"
-#include "../src/lib/MLDSAKeyCalldata.eas"
-#include "../src/lib/MLDSA44KZ.eas"
+#include "../src/mldsa/geas/lib/MLDSAHashKeccak1y.eas"
+#include "../src/mldsa/geas/lib/MLDSAKCore.eas"
+#include "../src/mldsa/geas/lib/MLDSAKernelsPorted.eas"
+#include "../src/mldsa/geas/lib/MLDSAKeyCalldata.eas"
+#include "../src/mldsa/geas/lib/MLDSA44KZ.eas"
 
 #define K = 4                          ; the rows of the matrix
 #define L = 4                          ; its columns

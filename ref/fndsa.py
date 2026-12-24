@@ -1,4 +1,4 @@
-"""FN-DSA verification, written plainly, for the tests of src/FNDSA512.eas and src/FNDSA1024.eas.
+"""FN-DSA verification, written plainly, for the tests of src/fndsa/geas/FNDSA512.eas and src/fndsa/geas/FNDSA1024.eas.
 
 FIPS 206 is not published (December 2026). This is the scheme of Thomas Pornin's fn-dsa, the Rust crate
 (github.com/pornin/rust-fn-dsa, commit 0629bb1, version 0.4.0) and the C code (github.com/pornin/c-fn-dsa, commit

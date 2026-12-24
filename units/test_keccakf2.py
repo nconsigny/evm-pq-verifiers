@@ -1,4 +1,4 @@
-"""src/KeccakF2.eas, the Keccak-f[1600] of pq-ratchets PR #943 as a program that a verifier calls.
+"""src/keccak/geas/KeccakF2.eas, the Keccak-f[1600] of pq-ratchets PR #943 as a program that a verifier calls.
 
   - its code is the published one: the 22,512 bytes of the artifact of that pull request, by their SHA-256;
   - run on a state (800 bytes of calldata), it returns the state that ref/keccak.py computes, for 20,622 gas
@@ -25,7 +25,7 @@ LOOP = 32               # of the loop of units/KeccakF2Call.eas, a turn
 EDGES = [0, 2**64 - 1, 2**63, 1, 0x5555555555555555, 0xaaaaaaaaaaaaaaaa]
 words = lambda state: b"".join(v.to_bytes(32, "big") for v in state)
 
-code = open(os.path.join(ROOT, "src", "KeccakF2.hex")).read().strip()
+code = open(os.path.join(ROOT, "src", "keccak", "geas", "KeccakF2.hex")).read().strip()
 caller = open(os.path.join(ROOT, "units", "KeccakF2Call.hex")).read().strip()
 address = "0x" + kernels.address("KeccakF2").hex()
 

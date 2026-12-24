@@ -28,7 +28,7 @@ execution, 64 per byte of calldata): for 7,920 bytes of input the second term is
 
 ## Where we are
 
-`src/SLHDSA128s.eas` with `src/lib/SLHDSACore.eas` (672 lines, 1,108 bytes of code), deployed on both
+`src/slhdsa/geas/SLHDSA128s.eas` with `src/slhdsa/geas/lib/SLHDSACore.eas` (672 lines, 1,108 bytes of code), deployed on both
 networks: 550,622 to 579,503 gas for a signature that holds (it depends on the digits of the seven one-time
 signatures); a verification sent as a transaction used 709,191 gas. The best other public verifier we know
 (glaux-eth/slh-dsa-verifier, LITERATURE.md E19) is at 831,665 median.

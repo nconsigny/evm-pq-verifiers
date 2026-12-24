@@ -1,0 +1,107 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA-87 on an expanded public key that is in the code of contracts, with kernels and a hint: the EVM
+;;; verifier, in geas (github.com/fjl/geas). It is MLDSA87H.eas but for where the key is. The input is a1 || a2
+;;; || a3 || sig || hint || M: a1, a2, a3 are the addresses (20 bytes each) of three contracts whose codes are,
+;;; each after one byte, 0x00, the expanded key (67,680 bytes: ref/mldsa_kpk.py) cut in three, 22,176, 22,176
+;;; and 23,328 bytes (lib/MLDSAKeyCode.eas says where the cuts are, and tools/keyblob.py makes the contracts);
+;;; then a signature, the hint of MLDSA87H.eas (exactly 336 bytes: ref/mldsa_hint.py) and the message. The
+;;; answer is the word 1, or a revert with the word 0, as MLDSA87H.eas answers for the key that the codes at
+;;; those addresses hold the expansion of: 1 if sig is a signature of M (FIPS 204, ML-DSA.Verify, empty context)
+;;; for that key and the hint is the one that ref/mldsa_hint.py computes; a revert with the word 0 otherwise,
+;;; unless a state of Keccak-f is found that is not the one SHAKE256 reaches and has its two fingerprints
+;;; (lib/MLDSAHCore.eas says what is assumed, which FIPS 204's verification does not need). And a revert with
+;;; the word 0 if a code is not as long as its part of the key and one byte (an address that has no code is not
+;;; a key).
+;;;
+;;; The program trusts whatever code is at the addresses that it is given, exactly as MLDSA87H.eas trusts the bytes
+;;; of the key that it is given: it cannot tell whether they are the expansion of a key. Whoever calls it binds the
+;;; key to an account by the addresses (the code of a contract does not change): the account keeps them, or their
+;;; hash.
+;;;
+;;; The verification is lib/MLDSAKCore.eas's and lib/MLDSAHCore.eas's, with the kernels of MLDSA87K.eas at the same
+;;; addresses; the reading of the key is lib/MLDSAKeyCode.eas's: the length of each code is tested, and the key is
+;;; copied row by row, from the code to where the kernel of the rows reads it. If a kernel is not deployed, or a call
+;;; of it runs out of gas, the call of this program fails with no data. About 676,700 gas for a message of 32 bytes,
+;;; the accounts of the kernels and of the key being cold (MLDSA87H.eas: 667,000). Where calldata has a floor of 64
+;;; gas a byte (research/CLAIMS.md, C5), a transaction that calls this program pays about 772,000, and one that calls
+;;; MLDSA87H.eas, with the key in its input, 4,666,000 (units/mldsa_c_gas.py). This file is the parameters of the set.
+
+#pragma target "cancun"
+
+#include "../../keccak/geas/lib/Keccak4x.eas"
+#include "lib/MLDSAKCore.eas"
+#include "lib/MLDSAKernelsPorted.eas"
+#include "lib/MLDSAKeyCode.eas"
+#include "lib/MLDSAHCore.eas"
+#include "lib/MLDSA87KZ.eas"
+
+#define K = 8          ; the rows of the matrix
+#define L = 7          ; its columns
+#define TAU = 60       ; the coefficients of c that are not zero
+#define BETA = 120     ; TAU times eta
+#define ZBITS = 20     ; GAMMA1 is 2^19
+#define OMEGA = 75     ; the most hints
+#define CT = 64        ; the bytes of c~
+#define W1ROW = 128    ; 128 bytes a row: w1 is below 16, 4 bits a coefficient
+#define PREFIX = 2     ; the bytes of M' before the message: 0, and the length of the context, 0
+#define SQ_BYTES = 136 ; the bytes of a block of SHAKE256's output
+
+;;; The kernels: each at the address that tools/kernels.py computes from its code (src/mldsa/geas/MLDSAForward.hex,
+;;; src/mldsa/geas/MLDSA87Matrix.hex), and checks here.
+
+#define FORWARD = 0xeadb48bccea858725cf85230a6a34ef081e78f5b
+#define MATRIX = 0x0f0c4f18ad34fe138d87065b754a81f3424c476d
+
+;;; The polynomials of z; their transforms and that of c; the rows.
+
+#define %ZPolys {      ; [bad]
+    %ZPoly(0)          ; [bad]
+    %ZPoly(1)          ; [bad]
+    %ZPoly(2)          ; [bad]
+    %ZPoly(3)          ; [bad]
+    %ZPoly(4)          ; [bad]
+    %ZPoly(5)          ; [bad]
+    %ZPoly(6)          ; [bad]
+}
+
+#define %Forwards {    ; [ok]
+    %Forward(0)        ; [ok]
+    %Forward(1)        ; [ok]
+    %Forward(2)        ; [ok]
+    %Forward(3)        ; [ok]
+    %Forward(4)        ; [ok]
+    %Forward(5)        ; [ok]
+    %Forward(6)        ; [ok]
+    %Forward(7)        ; [ok]
+}
+
+#define %Rows {        ; [ok]
+    %Row(0)            ; [ok]
+    %Row(1)            ; [ok]
+    %Row(2)            ; [ok]
+    %Row(3)            ; [ok]
+    %Row(4)            ; [ok]
+    %Row(5)            ; [ok]
+    %Row(6)            ; [ok]
+    %Row(7)            ; [ok]
+}
+
+;;; The words of the signature that c~ is in: two, of which the second has 32 bytes of it.
+
+#define %CtLanes {     ; [..]
+    %CtWord(0)         ; [..]
+    %CtWord(32)        ; [..]
+}
+
+;;; The contracts that hold the key: three.
+
+#define %KeyChunks {   ; [bad]
+    %KeyChunk(0)       ; [bad]
+    %KeyChunk(1)       ; [bad]
+    %KeyChunk(2)       ; [bad]
+}
+
+    %MLDSAHVerify
+    %MLDSAHRoutines
+    %KeccakRoutine
+    %KeccakTable

@@ -2,7 +2,7 @@
 word of that stack the interval of the integers that it can be.
 
 The names are those of the stack comments, which geas checks. The intervals are what the arithmetic of
-src/lib/P521HField.eas rests on: a word is an integer in two's complement, a sum, a difference or a product must
+src/p521/geas/lib/P521HField.eas rests on: a word is an integer in two's complement, a sum, a difference or a product must
 stay between -2^255 and 2^255 (the script stops if one can leave it), a shift right must be of a word that is not
 negative, and what is stored in an element of memory must be within the bounds that are declared for it.
 """

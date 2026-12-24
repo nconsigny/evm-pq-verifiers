@@ -1,4 +1,4 @@
-"""The routines of src/lib/Keccak4y.eas against ref/keccak.py: units/Keccak4y.eas (two rounds in a loop) and
+"""The routines of src/keccak/geas/lib/Keccak4y.eas against ref/keccak.py: units/Keccak4y.eas (two rounds in a loop) and
 units/Keccak4yUnrolled.eas (the 24 rounds), which this script assembles itself, its code being above the limit
 that tools/pq.py holds a program to.
 

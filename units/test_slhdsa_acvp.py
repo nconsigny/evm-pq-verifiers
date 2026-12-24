@@ -27,6 +27,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "ref")]
 import pq
+import layout
 import slhdsa_ref as ref
 
 import slhdsa_vectors
@@ -45,13 +46,14 @@ PREHASH = {
 
 
 def internal(name):
-    """The code of src/`name`.eas with PREFIX = 0."""
+    """The code of the program `name` with PREFIX = 0."""
     with tempfile.TemporaryDirectory() as copy:
-        shutil.copytree(os.path.join(ROOT, "src", "lib"), os.path.join(copy, "lib"))
-        text, changed = re.subn(r"^#define PREFIX = 2 ", "#define PREFIX = 0 ", open(os.path.join(ROOT, "src", name + ".eas")).read(), flags=re.M)
+        layout.copy_geas(copy)
+        path = layout.geas(name) + ".eas"
+        text, changed = re.subn(r"^#define PREFIX = 2 ", "#define PREFIX = 0 ", open(os.path.join(copy, path)).read(), flags=re.M)
         assert changed == 1
-        open(os.path.join(copy, name + ".eas"), "w").write(text)
-        run = subprocess.run([pq.GEAS, "-a", name + ".eas"], capture_output=True, text=True, cwd=copy)
+        open(os.path.join(copy, path), "w").write(text)
+        run = subprocess.run([pq.GEAS, "-a", path], capture_output=True, text=True, cwd=copy)
         assert run.returncode == 0 and not run.stderr, run.stderr
         return run.stdout.strip()
 
@@ -72,7 +74,7 @@ def main():
     for name, par in SETS.items():
         code, shipped = internal(name), pq.code_of(name)
         # the programs of lib/SLHDSA2Core.eas: the one that is given M', and the one of a message
-        second = (pq.code_of(name + "2I"), pq.code_of(name + "2")) if os.path.exists(os.path.join(ROOT, "src", name + "2I.eas")) else None
+        second = (pq.code_of(name + "2I"), pq.code_of(name + "2")) if os.path.exists(os.path.join(ROOT, layout.geas(name + "2I") + ".eas")) else None
         kinds, passed, direct = {}, 0, 0
         for group in groups:
             if group["parameterSet"] != par.name:

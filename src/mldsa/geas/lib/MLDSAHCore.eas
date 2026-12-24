@@ -1,0 +1,1229 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA on an expanded public key, with kernels and a hint: the verification of a signature on the EVM, in
+;;; geas (github.com/fjl/geas). This file emits no code where it is included: it defines the constants and the
+;;; macros that three verifiers are made of,
+;;;
+;;;     MLDSA44H.eas, MLDSA65H.eas, MLDSA87H.eas
+;;;
+;;; with lib/MLDSAKCore.eas, which they include before this file. They are the verifiers MLDSA44K.eas,
+;;; MLDSA65K.eas and MLDSA87K.eas (the same expanded key, the same two kernels at the same addresses, the same
+;;; reading of the signature), whose nine or eleven Keccak permutations are one call of
+;;; src/keccak/geas/lib/Keccak4x.eas's routine, which permutes four states at once. A program defines what a K
+;;; program defines, and %CtLanes; it places %MLDSAHVerify (the program, which ends by a return),
+;;; %MLDSAHRoutines, Keccak4x.eas's routine and its table. And of nine others, which are to the programs KC, K2
+;;; and KC2 what those three are to the K programs: MLDSA44HC.eas (65, 87), whose key is in the code of
+;;; contracts; MLDSA44H2.eas (65, 87), on the kernels and the key of lib/MLDSAKernels2.eas; MLDSA44HC2.eas (65,
+;;; 87), both. Where the key is and what the kernels are is said by the files that lib/MLDSAKCore.eas names, and
+;;; what is said here of the K programs is of each of them.
+;;;
+;;; The input is xpk || sig || hint || M. xpk and sig are those of the K programs (lib/MLDSAKCore.eas). The hint
+;;; is HINT_BYTES = 400 - CT bytes (368, 352, 336), no more and no fewer: it is read at fixed places, and M, the
+;;; message, is all that follows it. An input shorter than xpk, sig and a hint is answered 0. The hint is three
+;;; values that anyone computes from xpk, sig and M (ref/mldsa_hint.py), in this order:
+;;;
+;;;     R*     200 - CT bytes   the state that SHAKE256(mu || w1Encode(w1')) squeezes from, which is the sponge
+;;;                             state after its padded blocks are absorbed, without its first CT bytes; the 8
+;;;                             bytes of each of its lanes reversed
+;;;     mu*    64 bytes         mu = SHAKE256(tr || M', 64), as FIPS 204 has it
+;;;     O*     136 bytes        the first block of SHAKE256(c~), the 8 bytes of each of its 17 lanes reversed
+;;;
+;;; (a lane whose bytes are reversed is the number that Keccak makes of it, as the EVM reads a number). The
+;;; answer is the word 1, or a revert with the word 0, or a revert with nothing if a kernel does not answer, as
+;;; for the K programs.
+;;;
+;;; What is computed. FIPS 204's verification hashes three times with SHAKE256: mu, the stream in which
+;;; SampleInBall reads c, and c~' = SHAKE256(mu || w1Encode(w1'), CT), which must be c~. Here:
+;;;
+;;;  - c is read in O* (%BallH), and w1' is computed with it, by the kernels;
+;;;  - g1 = keccak256(X) and g2 = keccak256(X || 0x00), X being the blocks that SHAKE256 absorbs for
+;;;    mu* || w1Encode(w1'): those bytes, 0x1f, zeros and 0x80 (%Fingerprints: the KECCAK256 instruction);
+;;;  - four states are permuted at once (%States, KeccakF), and what comes out is compared (%Compare):
+;;;
+;;;        the block of tr || M', padded as SHAKE256 pads it          its first 64 bytes must be mu*
+;;;        the block of c~, padded likewise                           its first 136 bytes must be O*
+;;;        S* with 0x01 added to its byte 0, 0x80 to its byte 135     its first 32 bytes must be g1
+;;;        S* with 0x01 added to its byte 1, 0x80 to its byte 135     its first 32 bytes must be g2
+;;;
+;;;    S* being c~, of the signature, followed by R*.
+;;;
+;;; The first two are FIPS 204's own computations of mu and of SampleInBall's stream, done after their results
+;;; are used: if mu* or O* is not what FIPS 204 computes, the answer is 0, always (each is compared whole). The
+;;; last two are in the place of c~' = c~. Keccak-256 is the sponge that SHAKE256 is (the same permutation f, the
+;;; same 136 bytes a block) but for its padding, so that keccak256(X || t) is the first 32 bytes of
+;;; f(S xor D(t)), D(t) = t || 0x01 || 0.. || 0x80, S being the state after X is absorbed: the one that
+;;; SHAKE256(mu* || w1Encode(w1')) squeezes from, whose first CT bytes are c~'. g1 and g2 are two fingerprints of
+;;; S, 256 bits each, and S* is asked to have both.
+;;;
+;;; What the answer is.
+;;;
+;;;  - If ML-DSA.Verify (FIPS 204, Algorithm 3, empty context) accepts sig for M and the key whose expansion is
+;;;    xpk, the program answers 1 with the hint that ref/mldsa_hint.py computes, and refuses any other: S* is then
+;;;    S, the four comparisons hold, and another mu*, O* or R* fails the comparison that it is in (for R*, unless
+;;;    it gives a state that is not S and has its two fingerprints).
+;;;  - If ML-DSA.Verify refuses, the program refuses every hint: the norm of z and the hints of the
+;;;    signature refuse as they do in FIPS 204, and if c~' is not c~, then S* is not S, whatever R* is. Unless,
+;;;    again, S* has the two fingerprints of S.
+;;;  - That nobody finds a state S* that is not S and has the two fingerprints of S is an assumption that FIPS
+;;;    204's verification does not need (HS2 of research/REVIEW-HINTED-SPONGE.md). It is about f on states of which
+;;;    the adversary chooses all 1,600 bits, the capacity included. It holds if f is an ideal permutation, the
+;;;    object that the proofs of the sponge start from; it does not follow from the collision or preimage
+;;;    resistance of Keccak-256, nor from the indifferentiability of the sponge, which say nothing of a state whose
+;;;    capacity is chosen. In that model, with S* bound to start with c~, which decides c and so the message that
+;;;    is fingerprinted, the review finds no better than a search on the 512 bits of the two fingerprints: about
+;;;    2^256 queries for a classical adversary and about 2^170 for a quantum one, for the three sets. That is the
+;;;    level of c~ itself in ML-DSA-87 (512 bits: no margin) and above it in ML-DSA-44 and 65.
+;;;    research/HINTED-SPONGE.md has the argument.
+;;;
+;;; So this program is not the function ML-DSA.Verify: it is a relation with one more input, which holds for
+;;; every signature that ML-DSA.Verify accepts (with its hint) and, under HS2, for no other. Its answer is not
+;;; a function of the key, the message and the signature alone: who calls it computes the hint, off chain, and a
+;;; signature kept without its hint is verified again only by computing it.
+;;;
+;;; What the argument rests on, in this code, and what must stay true if it is changed:
+;;;
+;;;  - SampleInBall's stream is O* for its 136 bytes and nothing else of the input: when they are used up, which
+;;;    an adversary can cause for ML-DSA-87 (one c~ in 2^88), the following blocks are computed (BallFirst), and
+;;;    no byte that follows O* in the input, where the message is, or in memory, is read as a byte of the stream;
+;;;  - the tails of the two fingerprints are the empty one and one zero byte: the two D differ in the bytes 0 and
+;;;    1 only, which are bytes of c~ in S*;
+;;;  - of the four states, SampleInBall's differs from the two of S* by the byte 0x01 of Keccak-256's padding, and
+;;;    from that of mu because tr || M' is longer than c~; that of mu can be equal to one of S*, which gains
+;;;    nothing (the review's R11). Nothing here supposes the four to be distinct.
+;;;
+;;; What is said of xpk in lib/MLDSAKCore.eas holds here: the program cannot tell whether it is the expansion of
+;;; a key, and whoever calls it binds it to an account. And the key can be elsewhere than in the input, as it says:
+;;; MLDSA44HC.eas, MLDSA65HC.eas and MLDSA87HC.eas are these verifiers with their key in the code of contracts
+;;; (lib/MLDSAKeyCode.eas), whose addresses are then where xpk is said to be here.
+;;;
+;;; Two computations do not fit in the one permutation, and are done one permutation after the other, exactly,
+;;; each a call of the four-way routine with one lane in use (about 54,000 gas a call):
+;;;
+;;;  - a message of more than SHORT = 69 bytes makes tr || M' more than one block: the blocks before the last are
+;;;    absorbed first (Long), and the state that they leave is added to the first of the four states (Fix). That
+;;;    is one call more, 57,100 gas, for every 136 bytes: the K programs, at 23,300 gas a block, are cheaper for a
+;;;    message of 614 bytes or more. (A message M' that is given whole, as units/MLDSA44HInternal.eas takes it, is
+;;;    long as soon as it has 72 bytes: the M' of HashML-DSA with a hash of 64 bytes, SHA-512, has 77.)
+;;;  - SampleInBall reads more than the 136 bytes of O* with a probability of 2^-203, 2^-141 and 2^-88 for the
+;;;    three sets: SHAKE256(c~) is then computed, BallFirst for the state of its first block, BallMore for each
+;;;    block after it. O* is compared all the same, at the end.
+;;;
+;;; The gas, for a message of 32 bytes, the two kernels' accounts being cold (5,000 less when they are warm): see
+;;; the programs (units/mldsa_h_gas.py: the mean of 100 signatures). For ML-DSA-44, of 364,900: the kernels and
+;;; their calls 265,800, z 26,500, SampleInBall 11,500, the hints of the signature 4,200, and the hashing 56,800:
+;;; the permutation 53,400, the two KECCAK256 500, the four states 1,600, the comparison 1,100. The hint is 368,
+;;; 352 and 336 bytes of calldata, about 5,900, 5,600 and 5,400 gas, which those figures do not count.
+;;;
+;;; Memory: that of lib/MLDSAKCore.eas, with the four-way state at KECCAK_A and the round constants at KECCAK_RC:
+;;; 768 bytes, of which the last word is the first word of the hints of the signature (HM). They are copied there
+;;; (%KeccakInit) when those are not there yet (BallFirst, which is before %Hints) or no longer read (after the
+;;; rows). The place of the transforms is used likewise, when they are not there yet or no longer read: KECCAK_B,
+;;; the routine's other 800 bytes, at ZS; SS, the lanes of S*, and SAVE, the state that a long message leaves,
+;;; after it: the first 4,096 bytes from ZS, which are the place of z[0] with the ported kernels and those of
+;;; z[0] and z[1] with the others (lib/MLDSAKernels2.eas); c, which SampleInBall writes first, is after them
+;;; with either. Whatever the hint holds, a lane of c is 0, 1 or Q - 1 (%BallH copies lanes of c and writes one
+;;; of the two values at BALL), which is what a kernel of the transforms is to be given. X, the bytes that are
+;;; fingerprinted, is mu* then w1 (W1), where lib/MLDSAKCore.eas has them, and the padding after them.
+;;;
+;;; Every instruction is followed by the stack that it leaves, top first; `..` is what a macro leaves alone.
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; The hint, the message, and the four states. In a word of the four-way permutation, the state of mu is the
+;;; lane 3 (the bits from 192), that of SampleInBall the lane 2, and those of the two fingerprints the lanes 1 and 0.
+
+#define Lane(j) = ((1 << 64) - 1) << (64 * $j) ; the lane j of a word
+#define HINT = SIG_AT + SIG                 ; where the hint is in the input: R*
+#define HINT_MU = HINT + 200 - CT           ; mu*
+#define HINT_O = HINT_MU + 64               ; O*
+#define HINT_BYTES = 400 - CT
+#define MESSAGE = HINT + HINT_BYTES         ; where the message is
+#define SHORT = 135 - 64 - PREFIX           ; the longest message whose tr || M' is one block with its padding
+
+#define XLEN = 64 + K*W1ROW                 ; the bytes of mu || w1Encode
+#define PADDED = 136 * (XLEN/136 + 1)       ; and of the blocks that SHAKE256 absorbs for them
+#define X = W1 - 64                         ; where they are in memory
+
+#define C_LANES = (ZS + PLACE*L + POLY_AT) + 24 ; where c is, and the bits that take 8 n to 8 (n ^ 3): see %BallH
+#define KECCAK_A = 0                        ; the four states: 25 words
+#define KECCAK_RC = 0x360                   ; the constants of the rounds: 768 bytes
+#define KECCAK_B = ZS
+#define SS = ZS + 1024                      ; S*: 25 lanes of 8 bytes, each a number
+#define SAVE = ZS + 2048                    ; the state after the first blocks of a long message: 25 words
+
+;;; A lane of a state of one lane a word, as the batches of SampleInBall of lib/MLDSAKCore.eas read their block
+;;; (%BallFast): these verifiers do not place them, %BallH reads the block; the name is here for that file to be
+;;; whole where it is included.
+#define %BallLane(k) {                      ; [..]
+    push KECCAK_A + 32*$k                   ; [at, ..]
+    mload                                   ; [lane, ..]
+}
+
+;;; The lanes 2, 1 and 0 of the word i of the four states are a lane s of S* times COPIES(i): the lane i of c~, which
+;;; SampleInBall's state and the two others have, when i < CT / 8 (the quotient is then 1), and the lane of R*,
+;;; which the two fingerprints have, when it is not. What is added to them: the first bytes of the two
+;;; fingerprints' last blocks (0x01, and 0x00 0x01); for the word CT / 8, the byte 0x1f that follows c~
+;;; (PAD_BALL(i) is zero for another word); and 0x80 in the last byte of the block, for the three.
+
+#define TWICE = 1 + (1 << 64)
+#define COPIES(i) = TWICE + (((CT/8 + 31 - $i) / 32) << 128)
+#define PAD_FIRST = (1 << 64) | (1 << 8)
+#define PAD_BALL(i) = ((CT/8 + 32 - $i)/32 - (CT/8 + 31 - $i)/32) * (0x1f << 128)
+#define PAD_LAST = (1 << 63) * (TWICE + (1 << 128))
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; c = SampleInBall(c~) (Algorithm 29), read in the hint: lib/MLDSAKCore.eas's %Ball, but for where the bytes of
+;;; SHAKE256(c~) come from. Its first block is O*, of which the 136 bytes are copied to SQ: 17 lanes, each the
+;;; number of its 8 bytes, so that the byte t of the block is at SQ + (t ^ 7), and the signs h, which are the lane
+;;; 0, are the first 8 bytes read as the EVM reads them. The loop reads a byte at a time, and before each byte it
+;;; tests that the block has one left (SQ_BYTES of its 136 are read: a program defines it, and a test has fewer, to
+;;; have more than one block): nothing is read at or after SQ + SQ_BYTES, whatever is there. When the block is
+;;; used up, the program goes to `more`, which is BallFirst the first time and BallMore after it. BallFirst builds
+;;; the state that SHAKE256 has after it has absorbed c~ and permutes it, which gives the state of the first block
+;;; (its bytes are not read: O* is compared with them at the end, in the four states); BallMore permutes again and
+;;; writes the block to SQ, as numbers, in the place of the one before. The four-way routine is used with the lane
+;;; 0 alone; KECCAK_B and KECCAK_RC are free at that time (the transforms and the hints are not there yet). A
+;;; signature that holds comes here with a probability of 2^-203, 2^-141 and 2^-88 for the three sets, and an
+;;; adversary who looks for a c~ that does can have one for ML-DSA-87: what is computed here is what FIPS 204
+;;; computes, the following blocks of SHAKE256(c~).
+#define %BallH {                            ; []
+    ;; the first block of SHAKE256(c~), as the hint has it, to SQ
+    push 136                                ; [136]
+    push HINT_O                             ; [HINT_O, 136]
+    push SQ                                 ; [SQ, HINT_O, 136]
+    calldatacopy                            ; []
+    ;; the two values of a coefficient of c that is not zero, 8 bytes each: 1, then Q - 1
+    push (1 << 192) | ((Q - 1) << 128)      ; [values]
+    push BALL                               ; [BALL, values]
+    mstore                                  ; []
+    ;; more: where to go when a block is used up; h: the signs, the lane 0, from the bit 3 on (the bit 3 of h is
+    ;; the sign of the next coefficient: 8 times it is where its value is, from BALL); q: where the next byte is
+    push @BallFirst                         ; [more]
+    push SQ                                 ; [SQ, more]
+    mload                                   ; [lanes, more]
+    push 189                                ; [189, lanes, more]
+    shr                                     ; [h, more]
+    push SQ + 8                             ; [q, h, more]
+    push 256 - TAU                          ; [i, q, h, more]
+    jump @BallByte                          ; [i, q, h, more]
+BallSkip:                                   ; [j, i, q, h, more]
+    pop                                     ; [i, q, h, more]
+BallByte:                                   ; [i, q, h, more]
+    dup2                                    ; [q, i, q, h, more]
+    push SQ + SQ_BYTES                      ; [SQ + SQ_BYTES, q, i, q, h, more]
+    xor                                     ; [q != end, i, q, h, more]
+    jumpi @BallHave                         ; [i, q, h, more]
+    dup4                                    ; [more, i, q, h, more]
+    jump                                    ; [i, q, h, more]
+BallFirst:                                  ; [i, q, h, more]
+    ;; the block of the hint is used up. From here on, SHAKE256(c~) is computed, in the lane 0 of the four states: the
+    ;; state after c~ is absorbed (its bytes, 0x1f after them, 0x80 at the end of the block), permuted once, is the
+    ;; state of the first block, which the hint claims to be
+    swap3                                   ; [more, q, h, i]
+    pop                                     ; [q, h, i]
+    push @BallMore                          ; [more, q, h, i]
+    swap3                                   ; [i, q, h, more]
+    %KeccakInit                             ; [i, q, h, more]
+    push 800                                ; [800, i, q, h, more]
+    calldatasize                            ; [size, 800, i, q, h, more]
+    push KECCAK_A                           ; [KECCAK_A, size, 800, i, q, h, more]
+    calldatacopy                            ; [i, q, h, more]
+    push 0                                  ; [n, i, q, h, more]
+BallLane:                                   ; [n, i, q, h, more]
+    dup1                                    ; [n, n, i, q, h, more]
+    push SIG_AT                             ; [SIG_AT, n, n, i, q, h, more]
+    add                                     ; [at, n, i, q, h, more]
+    calldataload                            ; [w, n, i, q, h, more]
+    %Swap(EVERY8, 8)                        ; [w, n, i, q, h, more]
+    %Swap(EVERY16, 16)                      ; [w, n, i, q, h, more]
+    %Swap(EVERY32, 32)                      ; [w, n, i, q, h, more]
+    push 192                                ; [192, w, n, i, q, h, more]
+    shr                                     ; [lane, n, i, q, h, more]
+    dup2                                    ; [n, lane, n, i, q, h, more]
+    push 2                                  ; [2, n, lane, n, i, q, h, more]
+    shl                                     ; [4 n, lane, n, i, q, h, more]
+    push KECCAK_A                           ; [KECCAK_A, 4 n, lane, n, i, q, h, more]
+    add                                     ; [at, lane, n, i, q, h, more]
+    mstore                                  ; [n, i, q, h, more]
+    push 8                                  ; [8, n, i, q, h, more]
+    add                                     ; [n, i, q, h, more]
+    dup1                                    ; [n, n, i, q, h, more]
+    push CT                                 ; [CT, n, n, i, q, h, more]
+    xor                                     ; [n != CT, n, i, q, h, more]
+    jumpi @BallLane                         ; [n, i, q, h, more]
+    pop                                     ; [i, q, h, more]
+    push 0x1f                               ; [0x1f, i, q, h, more]
+    push KECCAK_A + 4*CT                    ; [KECCAK_A + 4*CT, 0x1f, i, q, h, more]
+    mstore                                  ; [i, q, h, more]
+    push 1 << 63                            ; [1 << 63, i, q, h, more]
+    push KECCAK_A + 32*16                   ; [KECCAK_A + 32*16, 1 << 63, i, q, h, more]
+    mstore                                  ; [i, q, h, more]
+    push @BallMore                          ; [@BallMore, i, q, h, more]
+    jump @KeccakF                           ; [@BallMore, i, q, h, more]
+BallMore:                                   ; [i, q, h, more]
+    ;; the next block: the state permuted, its lanes 0 to 16 to SQ, each a number
+    push @BallNext                          ; [@BallNext, i, q, h, more]
+    jump @KeccakF                           ; [@BallNext, i, q, h, more]
+BallNext:                                   ; [i, q, h, more]
+    push 0                                  ; [n, i, q, h, more]
+BallOut:                                    ; [n, i, q, h, more]
+    dup1                                    ; [n, n, i, q, h, more]
+    push 2                                  ; [2, n, n, i, q, h, more]
+    shl                                     ; [4 n, n, i, q, h, more]
+    push KECCAK_A                           ; [KECCAK_A, 4 n, n, i, q, h, more]
+    add                                     ; [at, n, i, q, h, more]
+    mload                                   ; [word, n, i, q, h, more]
+    push 192                                ; [192, word, n, i, q, h, more]
+    shl                                     ; [lane << 192, n, i, q, h, more]
+    dup2                                    ; [n, lane << 192, n, i, q, h, more]
+    push SQ                                 ; [SQ, n, lane << 192, n, i, q, h, more]
+    add                                     ; [to, lane << 192, n, i, q, h, more]
+    mstore                                  ; [n, i, q, h, more]
+    push 8                                  ; [8, n, i, q, h, more]
+    add                                     ; [n, i, q, h, more]
+    dup1                                    ; [n, n, i, q, h, more]
+    push 136                                ; [136, n, n, i, q, h, more]
+    xor                                     ; [n != 136, n, i, q, h, more]
+    jumpi @BallOut                          ; [n, i, q, h, more]
+    pop                                     ; [i, q, h, more]
+    swap1                                   ; [q, i, h, more]
+    pop                                     ; [i, h, more]
+    push SQ                                 ; [q, i, h, more]
+    swap1                                   ; [i, q, h, more]
+BallHave:                                   ; [i, q, h, more]
+    ;; the next byte of the output: the byte q of the lanes as numbers is at q ^ 7 (SQ is a multiple of 8)
+    dup2                                    ; [q, i, q, h, more]
+    push 7                                  ; [7, q, i, q, h, more]
+    xor                                     ; [q ^ 7, i, q, h, more]
+    mload                                   ; [word, i, q, h, more]
+    push 248                                ; [248, word, i, q, h, more]
+    shr                                     ; [j, i, q, h, more]
+    swap2                                   ; [q, i, j, h, more]
+    push 1                                  ; [1, q, i, j, h, more]
+    add                                     ; [q, i, j, h, more]
+    swap2                                   ; [j, i, q, h, more]
+    dup2                                    ; [i, j, i, q, h, more]
+    dup2                                    ; [j, i, j, i, q, h, more]
+    gt                                      ; [j > i, j, i, q, h, more]
+    jumpi @BallSkip                         ; [j, i, q, h, more]
+    ;; c[i] = c[j]: the coefficient n is the lane n mod 4 of the word n / 4, the 8 bytes at 8 (n ^ 3) of the
+    ;; polynomial, which is at C: that is (8 n) ^ (C + 24), C being a multiple of 2048 and 8 n below it
+    push 3                                  ; [3, j, i, q, h, more]
+    shl                                     ; [8 j, i, q, h, more]
+    push C_LANES                            ; [C_LANES, 8 j, i, q, h, more]
+    xor                                     ; [aj, i, q, h, more]
+    push 8                                  ; [8, aj, i, q, h, more]
+    dup2                                    ; [aj, 8, aj, i, q, h, more]
+    dup4                                    ; [i, aj, 8, aj, i, q, h, more]
+    push 3                                  ; [3, i, aj, 8, aj, i, q, h, more]
+    shl                                     ; [8 i, aj, 8, aj, i, q, h, more]
+    push C_LANES                            ; [C_LANES, 8 i, aj, 8, aj, i, q, h, more]
+    xor                                     ; [ai, aj, 8, aj, i, q, h, more]
+    mcopy                                   ; [aj, i, q, h, more]
+    ;; c[j] = 1, or Q - 1 if the sign bit of i is set
+    push 8                                  ; [8, aj, i, q, h, more]
+    dup5                                    ; [h, 8, aj, i, q, h, more]
+    push 8                                  ; [8, h, 8, aj, i, q, h, more]
+    and                                     ; [8 sign, 8, aj, i, q, h, more]
+    push BALL                               ; [BALL, 8 sign, 8, aj, i, q, h, more]
+    add                                     ; [value, 8, aj, i, q, h, more]
+    dup3                                    ; [aj, value, 8, aj, i, q, h, more]
+    mcopy                                   ; [aj, i, q, h, more]
+    pop                                     ; [i, q, h, more]
+    swap2                                   ; [h, q, i, more]
+    push 1                                  ; [1, h, q, i, more]
+    shr                                     ; [h, q, i, more]
+    swap2                                   ; [i, q, h, more]
+    push 1                                  ; [1, i, q, h, more]
+    add                                     ; [i, q, h, more]
+    dup1                                    ; [i, i, q, h, more]
+    push 256                                ; [256, i, i, q, h, more]
+    xor                                     ; [i != 256, i, q, h, more]
+    jumpi @BallByte                         ; [i, q, h, more]
+    pop                                     ; [q, h, more]
+    pop                                     ; [h, more]
+    pop                                     ; [more]
+    pop                                     ; []
+}
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; The two fingerprints. X is mu* || w1Encode(w1'): mu*, copied from the hint, then the bytes that the kernels
+;;; wrote at W1. The padding of SHAKE256 is written after them, and one zero byte after the last block: every byte
+;;; that is hashed is written here or by a kernel. g1 is the Keccak-256 hash of the blocks, g2 that of the blocks
+;;; and of the zero byte.
+#define %Fingerprints {                     ; [..]
+    ;; mu*, as the hint has it, before the bytes of w1
+    push 64                                 ; [64, ..]
+    push HINT_MU                            ; [HINT_MU, 64, ..]
+    push X                                  ; [X, HINT_MU, 64, ..]
+    calldatacopy                            ; [..]
+    ;; after them, what SHAKE256 adds: the byte 0x1f, zeros to the end of the block and 0x80 in its last byte; and
+    ;; one more zero byte, which the second fingerprint hashes
+    push PADDED - XLEN + 1                  ; [PADDED - XLEN + 1, ..]
+    calldatasize                            ; [size, PADDED - XLEN + 1, ..]
+    push X + XLEN                           ; [X + XLEN, size, PADDED - XLEN + 1, ..]
+    calldatacopy                            ; [..]
+    push 0x1f                               ; [0x1f, ..]
+    push X + XLEN                           ; [X + XLEN, 0x1f, ..]
+    mstore8                                 ; [..]
+    push 0x80 + 0x1f*(1 / (PADDED - XLEN))  ; [last, ..]
+    push X + PADDED - 1                     ; [X + PADDED - 1, last, ..]
+    mstore8                                 ; [..]
+    push PADDED                             ; [PADDED, ..]
+    push X                                  ; [X, PADDED, ..]
+    keccak256                               ; [g1, ..]
+    push PADDED + 1                         ; [PADDED + 1, g1, ..]
+    push X                                  ; [X, PADDED + 1, g1, ..]
+    keccak256                               ; [g2, g1, ..]
+}
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; tr || M' as SHAKE256 absorbs it, at MSG: tr is the last 64 bytes of the key, M' is PREFIX zero bytes (the two
+;;; of an empty context) and the message. After the message, 136 zero bytes and the byte 0x1f; the 0x80 of the last
+;;; byte of the last block is added by %States (one block) or by Long (more). Leaves long: 1 if the message is
+;;; above SHORT bytes, and tr || M' is then more than one block.
+#define %MuBlock {                          ; [..]
+    ;; tr, two zero bytes, the message
+    %KeyTr                                  ; [..]
+    push 0                                  ; [0, ..]
+    push MSG + 64                           ; [MSG + 64, 0, ..]
+    mstore                                  ; [..]
+    push MESSAGE                            ; [MESSAGE, ..]
+    calldatasize                            ; [size, MESSAGE, ..]
+    sub                                     ; [length, ..]
+    dup1                                    ; [length, length, ..]
+    push MESSAGE                            ; [MESSAGE, length, length, ..]
+    push MSG + 64 + PREFIX                  ; [MSG + 64 + PREFIX, MESSAGE, length, length, ..]
+    calldatacopy                            ; [length, ..]
+    ;; after it: 136 zero bytes, and 0x1f
+    dup1                                    ; [length, length, ..]
+    push MSG + 64 + PREFIX                  ; [MSG + 64 + PREFIX, length, length, ..]
+    add                                     ; [end, length, ..]
+    push 136                                ; [136, end, length, ..]
+    calldatasize                            ; [size, 136, end, length, ..]
+    dup3                                    ; [end, size, 136, end, length, ..]
+    calldatacopy                            ; [end, length, ..]
+    push 0x1f                               ; [0x1f, end, length, ..]
+    swap1                                   ; [end, 0x1f, length, ..]
+    mstore8                                 ; [length, ..]
+    push SHORT                              ; [SHORT, length, ..]
+    lt                                      ; [long, ..]
+}
+
+;;; A long message. The blocks of tr || M' before the last are absorbed one after the other into the lane 3 of a
+;;; state that is zero, each followed by a permutation; then the state is kept at SAVE and the last block is moved
+;;; to MSG, where %States reads the block of a short message. The words of the state are those of the routine: the
+;;; other lanes are permuted with it, and hold nothing that is read.
+#define %LongBlocks {
+Long:                                       ; [long, ..]
+    ;; stop, where the last block ends: MSG + 136 (len / 136 + 1), len being the bytes of tr || M'
+    push MESSAGE - 64 - PREFIX              ; [MESSAGE - 64 - PREFIX, long, ..]
+    calldatasize                            ; [size, MESSAGE - 64 - PREFIX, long, ..]
+    sub                                     ; [len, long, ..]
+    push 136                                ; [136, len, long, ..]
+    swap1                                   ; [len, 136, long, ..]
+    div                                     ; [len / 136, long, ..]
+    push 1                                  ; [1, len / 136, long, ..]
+    add                                     ; [blocks, long, ..]
+    push 136                                ; [136, blocks, long, ..]
+    mul                                     ; [136 blocks, long, ..]
+    push MSG                                ; [MSG, 136 blocks, long, ..]
+    add                                     ; [stop, long, ..]
+    ;; 0x80 in the last byte of the last block, which is the byte 0x1f if the message ends one byte before a block does
+    push 1                                  ; [1, stop, long, ..]
+    dup2                                    ; [stop, 1, stop, long, ..]
+    sub                                     ; [last, stop, long, ..]
+    dup1                                    ; [last, last, stop, long, ..]
+    mload                                   ; [word, last, stop, long, ..]
+    push 248                                ; [248, word, last, stop, long, ..]
+    shr                                     ; [byte, last, stop, long, ..]
+    push 0x80                               ; [0x80, byte, last, stop, long, ..]
+    or                                      ; [byte | 0x80, last, stop, long, ..]
+    swap1                                   ; [last, byte | 0x80, stop, long, ..]
+    mstore8                                 ; [stop, long, ..]
+    ;; the state is zero: the bytes past the calldata are
+    push 800                                ; [800, stop, long, ..]
+    calldatasize                            ; [size, 800, stop, long, ..]
+    push KECCAK_A                           ; [KECCAK_A, size, 800, stop, long, ..]
+    calldatacopy                            ; [stop, long, ..]
+    push MSG                                ; [p, stop, long, ..]
+LongBlock:                                  ; [p, stop, long, ..]
+    push 0                                  ; [n, p, stop, long, ..]
+LongLane:                                   ; [n, p, stop, long, ..]
+    dup2                                    ; [p, n, p, stop, long, ..]
+    dup2                                    ; [n, p, n, p, stop, long, ..]
+    add                                     ; [at, n, p, stop, long, ..]
+    mload                                   ; [w, n, p, stop, long, ..]
+    %Swap(EVERY8, 8)                        ; [w, n, p, stop, long, ..]
+    %Swap(EVERY16, 16)                      ; [w, n, p, stop, long, ..]
+    %Swap(EVERY32, 32)                      ; [w, n, p, stop, long, ..]
+    push Lane(3)                            ; [Lane(3), w, n, p, stop, long, ..]
+    and                                     ; [lane, n, p, stop, long, ..]
+    dup2                                    ; [n, lane, n, p, stop, long, ..]
+    push 2                                  ; [2, n, lane, n, p, stop, long, ..]
+    shl                                     ; [4 n, lane, n, p, stop, long, ..]
+    push KECCAK_A                           ; [KECCAK_A, 4 n, lane, n, p, stop, long, ..]
+    add                                     ; [at, lane, n, p, stop, long, ..]
+    swap1                                   ; [lane, at, n, p, stop, long, ..]
+    dup2                                    ; [at, lane, at, n, p, stop, long, ..]
+    mload                                   ; [word, lane, at, n, p, stop, long, ..]
+    xor                                     ; [word, at, n, p, stop, long, ..]
+    swap1                                   ; [at, word, n, p, stop, long, ..]
+    mstore                                  ; [n, p, stop, long, ..]
+    push 8                                  ; [8, n, p, stop, long, ..]
+    add                                     ; [n, p, stop, long, ..]
+    dup1                                    ; [n, n, p, stop, long, ..]
+    push 136                                ; [136, n, n, p, stop, long, ..]
+    xor                                     ; [n != 136, n, p, stop, long, ..]
+    jumpi @LongLane                         ; [n, p, stop, long, ..]
+    pop                                     ; [p, stop, long, ..]
+    push @LongNext                          ; [@LongNext, p, stop, long, ..]
+    jump @KeccakF                           ; [@LongNext, p, stop, long, ..]
+LongNext:                                   ; [p, stop, long, ..]
+    push 136                                ; [136, p, stop, long, ..]
+    add                                     ; [p, stop, long, ..]
+    push 136                                ; [136, p, stop, long, ..]
+    dup3                                    ; [stop, 136, p, stop, long, ..]
+    sub                                     ; [stop - 136, p, stop, long, ..]
+    dup2                                    ; [p, stop - 136, p, stop, long, ..]
+    lt                                      ; [p < stop - 136, p, stop, long, ..]
+    jumpi @LongBlock                        ; [p, stop, long, ..]
+    ;; p is the last block: it takes the place of the first, and the state is kept
+    push 800                                ; [800, p, stop, long, ..]
+    push KECCAK_A                           ; [KECCAK_A, 800, p, stop, long, ..]
+    push SAVE                               ; [SAVE, KECCAK_A, 800, p, stop, long, ..]
+    mcopy                                   ; [p, stop, long, ..]
+    push 136                                ; [136, p, stop, long, ..]
+    swap1                                   ; [p, 136, stop, long, ..]
+    push MSG                                ; [MSG, p, 136, stop, long, ..]
+    mcopy                                   ; [stop, long, ..]
+    pop                                     ; [long, ..]
+    jump @Assemble                          ; [long, ..]
+}
+
+;;; After %States, for a long message: the state kept at SAVE is added to the first of the four states, its lane 3
+;;; in each of the 25 words.
+#define %FixState {
+Fix:                                        ; [..]
+    push 0                                  ; [n, ..]
+FixWord:                                    ; [n, ..]
+    dup1                                    ; [n, n, ..]
+    push SAVE                               ; [SAVE, n, n, ..]
+    add                                     ; [at, n, ..]
+    mload                                   ; [kept, n, ..]
+    push Lane(3)                            ; [Lane(3), kept, n, ..]
+    and                                     ; [lane, n, ..]
+    dup2                                    ; [n, lane, n, ..]
+    push KECCAK_A                           ; [KECCAK_A, n, lane, n, ..]
+    add                                     ; [at, lane, n, ..]
+    mload                                   ; [word, lane, n, ..]
+    xor                                     ; [word, n, ..]
+    dup2                                    ; [n, word, n, ..]
+    push KECCAK_A                           ; [KECCAK_A, n, word, n, ..]
+    add                                     ; [at, word, n, ..]
+    mstore                                  ; [n, ..]
+    push 32                                 ; [32, n, ..]
+    add                                     ; [n, ..]
+    dup1                                    ; [n, n, ..]
+    push 800                                ; [800, n, n, ..]
+    xor                                     ; [n != 800, n, ..]
+    jumpi @FixWord                          ; [n, ..]
+    pop                                     ; [..]
+    jump @Permute                           ; [..]
+}
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; The four states, to KECCAK_A: 25 words, each written whole.
+;;;
+;;; S* is c~ followed by R*. A lane of c~ is 8 bytes of the signature, reversed (%CtWord: four at a time, to SS; a
+;;; program lists the words that c~ has, %CtLanes: one for 32 bytes, two for 48 or 64, of which the calldatacopy of
+;;; R* then covers what is not c~). The lane i of S* is the last 8 bytes of the word at SS + 8 i - 24.
+#define %CtWord(o) {                        ; [..]
+    push SIG_AT + $o                        ; [at, ..]
+    calldataload                            ; [lanes, ..]
+    %Swap(EVERY8, 8)                        ; [lanes, ..]
+    %Swap(EVERY16, 16)                      ; [lanes, ..]
+    %Swap(EVERY32, 32)                      ; [lanes, ..]
+    push SS + $o                            ; [to, lanes, ..]
+    mstore                                  ; [..]
+}
+
+;;; The word i: the lane i of the block at MSG in the lane 3 (a word m of the block, the bytes of each of its lanes
+;;; reversed, has four of them), and COPIES(i) times the lane i of S* in the others, with what is added to it. The
+;;; words 17 to 24, the capacity, are zero in the first two states: for a long message, Fix then adds to the first
+;;; what the blocks before the last left.
+#define %States {                           ; [..]
+    ;; S*: c~, its lanes as numbers (%CtLanes, of the program), then R*, which the hint has that way
+    %CtLanes                                ; [..]
+    push 200 - CT                           ; [200 - CT, ..]
+    push HINT                               ; [HINT, 200 - CT, ..]
+    push SS + CT                            ; [SS + CT, HINT, 200 - CT, ..]
+    calldatacopy                            ; [..]
+    ;; the lanes 0 to 3 of the first state: the bytes 0 to 31 of the block, and those of the others
+    push MSG                                ; [at, ..]
+    mload                                   ; [m, ..]
+    %Swap(EVERY8, 8)                        ; [m, ..]
+    %Swap(EVERY16, 16)                      ; [m, ..]
+    %Swap(EVERY32, 32)                      ; [m, ..]
+    dup1                                    ; [m, m, ..]
+    push Lane(3)                            ; [Lane(3), m, m, ..]
+    and                                     ; [a, m, ..]
+    push SS - 24                            ; [at, a, m, ..]
+    mload                                   ; [bytes, a, m, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, m, ..]
+    and                                     ; [s, a, m, ..]
+    push COPIES(0)                          ; [copies, s, a, m, ..]
+    mul                                     ; [s s, a, m, ..]
+    or                                      ; [word, m, ..]
+    push PAD_FIRST                          ; [pad, word, m, ..]
+    xor                                     ; [word, m, ..]
+    push KECCAK_A                           ; [to, word, m, ..]
+    mstore                                  ; [m, ..]
+    dup1                                    ; [m, m, ..]
+    push 64                                 ; [64, m, m, ..]
+    shl                                     ; [m << 64, m, ..]
+    push Lane(3)                            ; [Lane(3), m << 64, m, ..]
+    and                                     ; [a, m, ..]
+    push SS + 8*1 - 24                      ; [at, a, m, ..]
+    mload                                   ; [bytes, a, m, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, m, ..]
+    and                                     ; [s, a, m, ..]
+    push COPIES(1)                          ; [copies, s, a, m, ..]
+    mul                                     ; [s s, a, m, ..]
+    or                                      ; [word, m, ..]
+    push KECCAK_A + 32*1                    ; [to, word, m, ..]
+    mstore                                  ; [m, ..]
+    dup1                                    ; [m, m, ..]
+    push 128                                ; [128, m, m, ..]
+    shl                                     ; [m << 128, m, ..]
+    push Lane(3)                            ; [Lane(3), m << 128, m, ..]
+    and                                     ; [a, m, ..]
+    push SS + 8*2 - 24                      ; [at, a, m, ..]
+    mload                                   ; [bytes, a, m, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, m, ..]
+    and                                     ; [s, a, m, ..]
+    push COPIES(2)                          ; [copies, s, a, m, ..]
+    mul                                     ; [s s, a, m, ..]
+    or                                      ; [word, m, ..]
+    push KECCAK_A + 32*2                    ; [to, word, m, ..]
+    mstore                                  ; [m, ..]
+    push 192                                ; [192, m, ..]
+    shl                                     ; [a, ..]
+    push SS + 8*3 - 24                      ; [at, a, ..]
+    mload                                   ; [bytes, a, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, ..]
+    and                                     ; [s, a, ..]
+    push COPIES(3)                          ; [copies, s, a, ..]
+    mul                                     ; [s s, a, ..]
+    or                                      ; [word, ..]
+    push KECCAK_A + 32*3                    ; [to, word, ..]
+    mstore                                  ; [..]
+    ;; the lanes 4 to 7 of the first state: the bytes 32 to 63 of the block, and those of the others
+    push MSG + 32*1                         ; [at, ..]
+    mload                                   ; [m, ..]
+    %Swap(EVERY8, 8)                        ; [m, ..]
+    %Swap(EVERY16, 16)                      ; [m, ..]
+    %Swap(EVERY32, 32)                      ; [m, ..]
+    dup1                                    ; [m, m, ..]
+    push Lane(3)                            ; [Lane(3), m, m, ..]
+    and                                     ; [a, m, ..]
+    push SS + 8*4 - 24                      ; [at, a, m, ..]
+    mload                                   ; [bytes, a, m, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, m, ..]
+    and                                     ; [s, a, m, ..]
+    push COPIES(4)                          ; [copies, s, a, m, ..]
+    mul                                     ; [s s, a, m, ..]
+    or                                      ; [word, m, ..]
+    push PAD_BALL(4)                        ; [pad, word, m, ..]
+    xor                                     ; [word, m, ..]
+    push KECCAK_A + 32*4                    ; [to, word, m, ..]
+    mstore                                  ; [m, ..]
+    dup1                                    ; [m, m, ..]
+    push 64                                 ; [64, m, m, ..]
+    shl                                     ; [m << 64, m, ..]
+    push Lane(3)                            ; [Lane(3), m << 64, m, ..]
+    and                                     ; [a, m, ..]
+    push SS + 8*5 - 24                      ; [at, a, m, ..]
+    mload                                   ; [bytes, a, m, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, m, ..]
+    and                                     ; [s, a, m, ..]
+    push COPIES(5)                          ; [copies, s, a, m, ..]
+    mul                                     ; [s s, a, m, ..]
+    or                                      ; [word, m, ..]
+    push KECCAK_A + 32*5                    ; [to, word, m, ..]
+    mstore                                  ; [m, ..]
+    dup1                                    ; [m, m, ..]
+    push 128                                ; [128, m, m, ..]
+    shl                                     ; [m << 128, m, ..]
+    push Lane(3)                            ; [Lane(3), m << 128, m, ..]
+    and                                     ; [a, m, ..]
+    push SS + 8*6 - 24                      ; [at, a, m, ..]
+    mload                                   ; [bytes, a, m, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, m, ..]
+    and                                     ; [s, a, m, ..]
+    push COPIES(6)                          ; [copies, s, a, m, ..]
+    mul                                     ; [s s, a, m, ..]
+    or                                      ; [word, m, ..]
+    push PAD_BALL(6)                        ; [pad, word, m, ..]
+    xor                                     ; [word, m, ..]
+    push KECCAK_A + 32*6                    ; [to, word, m, ..]
+    mstore                                  ; [m, ..]
+    push 192                                ; [192, m, ..]
+    shl                                     ; [a, ..]
+    push SS + 8*7 - 24                      ; [at, a, ..]
+    mload                                   ; [bytes, a, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, ..]
+    and                                     ; [s, a, ..]
+    push COPIES(7)                          ; [copies, s, a, ..]
+    mul                                     ; [s s, a, ..]
+    or                                      ; [word, ..]
+    push KECCAK_A + 32*7                    ; [to, word, ..]
+    mstore                                  ; [..]
+    ;; the lanes 8 to 11 of the first state: the bytes 64 to 95 of the block, and those of the others
+    push MSG + 32*2                         ; [at, ..]
+    mload                                   ; [m, ..]
+    %Swap(EVERY8, 8)                        ; [m, ..]
+    %Swap(EVERY16, 16)                      ; [m, ..]
+    %Swap(EVERY32, 32)                      ; [m, ..]
+    dup1                                    ; [m, m, ..]
+    push Lane(3)                            ; [Lane(3), m, m, ..]
+    and                                     ; [a, m, ..]
+    push SS + 8*8 - 24                      ; [at, a, m, ..]
+    mload                                   ; [bytes, a, m, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, m, ..]
+    and                                     ; [s, a, m, ..]
+    push COPIES(8)                          ; [copies, s, a, m, ..]
+    mul                                     ; [s s, a, m, ..]
+    or                                      ; [word, m, ..]
+    push PAD_BALL(8)                        ; [pad, word, m, ..]
+    xor                                     ; [word, m, ..]
+    push KECCAK_A + 32*8                    ; [to, word, m, ..]
+    mstore                                  ; [m, ..]
+    dup1                                    ; [m, m, ..]
+    push 64                                 ; [64, m, m, ..]
+    shl                                     ; [m << 64, m, ..]
+    push Lane(3)                            ; [Lane(3), m << 64, m, ..]
+    and                                     ; [a, m, ..]
+    push SS + 8*9 - 24                      ; [at, a, m, ..]
+    mload                                   ; [bytes, a, m, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, m, ..]
+    and                                     ; [s, a, m, ..]
+    push TWICE                              ; [copies, s, a, m, ..]
+    mul                                     ; [s s, a, m, ..]
+    or                                      ; [word, m, ..]
+    push KECCAK_A + 32*9                    ; [to, word, m, ..]
+    mstore                                  ; [m, ..]
+    dup1                                    ; [m, m, ..]
+    push 128                                ; [128, m, m, ..]
+    shl                                     ; [m << 128, m, ..]
+    push Lane(3)                            ; [Lane(3), m << 128, m, ..]
+    and                                     ; [a, m, ..]
+    push SS + 8*10 - 24                     ; [at, a, m, ..]
+    mload                                   ; [bytes, a, m, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, m, ..]
+    and                                     ; [s, a, m, ..]
+    push TWICE                              ; [copies, s, a, m, ..]
+    mul                                     ; [s s, a, m, ..]
+    or                                      ; [word, m, ..]
+    push KECCAK_A + 32*10                   ; [to, word, m, ..]
+    mstore                                  ; [m, ..]
+    push 192                                ; [192, m, ..]
+    shl                                     ; [a, ..]
+    push SS + 8*11 - 24                     ; [at, a, ..]
+    mload                                   ; [bytes, a, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, ..]
+    and                                     ; [s, a, ..]
+    push TWICE                              ; [copies, s, a, ..]
+    mul                                     ; [s s, a, ..]
+    or                                      ; [word, ..]
+    push KECCAK_A + 32*11                   ; [to, word, ..]
+    mstore                                  ; [..]
+    ;; the lanes 12 to 15 of the first state: the bytes 96 to 127 of the block, and those of the others
+    push MSG + 32*3                         ; [at, ..]
+    mload                                   ; [m, ..]
+    %Swap(EVERY8, 8)                        ; [m, ..]
+    %Swap(EVERY16, 16)                      ; [m, ..]
+    %Swap(EVERY32, 32)                      ; [m, ..]
+    dup1                                    ; [m, m, ..]
+    push Lane(3)                            ; [Lane(3), m, m, ..]
+    and                                     ; [a, m, ..]
+    push SS + 8*12 - 24                     ; [at, a, m, ..]
+    mload                                   ; [bytes, a, m, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, m, ..]
+    and                                     ; [s, a, m, ..]
+    push TWICE                              ; [copies, s, a, m, ..]
+    mul                                     ; [s s, a, m, ..]
+    or                                      ; [word, m, ..]
+    push KECCAK_A + 32*12                   ; [to, word, m, ..]
+    mstore                                  ; [m, ..]
+    dup1                                    ; [m, m, ..]
+    push 64                                 ; [64, m, m, ..]
+    shl                                     ; [m << 64, m, ..]
+    push Lane(3)                            ; [Lane(3), m << 64, m, ..]
+    and                                     ; [a, m, ..]
+    push SS + 8*13 - 24                     ; [at, a, m, ..]
+    mload                                   ; [bytes, a, m, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, m, ..]
+    and                                     ; [s, a, m, ..]
+    push TWICE                              ; [copies, s, a, m, ..]
+    mul                                     ; [s s, a, m, ..]
+    or                                      ; [word, m, ..]
+    push KECCAK_A + 32*13                   ; [to, word, m, ..]
+    mstore                                  ; [m, ..]
+    dup1                                    ; [m, m, ..]
+    push 128                                ; [128, m, m, ..]
+    shl                                     ; [m << 128, m, ..]
+    push Lane(3)                            ; [Lane(3), m << 128, m, ..]
+    and                                     ; [a, m, ..]
+    push SS + 8*14 - 24                     ; [at, a, m, ..]
+    mload                                   ; [bytes, a, m, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, m, ..]
+    and                                     ; [s, a, m, ..]
+    push TWICE                              ; [copies, s, a, m, ..]
+    mul                                     ; [s s, a, m, ..]
+    or                                      ; [word, m, ..]
+    push KECCAK_A + 32*14                   ; [to, word, m, ..]
+    mstore                                  ; [m, ..]
+    push 192                                ; [192, m, ..]
+    shl                                     ; [a, ..]
+    push SS + 8*15 - 24                     ; [at, a, ..]
+    mload                                   ; [bytes, a, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, ..]
+    and                                     ; [s, a, ..]
+    push TWICE                              ; [copies, s, a, ..]
+    mul                                     ; [s s, a, ..]
+    or                                      ; [word, ..]
+    push KECCAK_A + 32*15                   ; [to, word, ..]
+    mstore                                  ; [..]
+    ;; the lane 16: the bytes 128 to 135, the last of the word at 104, with 0x80 in the last byte of the block
+    push MSG + 104                          ; [at, ..]
+    mload                                   ; [bytes, ..]
+    push 0x80                               ; [0x80, bytes, ..]
+    or                                      ; [m, ..]
+    %Swap(EVERY8, 8)                        ; [m, ..]
+    %Swap(EVERY16, 16)                      ; [m, ..]
+    %Swap(EVERY32, 32)                      ; [m, ..]
+    push 192                                ; [192, m, ..]
+    shl                                     ; [a, ..]
+    push SS + 8*16 - 24                     ; [at, a, ..]
+    mload                                   ; [bytes, a, ..]
+    push Lane(0)                            ; [Lane(0), bytes, a, ..]
+    and                                     ; [s, a, ..]
+    push TWICE                              ; [copies, s, a, ..]
+    mul                                     ; [s s, a, ..]
+    or                                      ; [word, ..]
+    push PAD_LAST                           ; [pad, word, ..]
+    xor                                     ; [word, ..]
+    push KECCAK_A + 32*16                   ; [to, word, ..]
+    mstore                                  ; [..]
+    ;; the lanes 17 to 24: zero in the first two states
+    push SS + 8*17 - 24                     ; [at, ..]
+    mload                                   ; [bytes, ..]
+    push Lane(0)                            ; [Lane(0), bytes, ..]
+    and                                     ; [s, ..]
+    push TWICE                              ; [copies, s, ..]
+    mul                                     ; [word, ..]
+    push KECCAK_A + 32*17                   ; [to, word, ..]
+    mstore                                  ; [..]
+    push SS + 8*18 - 24                     ; [at, ..]
+    mload                                   ; [bytes, ..]
+    push Lane(0)                            ; [Lane(0), bytes, ..]
+    and                                     ; [s, ..]
+    push TWICE                              ; [copies, s, ..]
+    mul                                     ; [word, ..]
+    push KECCAK_A + 32*18                   ; [to, word, ..]
+    mstore                                  ; [..]
+    push SS + 8*19 - 24                     ; [at, ..]
+    mload                                   ; [bytes, ..]
+    push Lane(0)                            ; [Lane(0), bytes, ..]
+    and                                     ; [s, ..]
+    push TWICE                              ; [copies, s, ..]
+    mul                                     ; [word, ..]
+    push KECCAK_A + 32*19                   ; [to, word, ..]
+    mstore                                  ; [..]
+    push SS + 8*20 - 24                     ; [at, ..]
+    mload                                   ; [bytes, ..]
+    push Lane(0)                            ; [Lane(0), bytes, ..]
+    and                                     ; [s, ..]
+    push TWICE                              ; [copies, s, ..]
+    mul                                     ; [word, ..]
+    push KECCAK_A + 32*20                   ; [to, word, ..]
+    mstore                                  ; [..]
+    push SS + 8*21 - 24                     ; [at, ..]
+    mload                                   ; [bytes, ..]
+    push Lane(0)                            ; [Lane(0), bytes, ..]
+    and                                     ; [s, ..]
+    push TWICE                              ; [copies, s, ..]
+    mul                                     ; [word, ..]
+    push KECCAK_A + 32*21                   ; [to, word, ..]
+    mstore                                  ; [..]
+    push SS + 8*22 - 24                     ; [at, ..]
+    mload                                   ; [bytes, ..]
+    push Lane(0)                            ; [Lane(0), bytes, ..]
+    and                                     ; [s, ..]
+    push TWICE                              ; [copies, s, ..]
+    mul                                     ; [word, ..]
+    push KECCAK_A + 32*22                   ; [to, word, ..]
+    mstore                                  ; [..]
+    push SS + 8*23 - 24                     ; [at, ..]
+    mload                                   ; [bytes, ..]
+    push Lane(0)                            ; [Lane(0), bytes, ..]
+    and                                     ; [s, ..]
+    push TWICE                              ; [copies, s, ..]
+    mul                                     ; [word, ..]
+    push KECCAK_A + 32*23                   ; [to, word, ..]
+    mstore                                  ; [..]
+    push SS + 8*24 - 24                     ; [at, ..]
+    mload                                   ; [bytes, ..]
+    push Lane(0)                            ; [Lane(0), bytes, ..]
+    and                                     ; [s, ..]
+    push TWICE                              ; [copies, s, ..]
+    mul                                     ; [word, ..]
+    push KECCAK_A + 32*24                   ; [to, word, ..]
+    mstore                                  ; [..]
+}
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; The comparison, after the permutation. differ is zero if and only if the first state starts with mu* (8 lanes),
+;;; the second with O* (17 lanes), the third with g1 and the fourth with g2 (4 lanes each): every bit of the four is
+;;; compared. The two hashes, and the two words of mu* (m0, m1), first have the bytes of each of their lanes
+;;; reversed: each is then four lanes as the state has them, the first one in the lane 3. A lane of O* is in the hint
+;;; as a number: the word read 8 bytes before it has it in its lane 2. The words 0 to 3 of the state are compared
+;;; whole, the words 4 to 7 in their lanes 3 and 2, the words 8 to 16 in their lane 2; nothing else of the state is
+;;; read.
+#define %Compare {                          ; [g2, g1, ..]
+    ;; the two hashes, and the two words of mu*, with the bytes of each lane reversed: g2, g1, m0, m1 from here on
+    %Swap(EVERY8, 8)                        ; [g2, g1, ..]
+    %Swap(EVERY16, 16)                      ; [g2, g1, ..]
+    %Swap(EVERY32, 32)                      ; [g2, g1, ..]
+    swap1                                   ; [g1, g2, ..]
+    %Swap(EVERY8, 8)                        ; [g1, g2, ..]
+    %Swap(EVERY16, 16)                      ; [g1, g2, ..]
+    %Swap(EVERY32, 32)                      ; [g1, g2, ..]
+    push HINT_MU                            ; [at, g1, g2, ..]
+    calldataload                            ; [m0, g1, g2, ..]
+    %Swap(EVERY8, 8)                        ; [m0, g1, g2, ..]
+    %Swap(EVERY16, 16)                      ; [m0, g1, g2, ..]
+    %Swap(EVERY32, 32)                      ; [m0, g1, g2, ..]
+    push HINT_MU + 32                       ; [at, m0, g1, g2, ..]
+    calldataload                            ; [m1, m0, g1, g2, ..]
+    %Swap(EVERY8, 8)                        ; [m1, m0, g1, g2, ..]
+    %Swap(EVERY16, 16)                      ; [m1, m0, g1, g2, ..]
+    %Swap(EVERY32, 32)                      ; [m1, m0, g1, g2, ..]
+    push 0                                  ; [differ, m1, m0, g1, g2, ..]
+    ;; the word 0: the lane 0 of mu*, of O* and of the two fingerprints
+    dup3                                    ; [m0, differ, m1, m0, g1, g2, ..]
+    push Lane(3)                            ; [Lane(3), m0, differ, m1, m0, g1, g2, ..]
+    and                                     ; [mu, differ, m1, m0, g1, g2, ..]
+    push HINT_O - 8                         ; [at, mu, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, mu, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), bytes, mu, differ, m1, m0, g1, g2, ..]
+    and                                     ; [o, mu, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    dup5                                    ; [g1, e, differ, m1, m0, g1, g2, ..]
+    push 128                                ; [128, g1, e, differ, m1, m0, g1, g2, ..]
+    shr                                     ; [g1 >> 128, e, differ, m1, m0, g1, g2, ..]
+    push Lane(1)                            ; [Lane(1), g1 >> 128, e, differ, m1, m0, g1, g2, ..]
+    and                                     ; [f1, e, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    dup6                                    ; [g2, e, differ, m1, m0, g1, g2, ..]
+    push 192                                ; [192, g2, e, differ, m1, m0, g1, g2, ..]
+    shr                                     ; [g2 >> 192, e, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A                           ; [at, e, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, e, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    ;; the word 1: the lane 1 of mu*, of O* and of the two fingerprints
+    dup3                                    ; [m0, differ, m1, m0, g1, g2, ..]
+    push 64                                 ; [64, m0, differ, m1, m0, g1, g2, ..]
+    shl                                     ; [m0 << 64, differ, m1, m0, g1, g2, ..]
+    push Lane(3)                            ; [Lane(3), m0 << 64, differ, m1, m0, g1, g2, ..]
+    and                                     ; [mu, differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*1 - 8                   ; [at, mu, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, mu, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), bytes, mu, differ, m1, m0, g1, g2, ..]
+    and                                     ; [o, mu, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    dup5                                    ; [g1, e, differ, m1, m0, g1, g2, ..]
+    push 64                                 ; [64, g1, e, differ, m1, m0, g1, g2, ..]
+    shr                                     ; [g1 >> 64, e, differ, m1, m0, g1, g2, ..]
+    push Lane(1)                            ; [Lane(1), g1 >> 64, e, differ, m1, m0, g1, g2, ..]
+    and                                     ; [f1, e, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    dup6                                    ; [g2, e, differ, m1, m0, g1, g2, ..]
+    push 128                                ; [128, g2, e, differ, m1, m0, g1, g2, ..]
+    shr                                     ; [g2 >> 128, e, differ, m1, m0, g1, g2, ..]
+    push Lane(0)                            ; [Lane(0), g2 >> 128, e, differ, m1, m0, g1, g2, ..]
+    and                                     ; [f2, e, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*1                    ; [at, e, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, e, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    ;; the word 2: the lane 2 of mu*, of O* and of the two fingerprints
+    dup3                                    ; [m0, differ, m1, m0, g1, g2, ..]
+    push 128                                ; [128, m0, differ, m1, m0, g1, g2, ..]
+    shl                                     ; [m0 << 128, differ, m1, m0, g1, g2, ..]
+    push Lane(3)                            ; [Lane(3), m0 << 128, differ, m1, m0, g1, g2, ..]
+    and                                     ; [mu, differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*2 - 8                   ; [at, mu, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, mu, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), bytes, mu, differ, m1, m0, g1, g2, ..]
+    and                                     ; [o, mu, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    dup5                                    ; [g1, e, differ, m1, m0, g1, g2, ..]
+    push Lane(1)                            ; [Lane(1), g1, e, differ, m1, m0, g1, g2, ..]
+    and                                     ; [f1, e, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    dup6                                    ; [g2, e, differ, m1, m0, g1, g2, ..]
+    push 64                                 ; [64, g2, e, differ, m1, m0, g1, g2, ..]
+    shr                                     ; [g2 >> 64, e, differ, m1, m0, g1, g2, ..]
+    push Lane(0)                            ; [Lane(0), g2 >> 64, e, differ, m1, m0, g1, g2, ..]
+    and                                     ; [f2, e, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*2                    ; [at, e, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, e, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    ;; the word 3: the lane 3 of mu*, of O* and of the two fingerprints
+    dup3                                    ; [m0, differ, m1, m0, g1, g2, ..]
+    push 192                                ; [192, m0, differ, m1, m0, g1, g2, ..]
+    shl                                     ; [mu, differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*3 - 8                   ; [at, mu, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, mu, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), bytes, mu, differ, m1, m0, g1, g2, ..]
+    and                                     ; [o, mu, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    dup5                                    ; [g1, e, differ, m1, m0, g1, g2, ..]
+    push 64                                 ; [64, g1, e, differ, m1, m0, g1, g2, ..]
+    shl                                     ; [g1 << 64, e, differ, m1, m0, g1, g2, ..]
+    push Lane(1)                            ; [Lane(1), g1 << 64, e, differ, m1, m0, g1, g2, ..]
+    and                                     ; [f1, e, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    dup6                                    ; [g2, e, differ, m1, m0, g1, g2, ..]
+    push Lane(0)                            ; [Lane(0), g2, e, differ, m1, m0, g1, g2, ..]
+    and                                     ; [f2, e, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*3                    ; [at, e, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, e, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    ;; the word 4: the lane 4 of mu* and of O*
+    dup2                                    ; [m1, differ, m1, m0, g1, g2, ..]
+    push Lane(3)                            ; [Lane(3), m1, differ, m1, m0, g1, g2, ..]
+    and                                     ; [mu, differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*4 - 8                   ; [at, mu, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, mu, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), bytes, mu, differ, m1, m0, g1, g2, ..]
+    and                                     ; [o, mu, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*4                    ; [at, e, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, e, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    push 128                                ; [128, x, differ, m1, m0, g1, g2, ..]
+    shr                                     ; [x >> 128, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    ;; the word 5: the lane 5 of mu* and of O*
+    dup2                                    ; [m1, differ, m1, m0, g1, g2, ..]
+    push 64                                 ; [64, m1, differ, m1, m0, g1, g2, ..]
+    shl                                     ; [m1 << 64, differ, m1, m0, g1, g2, ..]
+    push Lane(3)                            ; [Lane(3), m1 << 64, differ, m1, m0, g1, g2, ..]
+    and                                     ; [mu, differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*5 - 8                   ; [at, mu, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, mu, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), bytes, mu, differ, m1, m0, g1, g2, ..]
+    and                                     ; [o, mu, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*5                    ; [at, e, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, e, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    push 128                                ; [128, x, differ, m1, m0, g1, g2, ..]
+    shr                                     ; [x >> 128, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    ;; the word 6: the lane 6 of mu* and of O*
+    dup2                                    ; [m1, differ, m1, m0, g1, g2, ..]
+    push 128                                ; [128, m1, differ, m1, m0, g1, g2, ..]
+    shl                                     ; [m1 << 128, differ, m1, m0, g1, g2, ..]
+    push Lane(3)                            ; [Lane(3), m1 << 128, differ, m1, m0, g1, g2, ..]
+    and                                     ; [mu, differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*6 - 8                   ; [at, mu, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, mu, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), bytes, mu, differ, m1, m0, g1, g2, ..]
+    and                                     ; [o, mu, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*6                    ; [at, e, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, e, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    push 128                                ; [128, x, differ, m1, m0, g1, g2, ..]
+    shr                                     ; [x >> 128, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    ;; the word 7: the lane 7 of mu* and of O*
+    dup2                                    ; [m1, differ, m1, m0, g1, g2, ..]
+    push 192                                ; [192, m1, differ, m1, m0, g1, g2, ..]
+    shl                                     ; [mu, differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*7 - 8                   ; [at, mu, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, mu, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), bytes, mu, differ, m1, m0, g1, g2, ..]
+    and                                     ; [o, mu, differ, m1, m0, g1, g2, ..]
+    or                                      ; [e, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*7                    ; [at, e, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, e, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    push 128                                ; [128, x, differ, m1, m0, g1, g2, ..]
+    shr                                     ; [x >> 128, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    ;; the words 8 to 16: the lanes of O*
+    push HINT_O + 8*8 - 8                   ; [at, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*8                    ; [at, bytes, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, bytes, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), x, differ, m1, m0, g1, g2, ..]
+    and                                     ; [x, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*9 - 8                   ; [at, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*9                    ; [at, bytes, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, bytes, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), x, differ, m1, m0, g1, g2, ..]
+    and                                     ; [x, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*10 - 8                  ; [at, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*10                   ; [at, bytes, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, bytes, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), x, differ, m1, m0, g1, g2, ..]
+    and                                     ; [x, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*11 - 8                  ; [at, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*11                   ; [at, bytes, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, bytes, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), x, differ, m1, m0, g1, g2, ..]
+    and                                     ; [x, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*12 - 8                  ; [at, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*12                   ; [at, bytes, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, bytes, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), x, differ, m1, m0, g1, g2, ..]
+    and                                     ; [x, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*13 - 8                  ; [at, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*13                   ; [at, bytes, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, bytes, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), x, differ, m1, m0, g1, g2, ..]
+    and                                     ; [x, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*14 - 8                  ; [at, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*14                   ; [at, bytes, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, bytes, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), x, differ, m1, m0, g1, g2, ..]
+    and                                     ; [x, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*15 - 8                  ; [at, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*15                   ; [at, bytes, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, bytes, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), x, differ, m1, m0, g1, g2, ..]
+    and                                     ; [x, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    push HINT_O + 8*16 - 8                  ; [at, differ, m1, m0, g1, g2, ..]
+    calldataload                            ; [bytes, differ, m1, m0, g1, g2, ..]
+    push KECCAK_A + 32*16                   ; [at, bytes, differ, m1, m0, g1, g2, ..]
+    mload                                   ; [word, bytes, differ, m1, m0, g1, g2, ..]
+    xor                                     ; [x, differ, m1, m0, g1, g2, ..]
+    push Lane(2)                            ; [Lane(2), x, differ, m1, m0, g1, g2, ..]
+    and                                     ; [x, differ, m1, m0, g1, g2, ..]
+    or                                      ; [differ, m1, m0, g1, g2, ..]
+    swap4                                   ; [g2, m1, m0, g1, differ, ..]
+    pop                                     ; [m1, m0, g1, differ, ..]
+    pop                                     ; [m0, g1, differ, ..]
+    pop                                     ; [g1, differ, ..]
+    pop                                     ; [differ, ..]
+}
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; The verification.
+#define %MLDSAHVerify {                     ; []
+    ;; an input shorter than a key, a signature and a hint is refused
+    %KeyCheck(SIG_AT + SIG + HINT_BYTES)    ; []
+
+    ;; c = SampleInBall(c~) (Algorithm 29), read in the hint, to where the polynomial is in the place after those of z
+    %BallH                                  ; []
+
+    ;; the hints (Algorithm 21), to a word a row: the bit j of the word i is the hint of the coefficient j of the row i
+    %Hints                                  ; []
+
+    ;; z (Algorithm 27, BitUnpack): each polynomial to where it is in its place, and the range of its coefficients
+    push 0                                  ; [bad]
+    %ZPolys                                 ; [bad]
+    push Z_FLAGS                            ; [Z_FLAGS, bad]
+    and                                     ; [out of range]
+    jumpi @Reject                           ; []
+
+    ;; the transforms of z and of c, each to its place, by the kernel
+    push 1                                  ; [ok]
+    %Forwards                               ; [ok]
+    ;; w1Encode of each row, by its kernel, to its place after mu
+    %Rows                                   ; [ok]
+    iszero                                  ; [not ok]
+    jumpi @NoKernel                         ; []
+
+    ;; the round constants: the hints, whose first word they cover, are no longer read
+    %KeccakInit                             ; []
+    ;; the two hashes of mu* || w1Encode as SHAKE256 absorbs it, the second with one more byte
+    %Fingerprints                           ; [g2, g1]
+    ;; tr || M', and whether it is more than one block
+    %MuBlock                                ; [long, g2, g1]
+    dup1                                    ; [long, long, g2, g1]
+    jumpi @Long                             ; [long, g2, g1]
+Assemble:                                   ; [long, g2, g1]
+    ;; the four states, permuted at once
+    %States                                 ; [long, g2, g1]
+    jumpi @Fix                              ; [g2, g1]
+Permute:                                    ; [g2, g1]
+    push @Permuted                          ; [@Permuted, g2, g1]
+    jump @KeccakF                           ; [@Permuted, g2, g1]
+Permuted:                                   ; [g2, g1]
+    ;; the answer: mu* is mu, O* is the first block of SHAKE256(c~), and S* has the two fingerprints
+    %Compare                                ; [differ]
+    jumpi @Reject                           ; []
+    push 1                                  ; [1]
+    push 0                                  ; [0, 1]
+    mstore                                  ; []
+    push 32                                 ; [32]
+    push 0                                  ; [0, 32]
+    return                                  ; []
+
+;;; The call reverts, with the word 0: not a signature of the message.
+Reject:                                     ; [..]
+    push 0                                  ; [0, ..]
+    push 0                                  ; [0, 0, ..]
+    mstore                                  ; [..]
+    push 32                                 ; [32, ..]
+    push 0                                  ; [0, 32, ..]
+    revert                                  ; [..]
+
+;;; No answer: a kernel did not run to its end (it is not there, or the call had too little gas).
+NoKernel:                                   ; []
+    push 0                                  ; [0]
+    push 0                                  ; [0, 0]
+    revert                                  ; []
+}
+
+;;; What %MLDSAHVerify jumps to.
+#define %MLDSAHRoutines {
+    %ZDecodeRoutine
+    %HintLadder
+    %LongBlocks
+    %FixState
+}

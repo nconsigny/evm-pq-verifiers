@@ -1,4 +1,4 @@
-"""The routines of src/lib/P521Field.eas against Python integers (ref/p521.py), run alone by units/P521Field.eas:
+"""The routines of src/p521/geas/lib/P521Field.eas against Python integers (ref/p521.py), run alone by units/P521Field.eas:
 the multiplication, the doubling, the two additions with their special cases, the test of zero, on random
 elements and on elements whose limbs are at the bounds that the routines are written for; and the constants of
 the two sources (the table of G, the limbs of b, p - n, n).
@@ -9,6 +9,7 @@ import collections, os, random, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "ref")]
 import pq, p521 as c
+import layout
 
 P, N = c.P, c.N
 M, M4 = 2**105 - 1, 2**101 - 1
@@ -282,8 +283,8 @@ def test_zero_tests(cases):
 
 
 def test_constants():
-    field = open(os.path.join(ROOT, "src", "lib", "P521Field.eas")).read()
-    program = open(os.path.join(ROOT, "src", "P521.eas")).read()
+    field = open(os.path.join(ROOT, layout.geas_lib("P521Field") + ".eas")).read()
+    program = open(os.path.join(ROOT, layout.geas("P521") + ".eas")).read()
     table = re.search(r"#define %P521Table \{\n((?:#bytes .*\n)+)\}", field).group(1).splitlines()
     assert len(table) == 64 and table[0].startswith("#bytes GTable: 0x")
     for i, line in enumerate(table):

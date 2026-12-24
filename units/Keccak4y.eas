@@ -1,10 +1,10 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The permutation of src/lib/Keccak4y.eas, two rounds in a loop, run alone: units/Keccak4yUnit.eas says how.
+;;; The permutation of src/keccak/geas/lib/Keccak4y.eas, two rounds in a loop, run alone: units/Keccak4yUnit.eas says how.
 ;;; The region is 64 bytes, KECCAK_A, 64 bytes, KECCAK_B, 64 bytes.
 
 #pragma target "cancun"
 
-#include "../src/lib/Keccak4y.eas"
+#include "../src/keccak/geas/lib/Keccak4y.eas"
 #include "Keccak4yUnit.eas"
 
 #define REGION = 0x200

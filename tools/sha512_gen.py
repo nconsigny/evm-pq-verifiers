@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Writes the rounds of src/lib/Sha512.eas, the macros %round0 to %round6, and the part of %Sha512Routine that runs
+"""Writes the rounds of src/slhdsa/geas/lib/Sha512.eas, the macros %round0 to %round6, and the part of %Sha512Routine that runs
 them: from the state read from memory to the state written back.
 
-    python3 tools/sha512_gen.py            writes src/lib/Sha512.eas
+    python3 tools/sha512_gen.py            writes src/slhdsa/geas/lib/Sha512.eas
     python3 tools/sha512_gen.py --check    fails if the file is not what this script writes
 
 The rest of the file (its header, %Sha512Init, the schedule, the start of the routine) is taken from it as it is.
@@ -11,13 +11,13 @@ A round. h is the sum that T1 is added up in: a round brings it to the top, adds
 it, and leaves the next a on the top, where h was used up; the next e goes where d was. Maj(a, b, c) is
 b ^ ((a ^ b) & (b ^ c)), and the a ^ b of a round is the b ^ c of the next, which keeps it under the working variables.
 The places of the variables then turn with a period of 7 rounds, so that there are seven macros, round t being
-%round(t mod 7). This is the arrangement of yul/lib/Sha512.yul; it saves a DUP and a POP a round, and two of the
+%round(t mod 7). This is the arrangement of src/slhdsa/yul/lib/Sha512.yul; it saves a DUP and a POP a round, and two of the
 instructions of Maj.
 """
 import os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILE = os.path.join(ROOT, "src", "lib", "Sha512.eas")
+FILE = os.path.join(ROOT, "src", "slhdsa", "geas", "lib", "Sha512.eas")
 COL = 40
 NAMES = "abcdefgh"
 PERIOD = 7
@@ -236,8 +236,8 @@ def gas():
 if __name__ == "__main__":
     new = text()
     if "--check" in sys.argv:
-        assert open(FILE).read() == new, "src/lib/Sha512.eas is not what tools/sha512_gen.py writes"
-        print("src/lib/Sha512.eas is what tools/sha512_gen.py writes")
+        assert open(FILE).read() == new, "src/slhdsa/geas/lib/Sha512.eas is not what tools/sha512_gen.py writes"
+        print("src/slhdsa/geas/lib/Sha512.eas is what tools/sha512_gen.py writes")
         sys.exit()
     open(FILE, "w").write(new)
     a = Asm(layouts()[0])

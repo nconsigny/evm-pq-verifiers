@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Writes the routines of src/lib/P521Field.eas: the field of P-521 and the points of the curve, in geas.
+"""Writes the routines of src/p521/geas/lib/P521Field.eas: the field of P-521 and the points of the curve, in geas.
 
-    python3 tools/p521_gen.py            writes src/lib/P521Field.eas
+    python3 tools/p521_gen.py            writes src/p521/geas/lib/P521Field.eas
     python3 tools/p521_gen.py --check    fails if the file is not what this script writes
     python3 tools/p521_gen.py --gas      prints the gas of each straight part, as this script counts it
 
@@ -9,7 +9,7 @@ The arithmetic is that of the file's header: five limbs of 105 bits, 2^525 = 16 
 What this script decides is where each value is between two products, and the order of the instructions:
 
 - An element that the next products use is left on the stack, in variables, and not written to memory and read
-  back: the arrangement of yul/lib/P521Field.yul, whose routines keep the same elements on the stack.
+  back: the arrangement of src/p521/yul/lib/P521Field.yul, whose routines keep the same elements on the stack.
 - A product reads its operands from the stack (DUP) in the columns 0 to 3, and uses each up in column 4, where it is
   read for the last time: a SWAP brings the partner of the operand under the top, and the MUL takes both, so that no
   operand is left to POP. The limbs l0 and l1 (all four, for a product left in variables), which the last carry
@@ -18,7 +18,7 @@ What this script decides is where each value is between two products, and the or
 - A difference a + 2^k p - b starts from 2^k p - b, which is not negative for the b that the routines subtract:
   the sum of the terms is then added to it without a SWAP. (This script does not follow the sizes of the words:
   that they are as the header of the file says was checked on the assembled code, by intervals, in the audit of
-  2026-12-24, with the y of up to 2 M a limb that src/P521H.eas gives.)
+  2026-12-24, with the y of up to 2 M a limb that src/p521/geas/P521H.eas gives.)
 
 Every value is the one the earlier routines computed (and the Yul computes): the same products, sums and
 differences of the same limbs, added in another order, all of them below 2^256 (the bounds of the header).
@@ -26,7 +26,7 @@ differences of the same limbs, added in another order, all of them below 2^256 (
 import os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILE = os.path.join(ROOT, "src", "lib", "P521Field.eas")
+FILE = os.path.join(ROOT, "src", "p521", "geas", "lib", "P521Field.eas")
 M = (1 << 105) - 1
 M4 = (1 << 101) - 1
 NAMES = "RX RY RZ RU1 RS1 RZF RX2 RY2 RZ2 RZZ2 RZZZ2 T0 T1 T2 T3 T4 T5 T6 RD RR OPA OPB RES".split()
@@ -781,8 +781,8 @@ if __name__ == "__main__":
         sys.exit()
     new = text()
     if "--check" in sys.argv:
-        assert open(FILE).read() == new, "src/lib/P521Field.eas is not what tools/p521_gen.py writes"
-        print("src/lib/P521Field.eas is what tools/p521_gen.py writes")
+        assert open(FILE).read() == new, "src/p521/geas/lib/P521Field.eas is not what tools/p521_gen.py writes"
+        print("src/p521/geas/lib/P521Field.eas is what tools/p521_gen.py writes")
         sys.exit()
     open(FILE, "w").write(new)
     print("wrote", FILE)

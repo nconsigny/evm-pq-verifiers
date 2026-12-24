@@ -1,0 +1,86 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA-65 on a packed public key, with kernels: the EVM verifier, in geas (github.com/fjl/geas), for an
+;;; account that stores no key. It is MLDSA65K.eas but for the key. The input is pkey || sig || M: the packed
+;;; key (24,064 bytes: ref/mldsa_pkey.py), a signature and the message. pkey is the 30 polynomials of
+;;; ExpandA(rho), 23 bits a coefficient, then the 6 of t1, 10 bits a coefficient, then tr, where the expanded
+;;; key of MLDSA65K.eas (38,112 bytes) has 32 bits a coefficient and NTT(t1 2^13) for t1. The answer is the word
+;;; 1 if sig is a signature of M (FIPS 204, ML-DSA.Verify, empty context) for the key that pkey packs, and a
+;;; revert with the word 0 if not: for every public key pk, the program on pack(pk) || sig || M answers as
+;;; ML-DSA.Verify does on pk, sig and M. It is exact, and takes no hint.
+;;;
+;;; The program cannot tell whether pkey packs a key: whoever calls it binds pkey to an account, by its hash.
+;;; For any bytes in the place of pkey the answer is defined, and is that of the verification with the matrix
+;;; whose coefficients are the 23-bit fields modulo Q, the t1 and the tr that are read (ref/mldsa_pkey.py's
+;;; `verify_p`): a field of A that is not below Q is not refused, it stands for itself less Q, and
+;;; lib/MLDSAKeyPacked.eas says why the kernels compute so. It is also the answer of MLDSA65K.eas on the expanded
+;;; key that has the same cells. A signature that holds for a packed key can hold for another one (a field of A
+;;; plus Q; a low bit of t1, since tr is read and not computed): the hash that binds the key is of its bytes.
+;;;
+;;; The verification is lib/MLDSAKCore.eas's, with the kernels of MLDSA65K.eas at the same addresses; the reading of
+;;; the key is lib/MLDSAKeyPacked.eas's: for each row, t1 is unpacked and MLDSAForward.eas transforms it (6 more calls
+;;; of that kernel), and the row of A is unpacked, to where the kernel of the rows reads them. If a kernel is not
+;;; deployed, or a call of it runs out of gas, the call of this program fails with no data. About 804,300 gas for a
+;;; message of 32 bytes, the kernels' accounts being cold (MLDSA65K.eas: 603,800). Where calldata has a floor of 64
+;;; gas a byte (research/CLAIMS.md, C5), a transaction that calls this program pays the floor, 1,768,920 for a message
+;;; of 32 bytes (15,000 and 64 for each of the 27,405 bytes of its input), where one that calls MLDSA65K.eas pays
+;;; 2,667,992 (units/mldsa_p_gas.py): what the program executes and the 16 or 4 gas of each byte are 512,700 below the
+;;; floor. This file is the parameters of the set.
+
+#pragma target "cancun"
+
+#include "lib/MLDSAHashKeccak1y.eas"
+#include "lib/MLDSAKCore.eas"
+#include "lib/MLDSAKernelsPorted.eas"
+#include "lib/MLDSAKeyPacked.eas"
+#include "lib/MLDSA65KZ.eas"
+
+#define K = 6          ; the rows of the matrix
+#define L = 5          ; its columns
+#define TAU = 49       ; the coefficients of c that are not zero
+#define BETA = 196     ; TAU times eta
+#define ZBITS = 20     ; GAMMA1 is 2^19
+#define OMEGA = 55     ; the most hints
+#define CT = 48        ; the bytes of c~
+#define W1ROW = 128    ; 128 bytes a row: w1 is below 16, 4 bits a coefficient
+#define PREFIX = 2     ; the bytes of M' before the message: 0, and the length of the context, 0
+#define SQ_BYTES = 136 ; the bytes of a block of SHAKE256's output
+
+;;; The kernels: each at the address that tools/kernels.py computes from its code (src/mldsa/geas/MLDSAForward.hex,
+;;; src/mldsa/geas/MLDSA65Matrix.hex), and checks here.
+
+#define FORWARD = 0xeadb48bccea858725cf85230a6a34ef081e78f5b
+#define MATRIX = 0x716a3aef59dc3cef42d0458caacaf924e87d94ba
+
+;;; The polynomials of z; their transforms and that of c; the rows.
+
+#define %ZPolys {      ; [bad]
+    %ZPoly(0)          ; [bad]
+    %ZPoly(1)          ; [bad]
+    %ZPoly(2)          ; [bad]
+    %ZPoly(3)          ; [bad]
+    %ZPoly(4)          ; [bad]
+}
+
+#define %Forwards {    ; [ok]
+    %Forward(0)        ; [ok]
+    %Forward(1)        ; [ok]
+    %Forward(2)        ; [ok]
+    %Forward(3)        ; [ok]
+    %Forward(4)        ; [ok]
+    %Forward(5)        ; [ok]
+}
+
+#define %Rows {        ; [ok]
+    %Row(0)            ; [ok]
+    %Row(1)            ; [ok]
+    %Row(2)            ; [ok]
+    %Row(3)            ; [ok]
+    %Row(4)            ; [ok]
+    %Row(5)            ; [ok]
+}
+
+    %MLDSAKVerify
+    %MLDSAKRoutines
+    %KeyPackedRoutines
+    %Keccak1Routine
+    %Keccak1Table

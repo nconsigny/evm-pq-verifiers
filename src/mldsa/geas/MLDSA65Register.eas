@@ -1,0 +1,64 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA-65: the registration of a standard public key, on the EVM, in geas (github.com/fjl/geas). The input is pk
+;;; || c: a public key of FIPS 204, 1,952 bytes, and one byte, the number of a chunk, 0 or 1. The program computes
+;;; the chunk c of the expanded key of pk, as MLDSA65Expand.eas does (the same macros: lib/MLDSAExpand.eas,
+;;; lib/MLDSAExpandKey2.eas), creates the contract whose code is the byte 0x00 and that chunk
+;;; (lib/MLDSARegister.eas), and returns its address, 20 bytes. If that contract is there already, it returns the
+;;; same address and creates nothing: anyone can register any key, any number of times.
+;;;
+;;; The answer is 20 bytes or none.
+;;;
+;;;   - 20 bytes: the address a of a contract whose code is 0x00 || chunk, the chunk being the chunk c of
+;;;     ref/mldsa_k2pk.py's `expand` of pk as ref/mldsa_ckey.py cuts it. a is the last 20 bytes of keccak256(0xff ||
+;;;     the address of this program || 32 zero bytes || keccak256(creation code)), the creation code being
+;;;     tools/keyblob.py's for that chunk (tools/keyblob.py: `registered`; ref/mldsa_register.py: `register`).
+;;;   - No bytes, and nothing created: an input that is not 1,953 bytes, or whose last byte is not 0 or 1; or a
+;;;     creation that did not leave that code (too little gas for it).
+;;;
+;;; The call fails, with no answer, if it runs out of gas, if it is made where the state cannot be changed and the
+;;; contract is not there yet, or if the kernel MLDSAForward2.eas is not at the address below.
+;;;
+;;; What this gives. Let R be the address of this program (tools/kernels.py: a function of its code). An account
+;;; that calls R with pk || 0 and with pk || 1, takes each answer only if it is 20 bytes, and keeps the two
+;;; addresses, in that order, then gives them to MLDSA65KC2.eas or MLDSA65JC2.eas before a signature and a message,
+;;; gets ML-DSA.Verify of FIPS 204 for pk, with an empty context (for JC2, given the junctions of the signature),
+;;; trusting no other party, on two conditions: that the code at the address of MLDSAForward2.eas, which this
+;;; program calls, is that kernel (true wherever 0x4e59b44847b379578588920cA78FbF26c0B4956C is the keyless
+;;; deterministic deployer and CREATE2 is EIP-1014's: the program checks only that the call succeeds and returns
+;;; 2,048 bytes), and that this program computes the expansion as FIPS 204 does, which is tested, not proved
+;;; (README.md). The code at those addresses cannot change. The account must keep what R returned to it, in a
+;;; call that it made itself, and nothing else. It must not take an address of a key contract from its caller, from
+;;; an event, or from any other contract than R: those verifiers trust the code at the addresses that they are
+;;; given, and R is the only thing here that knows what that code is.
+;;;
+;;; The two registrations of a key execute about 5,820,100 and 4,729,600 gas, 10,549,700 in all, of which 7,622,800
+;;; are the 38,114 bytes of the two codes at 200 gas a byte and 64,000 the two creations; they must be given about
+;;; 67,000 and 53,900 more than they use, CREATE2 keeping a 64th of the gas aside. Registering a chunk that is
+;;; registered executes about 1,554,000 and 1,290,800. Where a byte of code costs about 1,543 gas, as on Sepolia and
+;;; hegota-devnet-0 on 2026-12-20, the nodes estimate 34,398,270 and 27,763,628 for the two calls
+;;; (research/REGISTRATION.md). This file is the parameters of the set.
+
+#pragma target "cancun"
+
+#include "../../keccak/geas/lib/Keccak4y.eas"
+#include "lib/MLDSAExpand.eas"
+#include "lib/MLDSAExpandKey2.eas"
+#include "lib/MLDSARegister.eas"
+
+#define K = 6          ; the rows of the matrix
+#define L = 5          ; its columns
+#define A_BELOW = Q    ; RejNTTPoly takes a candidate that is below Q
+#define WHOLE = 0      ; a chunk, and nothing else
+
+;;; The kernel: at the address that tools/kernels.py computes from its code (src/mldsa/geas/MLDSAForward2.hex),
+;;; and checks here.
+
+#define FORWARD = 0x378b1a8cb95120513d57b6ebe8a6bea4651b6ef3
+
+    %Expand            ; [size]
+    %Register          ; []
+Refuse:                ; [c]
+    stop               ; [c]
+
+    %ExpandRoutines
+    %KeccakRoutine

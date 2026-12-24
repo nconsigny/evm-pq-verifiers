@@ -358,7 +358,7 @@ def kt4_bound():
 def kernel_multiplication():
     """What section 1 of ARITHMETIC-RESULTS.md says of the kernels' multiplication of a word of four lanes by a
     constant: `mul` by a 64-bit constant, then the high half h of each lane to floor(h q / 2^32) in its low half
-    (`and`, `mulmod` by q 2^192 modulo 2^256 - 1, `and`). Checks that the first twiddle of src/MLDSAForward.hex
+    (`and`, `mulmod` by q 2^192 modulo 2^256 - 1, `and`). Checks that the first twiddle of src/mldsa/geas/MLDSAForward.hex
     is ceil(2^64 w / q) for w = zeta^128; returns the wrong lanes of 80,000, for that kind of constant with the
     kernels' bias (2 in the high half) on lanes below 2^36, the same without the bias, and for Plantard's constant
     w q^-1 mod 2^64 (bias 1) on lanes below 2^40 and 2^42."""
@@ -409,7 +409,7 @@ def ntt_layers(a, least):
 
 
 def forward_words_code():
-    """src/MLDSAForward.hex with each evaluation of a word at its four roots (three times `dup, dup, push, mul, mod,
+    """src/mldsa/geas/MLDSAForward.hex with each evaluation of a word at its four roots (three times `dup, dup, push, mul, mod,
     push, mstore`, then `push, mul, mod, push, mstore`: it takes the word and a copy of q under it) replaced by a
     store of the word at 32 n and a `pop`, and its `return` by one of the 64 words. Not a program of the
     repository: what the first six layers of the ported kernel cost alone, and a check that they act on each lane
@@ -472,7 +472,7 @@ def main(cases):
     print("the kernels' multiplication, in Python, 80,000 lanes each: %d wrong below 2^36 with their constant and bias, %d without the bias; "
           "%d wrong below 2^40 with Plantard's constant, %d below 2^42" % exact)
     static, charged, big = forward_words(max(20, cases // 2))
-    print("the first six layers of src/MLDSAForward.hex alone (its evaluations at the roots replaced by stores): "
+    print("the first six layers of src/mldsa/geas/MLDSAForward.hex alone (its evaluations at the roots replaced by stores): "
           "%d gas of instructions (%d charged), %d mul, %d mulmod, %d mod, %d cases" % (static, charged, big[2], big[9], big[6], max(20, cases // 2)))
 
 

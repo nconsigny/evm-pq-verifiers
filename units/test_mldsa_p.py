@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The ML-DSA verifiers on a packed key (src/MLDSA44KP.eas, MLDSA65KP.eas, MLDSA87KP.eas) against the references.
+"""The ML-DSA verifiers on a packed key (src/mldsa/geas/MLDSA44KP.eas, MLDSA65KP.eas, MLDSA87KP.eas) against the references.
 
     .venv/bin/python units/test_mldsa_p.py [cases for each set, default 300] [seed, default 1]
 
 They are the verifiers on an expanded key (MLDSA*K: units/test_mldsa_k.py) but for the reading of the key
-(src/lib/MLDSAKeyPacked.eas), which is what is tested here:
+(src/mldsa/geas/lib/MLDSAKeyPacked.eas), which is what is tested here:
 
 1. The packing, in Python (ref/mldsa_pkey.py): a packed key is as long as it says; its t1 is the bytes of the
    standard key's, each group of 5 reversed, and its A the same packing at 23 bits, each group of 23 reversed; from
@@ -21,7 +21,7 @@ They are the verifiers on an expanded key (MLDSA*K: units/test_mldsa_k.py) but f
    the cases that make a lane the largest and a difference of lanes the smallest or the largest (every cell
    2^23 - 1, or those of the odd coefficients, or of the even ones, the others 0; every coefficient of the
    transforms of z Q - 1; the products c t 0 or the largest). And the constants of the kernels that the bound of
-   src/lib/MLDSAKeyPacked.eas names are those of their codes.
+   src/mldsa/geas/lib/MLDSAKeyPacked.eas names are those of their codes.
 5. Every vector of the K verifiers whose key has a packed form (vectors/MLDSA*K.json: all but two), its key
    packed, and every vector of the verifiers on a standard key (vectors/MLDSA*.json) whose key is whole, its key
    packed: the answer must be the vector's.

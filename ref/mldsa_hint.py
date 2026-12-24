@@ -1,5 +1,5 @@
-"""The hint of src/MLDSA44H.eas, MLDSA65H.eas and MLDSA87H.eas, and what those programs answer; and the same for
-src/MLDSA44H2.eas, MLDSA65H2.eas and MLDSA87H2.eas, whose kernels and key are others.
+"""The hint of src/mldsa/geas/MLDSA44H.eas, MLDSA65H.eas and MLDSA87H.eas, and what those programs answer; and the same for
+src/mldsa/geas/MLDSA44H2.eas, MLDSA65H2.eas and MLDSA87H2.eas, whose kernels and key are others.
 
 The input of a hinted verifier is xpk || sig || hint || msg: the expanded key and the signature of the verifiers
 with kernels (ref/mldsa_kpk.py; ref/mldsa_k2pk.py for a program whose name ends with 2: `kernels2`), then
@@ -181,8 +181,8 @@ def hint_of_key(name, pk, sig, msg, prefix=b"\x00\x00"):
 
 
 def verify_h(name, data, prefix=b"\x00\x00", block=136):
-    """What src/MLDSA*H.eas answers for the input `data`, when the kernels are there and every cell of the key is
-    below Q; and what src/MLDSA*H2.eas answers, whatever the key is. `block` is the bytes of a block that
+    """What src/mldsa/geas/MLDSA*H.eas answers for the input `data`, when the kernels are there and every cell of the key is
+    below Q; and what src/mldsa/geas/MLDSA*H2.eas answers, whatever the key is. `block` is the bytes of a block that
     SampleInBall reads (136; a test reads fewer)."""
     cut = parts(name, data)
     if cut is None:

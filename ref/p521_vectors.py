@@ -1,4 +1,4 @@
-"""Writes vectors/P521.json, the vectors of src/P521.eas: pk = Qx || Qy, sig = r || s, msg = the SHA-512 digest.
+"""Writes vectors/P521.json, the vectors of src/p521/geas/P521.eas: pk = Qx || Qy, sig = r || s, msg = the SHA-512 digest.
 
     .venv/bin/python ref/p521_vectors.py
 

@@ -1,11 +1,12 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The permutation of src/lib/Keccak4y.eas, the 24 rounds one after the other, run alone: units/Keccak4yUnit.eas
-;;; says how. The region is 64 bytes, KECCAK_A, 64 bytes, KECCAK_B, 64 bytes. The code is 42,055 bytes, above the
-;;; limit that tools/pq.py holds a program to: units/test_keccak4y.py assembles it, and no .hex is kept.
+;;; The permutation of src/keccak/geas/lib/Keccak4y.eas, the 24 rounds one after the other, run alone:
+;;; units/Keccak4yUnit.eas says how. The region is 64 bytes, KECCAK_A, 64 bytes, KECCAK_B, 64 bytes. The code is
+;;; 42,055 bytes, above the limit that tools/pq.py holds a program to: units/test_keccak4y.py assembles it, and no
+;;; .hex is kept.
 
 #pragma target "cancun"
 
-#include "../src/lib/Keccak4y.eas"
+#include "../src/keccak/geas/lib/Keccak4y.eas"
 #include "Keccak4yUnit.eas"
 
 #define REGION = 0x200

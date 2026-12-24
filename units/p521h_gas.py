@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The gas of src/P521H.eas, the hinted verifier of ECDSA P-521, on random signatures, and where it goes.
+"""The gas of src/p521/geas/P521H.eas, the hinted verifier of ECDSA P-521, on random signatures, and where it goes.
 
 For each of the signatures (random keys, digests and nonces; ref/p521.py signs, ref/p521h.py makes the hints):
 
@@ -11,7 +11,7 @@ For each of the signatures (random keys, digests and nonces; ref/p521.py signs, 
   - what a transaction pays where the rule measured on Sepolia and hegota-devnet-0 holds (README, "What a
     transaction pays"): 15,000 + max(16 per non-zero byte + 4 per zero byte + execution, 64 per byte of calldata),
     with tail 0, with the tail that makes it least (every tail from 0 to 272 is tried by steps of 8, then every
-    tail around the best), with tail 65535 (no slope but those of the tables), and for src/P521.eas, which takes
+    tail around the best), with tail 65535 (no slope but those of the tables), and for src/p521/geas/P521.eas, which takes
     the same signature without hints.
 
     python3 units/p521h_gas.py [signatures] [seed]          (20 signatures if no number is given)
@@ -36,8 +36,8 @@ import pq
 import p521 as c
 import p521h as h
 
-PLACED = [("P521HParts", "src/P521H.eas"), ("P521Mixed", "src/lib/P521Field.eas"), ("P521Core", "src/lib/P521Field.eas"),
-          ("P521Zero", "src/lib/P521Field.eas"), ("P521HRoutines", "src/lib/P521HField.eas")]
+PLACED = [("P521HParts", "src/p521/geas/P521H.eas"), ("P521Mixed", "src/p521/geas/lib/P521Field.eas"), ("P521Core", "src/p521/geas/lib/P521Field.eas"),
+          ("P521Zero", "src/p521/geas/lib/P521Field.eas"), ("P521HRoutines", "src/p521/geas/lib/P521HField.eas")]
 TABLES = 2 * 64 * 140                   # the two tables are the end of the code
 
 
@@ -64,7 +64,7 @@ def pays(data, execution):
 def labels():
     """The labels of the code in its order: those of the program, then those of the macros that it places."""
     text = {path: open(os.path.join(ROOT, path)).read() for path in set(path for name, path in PLACED)}
-    program = text["src/P521H.eas"]
+    program = text["src/p521/geas/P521H.eas"]
     body = lambda source, macro: re.search(r"^#define %" + macro + r" \{[^\n]*\n(.*?)^\}", source, re.M | re.S).group(1)
     parts = [program[program.index("\n}\n", program.index("#define %P521HParts")):]] + [body(text[path], name) for name, path in PLACED]
     return ["start"] + [name for part in parts for name in re.findall(r"^([A-Za-z]\w*):", part, re.M)]
@@ -183,7 +183,7 @@ def main():
         profiles = pool.map(profiled, seeds)
         plains = dict((seed, rest) for seed, *rest in pool.map(plain, seeds))
     three = lambda values: "mean %s, %s to %s" % ("{:,.0f}".format(statistics.mean(values)), "{:,}".format(min(values)), "{:,}".format(max(values)))
-    print("src/P521H.eas: %s bytes of code; %d random signatures" % ("{:,}".format(len(code) // 2), count))
+    print("src/p521/geas/P521H.eas: %s bytes of code; %d random signatures" % ("{:,}".format(len(code) // 2), count))
     zero = [by[seed][0] for seed in seeds]
     print("\nevery slope given (tail 0): the input is %s bytes" % three([size for size, zeros, gas in zero]))
     print("  execution: %s gas" % three([gas for size, zeros, gas in zero]))
@@ -204,7 +204,7 @@ def main():
                                                               "{:,.0f}".format(statistics.mean(v[2] for v in values))))
     tails = [min((t for t in by[seed] if t <= 272), key=lambda t: tx(*by[seed][t])) for seed in seeds]
     print("  the best tail is %s" % three(tails))
-    print("  %-14s %s gas (input 328 bytes, execution %s)" % ("src/P521.eas", three([plains[seed][0] for seed in seeds]), "{:,.0f}".format(statistics.mean(plains[seed][1] for seed in seeds))))
+    print("  %-14s %s gas (input 328 bytes, execution %s)" % ("src/p521/geas/P521.eas", three([plains[seed][0] for seed in seeds]), "{:,.0f}".format(statistics.mean(plains[seed][1] for seed in seeds))))
 
 
 if __name__ == "__main__":

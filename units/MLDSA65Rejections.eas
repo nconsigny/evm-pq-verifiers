@@ -1,17 +1,17 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; ML-DSA-65 with another matrix, for the tests: src/MLDSA65.eas, but RejNTTPoly takes a candidate only if it is
-;;; below 2^22. Half of the candidates are then rejected, and a stream is about ten blocks, not five: this runs
-;;; the sampling one candidate at a time, and past the fifth block, and has the key absorbed before the first
-;;; streams end, on keys and signatures made with the same change (ref/mldsa_vectors.py).
+;;; ML-DSA-65 with another matrix, for the tests: src/mldsa/geas/MLDSA65.eas, but RejNTTPoly takes a candidate only if
+;;; it is below 2^22. Half of the candidates are then rejected, and a stream is about ten blocks, not five: this runs
+;;; the sampling one candidate at a time, and past the fifth block, and has the key absorbed before the first streams
+;;; end, on keys and signatures made with the same change (ref/mldsa_vectors.py).
 ;;;
-;;; The input is pk || sig || M, as that of src/MLDSA65.eas: a public key of 1952 bytes, a signature of 3309
-;;; bytes, and the message. The output is the word 1 if sig is a signature of M for pk in that scheme, a revert
-;;; with the word 0 if not.
+;;; The input is pk || sig || M, as that of src/mldsa/geas/MLDSA65.eas: a public key of 1952 bytes, a signature
+;;; of 3309 bytes, and the message. The output is the word 1 if sig is a signature of M for pk in that scheme, a
+;;; revert with the word 0 if not.
 
 #pragma target "cancun"
 
-#include "../src/lib/Keccak4x.eas"
-#include "../src/lib/MLDSACore.eas"
+#include "../src/keccak/geas/lib/Keccak4x.eas"
+#include "../src/mldsa/geas/lib/MLDSACore.eas"
 
 #define K = 6                          ; the rows of the matrix
 #define L = 5                          ; its columns

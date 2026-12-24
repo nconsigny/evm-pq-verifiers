@@ -1,4 +1,4 @@
-"""The routines of src/lib/Keccak1y.eas against ref/keccak.py, each run alone by a program of units/ (Keccak1y:
+"""The routines of src/keccak/geas/lib/Keccak1y.eas against ref/keccak.py, each run alone by a program of units/ (Keccak1y:
 the round placed twice; Keccak1yCompact: once; Keccak1yUnrolled: the 24 rounds; Keccak1yLow and
 Keccak1yLowUnrolled: the first and the last with the state at 88 of memory).
 
@@ -10,7 +10,7 @@ The answer must be the state after n permutations, each lane alone in its word, 
 routine's unchanged. The gas of a run does not depend on the state: the routine has one path.
 
 And first, without running anything: the routine of units/Keccak1yLowUnrolled.hex, the 24 rounds with the state
-at 88, is the code of src/KeccakF2.hex instruction for instruction, the helper of pq-ratchets PR #943 whose
+at 88, is the code of src/keccak/geas/KeccakF2.hex instruction for instruction, the helper of pq-ratchets PR #943 whose
 bytes that pull request's record has proofs of, but for what `same_as_helper` lists: the lanes read in memory,
 the word of the lane 19 written to zero, the numbers pushed, the jump back. (At 88 the routine's memory starts
 at 0, as the helper's: the addresses are the same numbers.) The two loops are the same parts of the source,
@@ -60,7 +60,7 @@ def same_as_helper():
       - a lane is read by `mload` at 88 more than where the helper reads it by `calldataload`;
       - after the 25 loads of the lanes, three instructions write the word of the lane 19 (at 88 + 608) to zero;
       - it ends with `jump` where the helper pushes 800 and 88 and returns."""
-    helper = instructions(bytes.fromhex(open(os.path.join(ROOT, "src", "KeccakF2.hex")).read().strip()), True)
+    helper = instructions(bytes.fromhex(open(os.path.join(ROOT, "src", "keccak", "geas", "KeccakF2.hex")).read().strip()), True)
     unit = bytes.fromhex(open(os.path.join(ROOT, "units", "Keccak1yLowUnrolled.hex")).read().strip())
     whole = instructions(unit, False)
     routine = whole[whole.index(0xf3) + 1:]         # after the `return` of the program around it

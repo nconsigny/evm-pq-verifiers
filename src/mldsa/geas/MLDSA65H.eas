@@ -1,0 +1,83 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA-65 on an expanded public key, with kernels and a hint: the EVM verifier, in geas
+;;; (github.com/fjl/geas). The input is xpk || sig || hint || M: the expanded key (38,112 bytes:
+;;; ref/mldsa_kpk.py, the key of ZKNoxHQ/ETHDILITHIUM's verifier), a signature, a hint of exactly 352 bytes that
+;;; anyone computes from the three others (ref/mldsa_hint.py), and the message. The answer is the word 1, or a
+;;; revert with the word 0. It is 1 if sig is a signature of M (FIPS 204, ML-DSA.Verify, empty context) for the
+;;; key that xpk is the expansion of and the hint is the one that ref/mldsa_hint.py computes. It is 0 otherwise,
+;;; unless a state of Keccak-f is found that is not the one SHAKE256 reaches and has its two fingerprints:
+;;; lib/MLDSAHCore.eas says what is assumed, which FIPS 204's verification does not need. So this is not the
+;;; function ML-DSA.Verify, and its answer is not a function of the key, the message and the signature alone:
+;;; who calls it computes the hint.
+;;;
+;;; The verification is that of MLDSA65K.eas (lib/MLDSAKCore.eas), with the same two kernels at the same addresses,
+;;; MLDSAForward.eas and MLDSA65Matrix.eas; its hashing is lib/MLDSAHCore.eas's: one permutation of four states where
+;;; MLDSA65K.eas has nine of one. If a kernel is not deployed, or a call of it runs out of gas, the call of this
+;;; program fails with no data. About 467,100 gas for a message of 32 bytes, the kernels' accounts being cold
+;;; (MLDSA65K.eas: 603,800), and the 5,600 of the hint's calldata. This file is the parameters of the set.
+
+#pragma target "cancun"
+
+#include "../../keccak/geas/lib/Keccak4x.eas"
+#include "lib/MLDSAKCore.eas"
+#include "lib/MLDSAKernelsPorted.eas"
+#include "lib/MLDSAKeyCalldata.eas"
+#include "lib/MLDSAHCore.eas"
+#include "lib/MLDSA65KZ.eas"
+
+#define K = 6          ; the rows of the matrix
+#define L = 5          ; its columns
+#define TAU = 49       ; the coefficients of c that are not zero
+#define BETA = 196     ; TAU times eta
+#define ZBITS = 20     ; GAMMA1 is 2^19
+#define OMEGA = 55     ; the most hints
+#define CT = 48        ; the bytes of c~
+#define W1ROW = 128    ; 128 bytes a row: w1 is below 16, 4 bits a coefficient
+#define PREFIX = 2     ; the bytes of M' before the message: 0, and the length of the context, 0
+#define SQ_BYTES = 136 ; the bytes of a block of SHAKE256's output
+
+;;; The kernels: each at the address that tools/kernels.py computes from its code (src/mldsa/geas/MLDSAForward.hex,
+;;; src/mldsa/geas/MLDSA65Matrix.hex), and checks here.
+
+#define FORWARD = 0xeadb48bccea858725cf85230a6a34ef081e78f5b
+#define MATRIX = 0x716a3aef59dc3cef42d0458caacaf924e87d94ba
+
+;;; The polynomials of z; their transforms and that of c; the rows.
+
+#define %ZPolys {      ; [bad]
+    %ZPoly(0)          ; [bad]
+    %ZPoly(1)          ; [bad]
+    %ZPoly(2)          ; [bad]
+    %ZPoly(3)          ; [bad]
+    %ZPoly(4)          ; [bad]
+}
+
+#define %Forwards {    ; [ok]
+    %Forward(0)        ; [ok]
+    %Forward(1)        ; [ok]
+    %Forward(2)        ; [ok]
+    %Forward(3)        ; [ok]
+    %Forward(4)        ; [ok]
+    %Forward(5)        ; [ok]
+}
+
+#define %Rows {        ; [ok]
+    %Row(0)            ; [ok]
+    %Row(1)            ; [ok]
+    %Row(2)            ; [ok]
+    %Row(3)            ; [ok]
+    %Row(4)            ; [ok]
+    %Row(5)            ; [ok]
+}
+
+;;; The words of the signature that c~ is in: two, of which the second has 16 bytes of it.
+
+#define %CtLanes {     ; [..]
+    %CtWord(0)         ; [..]
+    %CtWord(32)        ; [..]
+}
+
+    %MLDSAHVerify
+    %MLDSAHRoutines
+    %KeccakRoutine
+    %KeccakTable

@@ -1,4 +1,4 @@
-"""src/P521H.eas, the hinted verifier of ECDSA P-521, and its parts, against ref/p521h.py and ref/p521.py.
+"""src/p521/geas/P521H.eas, the hinted verifier of ECDSA P-521, and its parts, against ref/p521h.py and ref/p521.py.
 
     python3 units/test_p521h.py [inputs of the fuzz] [seed]
 
@@ -10,12 +10,12 @@
      input changed (a bit of the hints, of a slope, of the signature; the input cut or made longer; slopes
      exchanged, taken away, added, replaced by the same number plus p; the tail, the flags, y): on every input,
      valid or not, the program's answer must be `run`'s;
-  c  the routines of src/lib/P521HField.eas alone (units/P521HField.eas), on points and on elements whose limbs are
+  c  the routines of src/p521/geas/lib/P521HField.eas alone (units/P521HField.eas), on points and on elements whose limbs are
      at the bounds that the routines are written for, with slopes that are the largest numbers of 66 bytes for
      their value modulo p and slopes of 66 bytes 0xff; slopes that are wrong by what makes the number tested 1, -1,
      a power of two or one limb, each of which must be refused; the points of the same x, found by the exact test
      behind the test of the limbs 0, with elements written in two ways; the loads of the tables; and the routines
-     Double and AddMixed of src/lib/P521Field.eas on a y that is an opposite taken limb by limb;
+     Double and AddMixed of src/p521/geas/lib/P521Field.eas on a y that is an opposite taken limb by limb;
   d  the recoding alone (units/P521HRecode.eas) against ref/p521h.py's `wnaf`, on random and extreme scalars;
   e  the table of the multiples of 2^261 G, computed again, and the constants of the program;
   f  the two equalities of integers alone (units/P521HEqual.eas): they hold for the numbers that `hints` makes, and
@@ -40,6 +40,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "ref")]
 import pq
+import layout
 import p521 as c
 import p521h as h
 
@@ -612,7 +613,7 @@ def test_loads(rng):
 
 
 def test_library(cases, rng):
-    """Double and AddMixed of src/lib/P521Field.eas on a point (x, y, 1) whose y is 2 p - y limb by limb, as the
+    """Double and AddMixed of src/p521/geas/lib/P521Field.eas on a point (x, y, 1) whose y is 2 p - y limb by limb, as the
     tables of this program have the opposite of a point; and on limbs at those bounds."""
     one = [1, 0, 0, 0, 0]
     affine = lambda got: (lambda zi: (value(got["RX"]) * zi * zi % P, value(got["RY"]) * zi**3 % P))(pow(value(got["RZ"]), -1, P))
@@ -703,8 +704,8 @@ def test_recode(cases, rng):
 # e: the constants
 
 def test_constants():
-    field = open(os.path.join(ROOT, "src", "lib", "P521HField.eas")).read()
-    program = open(os.path.join(ROOT, "src", "P521H.eas")).read()
+    field = open(os.path.join(ROOT, layout.geas_lib("P521HField") + ".eas")).read()
+    program = open(os.path.join(ROOT, layout.geas("P521H") + ".eas")).read()
     table = re.search(r"#define %P521HTable \{\n((?:#bytes .*\n)+)\}", field).group(1).splitlines()
     assert len(table) == 64 and table[0].startswith("#bytes G2Table: 0x")
     base = c.mul(1 << h.SPLIT, G)
@@ -848,17 +849,17 @@ def mutant_codes(name):
     import p521h_gen as gen
     gen.MUTANT = name
     try:
-        texts = {"src/lib/P521HField.eas": gen.lib_text(), "src/P521H.eas": gen.program_file(), "units/P521HField.eas": gen.unit_field_text(),
+        texts = {"src/p521/geas/lib/P521HField.eas": gen.lib_text(), "src/p521/geas/P521H.eas": gen.program_file(), "units/P521HField.eas": gen.unit_field_text(),
                  "units/P521HEqual.eas": gen.unit_equal_text()}
     finally:
         gen.MUTANT = None
-    texts["src/lib/P521Field.eas"] = open(os.path.join(ROOT, "src", "lib", "P521Field.eas")).read()
+    texts["src/p521/geas/lib/P521Field.eas"] = open(os.path.join(ROOT, layout.geas_lib("P521Field") + ".eas")).read()
     codes = {}
     with tempfile.TemporaryDirectory() as tmp:
         for path, text in texts.items():
             os.makedirs(os.path.dirname(os.path.join(tmp, path)), exist_ok=True)
             open(os.path.join(tmp, path), "w").write(text)
-        for path, key in (("src/P521H.eas", "P521H"), ("units/P521HField.eas", "units/P521HField"), ("units/P521HEqual.eas", "units/P521HEqual")):
+        for path, key in (("src/p521/geas/P521H.eas", "P521H"), ("units/P521HField.eas", "units/P521HField"), ("units/P521HEqual.eas", "units/P521HEqual")):
             run = subprocess.run([pq.GEAS, "-a", "-no-stackcheck", path], capture_output=True, text=True, cwd=tmp)
             assert run.returncode == 0, run.stderr[:500]
             codes[key] = run.stdout.strip()

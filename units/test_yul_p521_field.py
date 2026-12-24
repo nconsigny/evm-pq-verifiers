@@ -1,4 +1,4 @@
-"""The routines of yul/lib/P521Field.yul against those of src/lib/P521Field.eas, run alone (yul/units/P521Field.yul and
+"""The routines of src/p521/yul/lib/P521Field.yul against those of src/p521/geas/lib/P521Field.eas, run alone (units/yul/P521Field.yul and
 units/P521Field.eas) on the inputs of units/test_p521_field.py: random points with loose limbs, the special cases of the
 additions, elements at the bounds of their limbs. The outputs must be equal byte for byte where they mean something
 (the word 0 of IsZero, INF, the point RX RY RZ, RES, and the inputs RX2 .. RZZZ2), and they are checked against
@@ -103,10 +103,10 @@ def cases(count):
 
 def check_table():
     import re
-    field = open(os.path.join(ROOT, 'src/lib/P521Field.eas')).read()
+    field = open(os.path.join(ROOT, 'src/p521/geas/lib/P521Field.eas')).read()
     rows = re.search(r"#define %P521Table \{\n((?:#bytes .*\n)+)\}", field).group(1).splitlines()
     geas = ''.join(r.split('0x')[1] for r in rows)
-    ours = re.search(r'data "GTable" hex"([0-9a-f]+)"', open(os.path.join(ROOT, 'yul/lib/P521Table.data.yul')).read()).group(1)
+    ours = re.search(r'data "GTable" hex"([0-9a-f]+)"', open(os.path.join(ROOT, 'src/p521/yul/lib/P521Table.data.yul')).read()).group(1)
     assert geas == ours, 'the table of G differs'
 
 

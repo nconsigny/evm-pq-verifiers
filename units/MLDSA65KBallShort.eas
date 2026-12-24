@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; SampleInBall of src/MLDSA65K.eas from a state that is given (%BallFast and BallSlow of lib/MLDSAKCore.eas),
+;;; SampleInBall of src/mldsa/geas/MLDSA65K.eas from a state that is given (%BallFast and BallSlow of lib/MLDSAKCore.eas),
 ;;; alone. The input is the 25 lanes of a state, a word each: it is taken for the state that SHAKE256 has after
 ;;; it absorbed c~ and permuted, so that the first block can be any bytes: those that the batches read past,
 ;;; those that have a byte at its bound above one that is refused. The output is c, 64 words. The 64 bytes where
@@ -10,11 +10,11 @@
 
 #pragma target "cancun"
 
-#include "../src/lib/MLDSAHashKeccak1y.eas"
-#include "../src/lib/MLDSAKCore.eas"
-#include "../src/lib/MLDSAKernelsPorted.eas"
-#include "../src/lib/MLDSAKeyCalldata.eas"
-#include "../src/lib/MLDSA65KZ.eas"
+#include "../src/mldsa/geas/lib/MLDSAHashKeccak1y.eas"
+#include "../src/mldsa/geas/lib/MLDSAKCore.eas"
+#include "../src/mldsa/geas/lib/MLDSAKernelsPorted.eas"
+#include "../src/mldsa/geas/lib/MLDSAKeyCalldata.eas"
+#include "../src/mldsa/geas/lib/MLDSA65KZ.eas"
 
 #define K = 6          ; the rows of the matrix
 #define L = 5          ; its columns

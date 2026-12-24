@@ -15,4 +15,4 @@ KT8    1983 gas of instructions (2379 charged with memory),  0 mul,  0 mulmod,  
 KT9      90 gas of instructions (93 charged with memory),  3 mul,  0 mulmod,  0 mod, 400 cases
 the multiplication of KT4, in Python, 300,000 lanes at each bound: 0, 0, 127, 82802 wrong below 2^25, 2^26, 2^27, 2^28
 the kernels' multiplication, in Python, 80,000 lanes each: 0 wrong below 2^36 with their constant and bias, 1515 without the bias; 0 wrong below 2^40 with Plantard's constant, 30885 below 2^42
-the first six layers of src/MLDSAForward.hex alone (its evaluations at the roots replaced by stores): 10882 gas of instructions (11082 charged), 184 mul, 152 mulmod, 0 mod, 200 cases
+the first six layers of src/mldsa/geas/MLDSAForward.hex alone (its evaluations at the roots replaced by stores): 10882 gas of instructions (11082 charged), 184 mul, 152 mulmod, 0 mod, 200 cases

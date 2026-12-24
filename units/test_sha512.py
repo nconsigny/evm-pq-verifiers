@@ -1,4 +1,4 @@
-"""The routine of src/lib/Sha512.eas against a plain compression function, which is checked against hashlib:
+"""The routine of src/slhdsa/geas/lib/Sha512.eas against a plain compression function, which is checked against hashlib:
 on random hash values and blocks, on edge ones, and on whole messages padded here."""
 import hashlib, os, random, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; %ExpandSix of src/lib/MLDSAExpandKey2.eas alone: the input is 2,048 bytes, 64 words of four lanes, the word
+;;; %ExpandSix of src/mldsa/geas/lib/MLDSAExpandKey2.eas alone: the input is 2,048 bytes, 64 words of four lanes, the word
 ;;; at 2016 - 32 n having the coefficients 4 n to 4 n + 3 of a polynomial in the NTT domain, the first in its low
 ;;; lane; the output is the 32 words that the key of ref/mldsa_k2pk.py has for that polynomial.
 ;;; units/test_mldsa_expand.py compares it with ref/mldsa_k2pk.py on lanes up to 2^23 - 1, which is more than a
@@ -7,9 +7,9 @@
 
 #pragma target "cancun"
 
-#include "../src/lib/Keccak4y.eas"
-#include "../src/lib/MLDSAExpand.eas"
-#include "../src/lib/MLDSAExpandKey2.eas"
+#include "../src/keccak/geas/lib/Keccak4y.eas"
+#include "../src/mldsa/geas/lib/MLDSAExpand.eas"
+#include "../src/mldsa/geas/lib/MLDSAExpandKey2.eas"
 
     push 2048          ; [2048]
     push 0             ; [0, 2048]

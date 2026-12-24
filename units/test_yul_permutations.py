@@ -1,4 +1,4 @@
-"""The permutations of yul/lib at other addresses than those of yul/units: each is a function of the places that the
+"""The permutations of src/keccak/yul/lib at other addresses than those of units/yul: each is a function of the places that the
 program gives it (KECCAK_A, KECCAK_B, the table of its constants), and must not have kept one of the unit's. Each is
 compiled at several places and run on random states, with other bytes in the rest of the memory, against ref/keccak.py.
 
@@ -21,7 +21,7 @@ def program(name, places):
     table, size, second, _, _ = PROGRAMS[name]
     a, b, rc = places
     settings = yul.source("units/" + name)[1]
-    lib = lambda f: open(os.path.join(ROOT, "yul", "lib", f)).read()
+    lib = lambda f: open(os.path.join(ROOT, "src", "keccak", "yul", "lib", f)).read()
     text = 'object "T" { code { } object "T_deployed" { code {\n'
     text += "function KECCAK_A() -> a { a := %d }\nfunction %s() -> a { a := %d }\n" % (a, table, rc)
     text += "function KECCAK_B() -> a { a := %d }\n" % b if second else ""

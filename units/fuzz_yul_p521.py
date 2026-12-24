@@ -1,4 +1,4 @@
-"""yul/P521.hex against src/P521.hex (geas) on the inputs of units/fuzz_p521.py: signatures and what is made of one by
+"""src/p521/yul/P521.hex against src/p521/geas/P521.hex (geas) on the inputs of units/fuzz_p521.py: signatures and what is made of one by
 changing it (a bit, a number, the key, the size), random bytes of any size (empty and short ones), and inputs made
 for the special cases of the additions (keys k G for small k, scalars with few bits, u2 Q near u1 G). Both answers
 must be equal, byte for byte (and the run must not fail), and equal to what ref/p521.py says.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The ML-DSA verifiers with junctions against the references: for each set, src/MLDSA44J2.eas (the key in the
-input) and src/MLDSA44JC2.eas (the key in the code of contracts).
+"""The ML-DSA verifiers with junctions against the references: for each set, src/mldsa/geas/MLDSA44J2.eas (the key in the
+input) and src/mldsa/geas/MLDSA44JC2.eas (the key in the code of contracts).
 
     .venv/bin/python units/test_mldsa_j.py [cases for each set and worker, default 300] [seed, default 1]
 
@@ -54,6 +54,7 @@ import mldsa_k2pk
 import mldsa_kpk
 import mldsa_vectors as v
 import pq
+import layout
 import test_mldsa_2 as t2
 import test_mldsa_c as tc
 from mldsa import Q
@@ -92,7 +93,7 @@ def named():
             for constant, kernel in kernels.KERNELS[name + kind].items():
                 assert kernels.named(name + kind, constant) == "0x" + kernels.address(kernel).hex(), name + kind + " names another " + constant
             # nothing of the hinted verifiers: no file of theirs is included, and no instruction is KECCAK256
-            seen, todo = set(), [os.path.join(ROOT, "src", name + kind + ".eas")]
+            seen, todo = set(), [os.path.join(ROOT, layout.geas(name + kind) + ".eas")]
             while todo:
                 path = os.path.normpath(todo.pop())
                 if path not in seen:

@@ -1,4 +1,4 @@
-"""Where the gas of the ported kernels is: src/MLDSAForward.hex and src/MLDSA44Matrix.hex (65, 87), by stage.
+"""Where the gas of the ported kernels is: src/mldsa/geas/MLDSAForward.hex and src/mldsa/geas/MLDSA44Matrix.hex (65, 87), by stage.
 
     python3 research/arith/split.py
 

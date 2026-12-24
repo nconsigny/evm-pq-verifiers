@@ -1,16 +1,16 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; src/MLDSA87K2.eas with mu given (%MLDSAKVerifyMu of lib/MLDSAKCore.eas): the input is xpk || sig || mu, 64
+;;; src/mldsa/geas/MLDSA87K2.eas with mu given (%MLDSAKVerifyMu of lib/MLDSAKCore.eas): the input is xpk || sig || mu, 64
 ;;; bytes that are H(tr || M', 64) as whoever calls computed it, and the unit is Algorithm 8 of FIPS 204 from
 ;;; its line 8 on; an input of another length is answered 0. For the tests: NIST's ACVP cases that give mu
 ;;; (units/test_mldsa_acvp.py).
 
 #pragma target "cancun"
 
-#include "../src/lib/MLDSAHashKeccak1y.eas"
-#include "../src/lib/MLDSAKCore.eas"
-#include "../src/lib/MLDSAKernels2.eas"
-#include "../src/lib/MLDSAKeyCalldata.eas"
-#include "../src/lib/MLDSA87KZ.eas"
+#include "../src/mldsa/geas/lib/MLDSAHashKeccak1y.eas"
+#include "../src/mldsa/geas/lib/MLDSAKCore.eas"
+#include "../src/mldsa/geas/lib/MLDSAKernels2.eas"
+#include "../src/mldsa/geas/lib/MLDSAKeyCalldata.eas"
+#include "../src/mldsa/geas/lib/MLDSA87KZ.eas"
 
 #define K = 8          ; the rows of the matrix
 #define L = 7          ; its columns
@@ -22,8 +22,8 @@
 #define W1ROW = 128    ; 128 bytes a row: w1 is below 16, 4 bits a coefficient
 #define SQ_BYTES = 136 ; the bytes of a block of SHAKE256's output
 
-;;; The kernels: each at the address that tools/kernels.py computes from its code (src/MLDSAForward2.hex,
-;;; src/MLDSA87Matrix3.hex), and checks here.
+;;; The kernels: each at the address that tools/kernels.py computes from its code (src/mldsa/geas/MLDSAForward2.hex,
+;;; src/mldsa/geas/MLDSA87Matrix3.hex), and checks here.
 
 #define FORWARD = 0x378b1a8cb95120513d57b6ebe8a6bea4651b6ef3
 #define MATRIX = 0x8ae255f80e2b5047dbb2c189d318247b96da3f47

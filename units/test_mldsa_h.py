@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The hinted ML-DSA verifiers (src/MLDSA44H.eas, MLDSA65H.eas, MLDSA87H.eas) against the references.
+"""The hinted ML-DSA verifiers (src/mldsa/geas/MLDSA44H.eas, MLDSA65H.eas, MLDSA87H.eas) against the references.
 
     .venv/bin/python units/test_mldsa_h.py [cases for each set, default 300] [seed, default 1]
 

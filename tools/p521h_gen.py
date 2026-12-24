@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the sources of the hinted verifier of ECDSA P-521: src/lib/P521HField.eas, src/P521H.eas and the two
+"""Writes the sources of the hinted verifier of ECDSA P-521: src/p521/geas/lib/P521HField.eas, src/p521/geas/P521H.eas and the two
 programs that run their parts alone, units/P521HField.eas and units/P521HRecode.eas.
 
     python3 tools/p521h_gen.py            writes the four files, formats them with geas and assembles them
@@ -550,7 +550,7 @@ def limbs(v):
 
 
 def table_of(base):
-    """The multiples (2 i + 1) base, i = 0 to 63, as src/lib/P521Field.eas has those of G: 140 bytes each, the
+    """The multiples (2 i + 1) base, i = 0 to 63, as src/p521/geas/lib/P521Field.eas has those of G: 140 bytes each, the
     five limbs of x then the five of y, a limb in 14 bytes."""
     rows = []
     for i in range(64):
@@ -560,11 +560,11 @@ def table_of(base):
 
 
 LIB_HEAD = """;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; NIST P-521 on the EVM, in geas: the points (x, y) of the curve y^2 = x^3 - 3 x + b, added and doubled with a
-;;; slope that the caller gives and that is tested, for src/P521H.eas. This file is written by tools/p521h_gen.py,
+;;; NIST P-521 on the EVM, in geas: the points (x, y) of the curve y^2 = x^3 - 3 x + b, added and doubled with a slope
+;;; that the caller gives and that is tested, for src/p521/geas/P521H.eas. This file is written by tools/p521h_gen.py,
 ;;; with its stack comments, and is not edited by hand. It emits no code where it is included: it defines constants
-;;; and two macros that a program places after those of src/lib/P521Field.eas, whose field, memory and routine
-;;; IsZero these use,
+;;; and two macros that a program places after those of src/p521/geas/lib/P521Field.eas, whose field, memory and
+;;; routine IsZero these use,
 ;;;
 ;;;     %%P521HRoutines   the routines ADouble, APlus (and AAdd in it), ADoubleAdd, LoadG0, LoadG1 and LoadQ
 ;;;     %%P521HTable      the odd multiples of 2^261 G, as data: after %%P521Table, the code that runs before both
@@ -575,12 +575,12 @@ LIB_HEAD = """;;; SPDX-License-Identifier: MIT OR Apache-2.0
 ;;; it read: [ptr]. A slope is 66 bytes, any integer below 2^528: it is used modulo p. A slope that does not pass
 ;;; its test makes the routine jump to Reject, a label of the program, with whatever is on the stack.
 ;;;
-;;; The arithmetic. An element is five limbs of 105 bits, low first, as in src/lib/P521Field.eas, and a product is
-;;; 25 products of limbs in 5 columns, those of limbs i and j with i + j = k + 5 counting 16 times in column k.
-;;; Here a limb and a column are integers in two's complement: a difference is taken as it is, with no multiple of
-;;; p added limb by limb, and a column may be below zero. A chain of carries keeps the low 105 bits of a column
-;;; (AND) and adds the rest (SAR, the quotient by 2^105 rounded down) to the next one; the last column keeps 101
-;;; bits, and its carry c, which counts 2^521, is c modulo p and goes to the limb 0. For c not to be below zero,
+;;; The arithmetic. An element is five limbs of 105 bits, low first, as in src/p521/geas/lib/P521Field.eas, and a
+;;; product is 25 products of limbs in 5 columns, those of limbs i and j with i + j = k + 5 counting 16 times in
+;;; column k. Here a limb and a column are integers in two's complement: a difference is taken as it is, with no
+;;; multiple of p added limb by limb, and a column may be below zero. A chain of carries keeps the low 105 bits of a
+;;; column (AND) and adds the rest (SAR, the quotient by 2^105 rounded down) to the next one; the last column keeps
+;;; 101 bits, and its carry c, which counts 2^521, is c modulo p and goes to the limb 0. For c not to be below zero,
 ;;; every chain adds 2^%(off)d p to what it carries: -2^%(off)d in the column 0 and 2^%(neg)d in the column 4.
 ;;;
 ;;; A chain that stores an element leaves it "carried": limbs below 2^105, the limb 1 below 2^105 + 2^51 (here
@@ -673,18 +673,18 @@ def unit_field_text():
     a.label("Reject", [".."])
     a.num(1); a.num(0); a.stop("return", 2)
     head = """;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The routines of src/lib/P521HField.eas, and those of src/lib/P521Field.eas that the hinted verifier places, run
-;;; alone (written by tools/p521h_gen.py). The input is three words: which routine (0 ADouble, 1 APlus, 2 AAdd,
-;;; 3 ADoubleAdd, 4 LoadG0, 5 LoadG1, 6 LoadQ, 7 Double, 8 AddMixed, 9 Multiply, 10 IsZero), the word of INF, and
-;;; the digit that a load is given; then the bytes of memory from RX to P521_END and those of the 32 entries of the
-;;; tables at QT; then the slopes. The output is the memory from 0 to P521_END: the word 0 is what IsZero answers,
-;;; and the word at 0x40 is the place in the calldata where a routine stopped reading slopes. A slope that is
-;;; refused gives one byte.
+;;; The routines of src/p521/geas/lib/P521HField.eas, and those of src/p521/geas/lib/P521Field.eas that the hinted
+;;; verifier places, run alone (written by tools/p521h_gen.py). The input is three words: which routine (0 ADouble, 1
+;;; APlus, 2 AAdd, 3 ADoubleAdd, 4 LoadG0, 5 LoadG1, 6 LoadQ, 7 Double, 8 AddMixed, 9 Multiply, 10 IsZero), the word
+;;; of INF, and the digit that a load is given; then the bytes of memory from RX to P521_END and those of the 32
+;;; entries of the tables at QT; then the slopes. The output is the memory from 0 to P521_END: the word 0 is what
+;;; IsZero answers, and the word at 0x40 is the place in the calldata where a routine stopped reading slopes. A slope
+;;; that is refused gives one byte.
 
 #pragma target "cancun"
 
-#include "../src/lib/P521Field.eas"
-#include "../src/lib/P521HField.eas"
+#include "../src/p521/geas/lib/P521Field.eas"
+#include "../src/p521/geas/lib/P521HField.eas"
 
 """
     return head + a.text() + "\n    %P521Mixed\n    %P521Core\n    %P521Zero\n    %P521HRoutines\n    %P521Table\n    %P521HTable\n"
@@ -992,7 +992,7 @@ def main_loops(a):
         a.label_ref(after); a.swap(1); a.label_ref("APlus")
         load(slot, 4)
     a.raw()
-    a.raw(";;; ---- below the bit `tail`: the point is (X, Y, 1), and the routines of src/lib/P521Field.eas go on, with no slope")
+    a.raw(";;; ---- below the bit `tail`: the point is (X, Y, 1), and the routines of lib/P521Field.eas go on, with no slope")
     a.label("TailEnter", state)
     a.num(1); a.mstore("RZ")
     a.num(128); a.op("calldatasize", 0, "size", 0, 1 << 32); a.push("RZ + 32"); a.op("calldatacopy", 3)
@@ -1212,7 +1212,7 @@ def unit_recode_text():
     recode_all(a)
     a.push("4*%d" % POSITIONS, None, "size"); a.push("DIG", None, "DIG"); a.stop("return", 2)
     head = """;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The recoding of the four scalars of src/P521H.eas, run alone (written by tools/p521h_gen.py). The input is
+;;; The recoding of the four scalars of src/p521/geas/P521H.eas, run alone (written by tools/p521h_gen.py). The input is
 ;;; laid out as that of the program: g is the 66 bytes at %d, |v1| the 33 at %d, v2 the 33 at %d. The output is the
 ;;; digits, 4 bytes a place, %d places: for the place i, the bytes of g mod 2^261, of g >> 261, of |v1| and of v2.
 
@@ -1236,10 +1236,10 @@ def unit_equal_text():
     a.num(0); a.num(0); a.op("mstore", 2)
     a.num(32); a.num(0); a.stop("return", 2)
     return program_head(""";;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The two equalities of integers of src/P521H.eas, v1 s - v2 r = k1 n and g s - v2 e = k2 n with v2 not zero, run
-;;; alone (written by tools/p521h_gen.py). The input is laid out as that of the program, of which r, s, the digest,
-;;; the flags, g, |v1|, v2, |k1| and |k2| are read: no number is compared with n or with p here. The output is the
-;;; word 1 if both hold, and the word 0 if not.
+;;; The two equalities of integers of src/p521/geas/P521H.eas, v1 s - v2 r = k1 n and g s - v2 e = k2 n with v2 not
+;;; zero, run alone (written by tools/p521h_gen.py). The input is laid out as that of the program, of which r, s, the
+;;; digest, the flags, g, |v1|, v2, |k1| and |k2| are read: no number is compared with n or with p here. The output is
+;;; the word 1 if both hold, and the word 0 if not.
 
 #pragma target "cancun"
 
@@ -1261,7 +1261,7 @@ PROGRAM_HEAD = """;;; SPDX-License-Identifier: MIT OR Apache-2.0
 ;;; edited by hand; ref/p521h.py is the same computation in Python, step by step, and what makes the hints. The
 ;;; input is
 ;;;
-;;;     Qx (66 bytes) || Qy (66) || r (66) || s (66) || digest (64)        as src/P521.eas takes them, 328 bytes
+;;;     Qx (66 bytes) || Qy (66) || r (66) || s (66) || digest (64)        as src/p521/geas/P521.eas takes them, 328 bytes
 ;;;     flags (1) || tail (2) || y (66) || g (66) || |v1| (33) || v2 (33) || |k1| (33) || |k2| (66)      300 bytes
 ;;;     slopes, 66 bytes each
 ;;;
@@ -1274,7 +1274,7 @@ PROGRAM_HEAD = """;;; SPDX-License-Identifier: MIT OR Apache-2.0
 ;;; R = u1 G + u2 Q is not the point at infinity and that its x, modulo n, is r. Here R is given: its x is r, or
 ;;; r + n if the flag 1 is set (then r + n < p is required), and its y is a hint. The program tests
 ;;;
-;;;     (1)  the checks of src/P521.eas: Qx, Qy < p, Q on the curve, 0 < r < n, 0 < s < n
+;;;     (1)  the checks of src/p521/geas/P521.eas: Qx, Qy < p, Q on the curve, 0 < r < n, 0 < s < n
 ;;;     (2)  R is on the curve
 ;;;     (3)  v2 is not zero, and v1 s - v2 r = k1 n and g s - v2 e = k2 n, as equalities of integers
 ;;;     (4)  g G + v1 Q - v2 R is the point at infinity
@@ -1297,22 +1297,22 @@ PROGRAM_HEAD = """;;; SPDX-License-Identifier: MIT OR Apache-2.0
 ;;;
 ;;; The points are (x, y), not projective: a doubling and an addition each need a division, whose result, the
 ;;; slope, the caller gives in the input, in the order in which the program needs them, and the program tests each
-;;; (src/lib/P521HField.eas: ADouble, APlus, ADoubleAdd). A doubling that is followed by an addition is one
+;;; (src/p521/geas/lib/P521HField.eas: ADouble, APlus, ADoubleAdd). A doubling that is followed by an addition is one
 ;;; operation, 2 A + T = (A + T) + A, with two slopes. Before a slope of an addition is read, the two points are
 ;;; tested to have different x: if they have the same, they are the same point, which is doubled, or opposite
 ;;; ones, and the sum is the point at infinity (the word at INF), from which the next point starts again. The
 ;;; slopes of the two tables are read first, then those of the sum; at the end every byte of the input must have
 ;;; been read.
 ;;;
-;;; The tail. Below the bit `tail` of the scalars (the places i < tail) the sum goes on as src/P521.eas does it:
-;;; the point is (X, Y, 1), and Double and AddMixed of src/lib/P521Field.eas need no slope. tail = 0 is every slope
-;;; given; tail above the last place is no slope but those of the tables. The caller chooses it: a slope is 66
-;;; bytes of calldata.
+;;; The tail. Below the bit `tail` of the scalars (the places i < tail) the sum goes on as src/p521/geas/P521.eas does
+;;; it: the point is (X, Y, 1), and Double and AddMixed of src/p521/geas/lib/P521Field.eas need no slope. tail = 0 is
+;;; every slope given; tail above the last place is no slope but those of the tables. The caller chooses it: a slope
+;;; is 66 bytes of calldata.
 ;;;
 ;;; %(gas)s
 ;;; The code is %(size)s bytes: above the 24,576 of EIP-170, below the 65,536 that Sepolia and hegota-devnet-0 take.
 ;;;
-;;; The field, the points and their memory are src/lib/P521Field.eas's. This program's memory is below them and
+;;; The field, the points and their memory are src/p521/geas/lib/P521Field.eas's. This program's memory is below them and
 ;;; above them:
 ;;;
 ;;;     0x00           the word returned
@@ -1337,7 +1337,7 @@ GAS_NOTE = """Gas (units/p521h_gas.py, 20 random signatures). With every slope g
 ;;; additions at 3,478, 29 additions at 1,987 on average, the two tables 39,258, the loads of the points 23,601,
 ;;; the recoding 21,336, the loop 38,799, the checks of the input and the two equalities 10,462. Where a
 ;;; transaction pays 64 gas a byte of calldata at least, a tail of 44 to 46 makes it pay least: 1.53M on average,
-;;; for 1.83M with every slope given and 3.70M for src/P521.eas."""
+;;; for 1.83M with every slope given and 3.70M for src/p521/geas/P521.eas."""
 
 
 def program_head(head):
@@ -1399,16 +1399,16 @@ def write(path, text):
 
 
 if __name__ == "__main__":
-    code, said = write("src/lib/P521HField.eas", lib_text())
+    code, said = write("src/p521/geas/lib/P521HField.eas", lib_text())
     if "--bounds" in sys.argv:
         print("every sum, difference and product of the routines is below 2^%d in absolute value; a chain leaves a limb 1 below 2^105 + 2^%d"
               % (PEAK[0], LIMB1[0].bit_length()))
     for path, text in (("units/P521HField", unit_field_text), ("units/P521HRecode", unit_recode_text),
-                       ("units/P521HEqual", unit_equal_text), ("src/P521H", program_file), ("src/P521H", program_file)):
+                       ("units/P521HEqual", unit_equal_text), ("src/p521/geas/P521H", program_file), ("src/p521/geas/P521H", program_file)):
         code, said = write(path + ".eas", text())           # the program twice: its header says the size of its code
-        if path == "src/P521H":
+        if path == "src/p521/geas/P521H":
             PROGRAM_SIZE[0] = len(code) // 2
         assert not said, said
         open(os.path.join(ROOT, path + ".hex"), "w").write(code + "\n")
-    for path in ("units/P521HField", "units/P521HRecode", "units/P521HEqual", "src/P521H"):
+    for path in ("units/P521HField", "units/P521HRecode", "units/P521HEqual", "src/p521/geas/P521H"):
         print("%-20s %6d bytes" % (path, len(open(os.path.join(ROOT, path + ".hex")).read().strip()) // 2))

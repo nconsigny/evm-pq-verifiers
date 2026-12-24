@@ -1,6 +1,6 @@
 # Keccak-f[1600] of one state: the newest public helper ported, and what it is worth in a verifier
 
-Section 6, added later the same day, is the four-way permutation: `src/lib/Keccak4y.eas`, 46,834 gas a call for
+Section 6, added later the same day, is the four-way permutation: `src/keccak/geas/lib/Keccak4y.eas`, 46,834 gas a call for
 `Keccak4x.eas`'s 53,393.
 
 Session of 2026-12-20 (fork of the main session). Question: port the Keccak-f[1600] of pq-ratchets PR #943, the
@@ -12,7 +12,7 @@ verifier's own code. Answer: both are done and tested, and no core or verifier i
 | (a) `lib/Keccak1x.eas`, `%Keccak1Routine`, as the verifiers have it now | **22,147** | 4,715 bytes in the verifier |
 | (b) `lib/Keccak1y.eas`, `%Keccak1Routine` (the round placed twice) | **21,186** (21,138 with the state at 88) | 5,411 bytes (5,311) |
 | (b') `lib/Keccak1y.eas`, `%Keccak1RoutineCompact` (once) | **21,406** (21,358) | 4,519 bytes (4,446) |
-| (c) `src/KeccakF2.eas` called as a kernel, its account warm | **20,753** | 38 bytes a call in the verifier; the kernel is 22,512 bytes |
+| (c) `src/keccak/geas/KeccakF2.eas` called as a kernel, its account warm | **20,753** | 38 bytes a call in the verifier; the kernel is 22,512 bytes |
 | (c) the first call of a transaction, its account cold | 23,253 (2,500 more, once) | |
 | (d) `lib/Keccak1y.eas`, `%Keccak1RoutineUnrolled`, where a program may be 65,536 bytes | **20,742** (20,694) | 23,154 bytes (22,514) |
 
@@ -53,7 +53,7 @@ is under 24,576, so the kernel can be deployed on mainnet as it is.
   shortcuts that only a program of its own can take: 800 is `calldatasize` (120 times), the address 0 is `push0`
   (49), the place of an instruction is the number wanted (`pc`, 8) and so is the size of memory (`msize`, 2).
 
-## 2. `src/KeccakF2.eas`: the helper, instruction for instruction
+## 2. `src/keccak/geas/KeccakF2.eas`: the helper, instruction for instruction
 
 A geas source of 1,113 lines: the entry (the round 0), the first half of the round 1, the first half of the other
 rounds as one macro of the constant it takes, the second half as another, the exit, and the program, which is
@@ -82,7 +82,7 @@ SHA-256). geas's stack checker follows all of it, the code having no jump.
   permutations through the caller in chains of 1 to 40 calls; the caller's answer when there is no code at the
   address (nothing); the sizes and the high bits above.
 
-## 3. `src/lib/Keccak1y.eas`: the same rounds in a verifier's own code
+## 3. `src/keccak/geas/lib/Keccak1y.eas`: the same rounds in a verifier's own code
 
 The rounds carry over. What does not is small, and one thing had to be found.
 
@@ -212,7 +212,7 @@ signature of the K families (the session's figure, not measured here):
   check). A loop on #652's round, which takes one constant a round, would save about 4 gas a round of loop and
   cost what #943 gains on #652 (422 gas, of which few are shortcuts): not built.
 
-## 6. The four-way permutation: `src/lib/Keccak4y.eas` (same session, later)
+## 6. The four-way permutation: `src/keccak/geas/lib/Keccak4y.eas` (same session, later)
 
 Question: make `Keccak4x.eas`, which the junction-state family calls twice or three times a signature, as cheap
 as it can be with the same interface. Answer: **46,834 gas a call for 53,393 (−6,559, 12.3%)**, in 4,287 bytes of

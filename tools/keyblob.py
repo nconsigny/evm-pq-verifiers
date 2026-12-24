@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""An expanded ML-DSA key as the code of contracts, for the verifiers that read their key there (src/MLDSA*KC.eas,
-src/MLDSA*HC.eas, and src/MLDSA*KC2.eas, src/MLDSA*HC2.eas, whose key is another: ref/mldsa_k2pk.py's, of the
-same sizes and cut the same way; src/lib/MLDSAKeyCode.eas says how they read it, and ref/mldsa_ckey.py is the
+"""An expanded ML-DSA key as the code of contracts, for the verifiers that read their key there (src/mldsa/geas/MLDSA*KC.eas,
+src/mldsa/geas/MLDSA*HC.eas, and src/mldsa/geas/MLDSA*KC2.eas, src/mldsa/geas/MLDSA*HC2.eas, whose key is another: ref/mldsa_k2pk.py's, of the
+same sizes and cut the same way; src/mldsa/geas/lib/MLDSAKeyCode.eas says how they read it, and ref/mldsa_ckey.py is the
 reference).
 
     python3 tools/keyblob.py MLDSA44 KEY           the chunks of the expanded key in the file KEY (hexadecimal): for
@@ -28,9 +28,9 @@ the verifier's, and a code of the vector that is as long as a chunk and one byte
 family's key too (ref/mldsa_rekey.py); a code of another length is no chunk for a verifier, and is as it is.
 
     python3 tools/keyblob.py MLDSA44 --registered PK   where the contracts of the standard public key in the file PK
-                                                   (hexadecimal) are when src/MLDSA44Register.eas has created them
+                                                   (hexadecimal) are when src/mldsa/geas/MLDSA44Register.eas has created them
 
-On a chain a contract of a chunk is where the registration program of its set creates it (src/MLDSA*Register.eas,
+On a chain a contract of a chunk is where the registration program of its set creates it (src/mldsa/geas/MLDSA*Register.eas,
 ref/mldsa_register.py): by CREATE2 with the salt 0 and the creation code above, from the program's own address,
 which is the one at which the deterministic deployer creates the program (tools/kernels.py). `registered` is that
 address for a code, and `register_address` the program's: both are functions of codes alone. Those contracts hold

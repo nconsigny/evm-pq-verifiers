@@ -55,13 +55,13 @@ state without its first lambda/4 bytes, which are c~) and O* (the first block of
 of each of their lanes reversed: a lane is then the 64-bit number that Keccak makes of it, written as the EVM
 reads a number. O* is last, so that what follows it in the input is the message and not the hinted state (review
 I2); the program reads SampleInBall's stream in a copy of its 136 bytes and nowhere else
-(`src/lib/MLDSAHCore.eas`, `ref/mldsa_hint.py`).
+(`src/mldsa/geas/lib/MLDSAHCore.eas`, `ref/mldsa_hint.py`).
 
 1. c = SampleInBall read from O*, claimed to be the first block of SHAKE256(c~).
 2. w1' is computed from the signature, c and the key as FIPS 204 says.
 3. X = mu* || w1Encode(w1'); g1 = keccak256(pad_shake(X)), g2 = keccak256(pad_shake(X) || 0x00).
 4. S* = c~ || R*. Four permutations of states that do not depend on each other, done at once by the four-way
-   permutation of `src/lib/Keccak4x.eas` (one call, about 54,000 gas):
+   permutation of `src/keccak/geas/lib/Keccak4x.eas` (one call, about 54,000 gas):
    - f(pad_shake(tr || M'))            its first 64 bytes must be mu*          (exact)
    - f(pad_shake(c~))                  its first 136 bytes must be O*          (exact)
    - f(S* xor D(""))                   its first 32 bytes must be g1           (fingerprint)

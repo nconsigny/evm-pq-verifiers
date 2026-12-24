@@ -1,0 +1,124 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The packed key of ref/mldsa_pkey.py, for lib/MLDSAExpand.eas: what src/mldsa/geas/MLDSA*KP.eas take in their
+;;; input, 13,120, 24,064 and 43,840 bytes. The K L polynomials of the matrix as RejNTTPoly gives them, 736 bytes
+;;; each: 32 numbers of 23 bytes, the number g being the coefficients 8 g to 8 g + 7, 23 bits each, the first the
+;;; lowest. Then the K polynomials of t1, 320 bytes each: the bytes that the public key has for them, each group of 5
+;;; reversed, a number of four coefficients of 10 bits. Then tr. The key is not cut: there is one chunk, the key. A
+;;; program includes this file after lib/MLDSAExpand.eas; it calls no kernel. This file emits no code.
+;;;
+;;; Every coefficient of the matrix is below Q here, RejNTTPoly having taken it so. A packed key may have a field
+;;; that is not below Q, which a verifier takes modulo Q; this program makes none, and what it returns is
+;;; `from_pk`'s, byte for byte.
+
+#define POLY = 736           ; the bytes of a polynomial of the matrix
+#define T_POLY = 320         ; of a polynomial of t1
+#define END_BYTES = 64       ; of the end of the key: tr
+#define CHUNK_ROWS = K       ; the key is not cut
+
+;;; %ExpandPack4: the four lanes of V, each below 2^23, as 92 bits: the lane i at the bits 23 i.
+#define %ExpandPack4 {       ; [V, ..]
+    dup1                     ; [V, V, ..]
+    push M23                 ; [M23, V, V, ..]
+    and                      ; [packed, V, ..]
+    dup2                     ; [V, packed, V, ..]
+    push 41                  ; [41, V, packed, V, ..]
+    shr                      ; [V >> 41, packed, V, ..]
+    push M23 << 23           ; [M23 << 23, V >> 41, packed, V, ..]
+    and                      ; [field, packed, V, ..]
+    or                       ; [packed, V, ..]
+    dup2                     ; [V, packed, V, ..]
+    push 82                  ; [82, V, packed, V, ..]
+    shr                      ; [V >> 82, packed, V, ..]
+    push M23 << 46           ; [M23 << 46, V >> 82, packed, V, ..]
+    and                      ; [field, packed, V, ..]
+    or                       ; [packed, V, ..]
+    swap1                    ; [V, packed, ..]
+    push 123                 ; [123, V, packed, ..]
+    shr                      ; [V >> 123, packed, ..]
+    push M23 << 69           ; [M23 << 69, V >> 123, packed, ..]
+    and                      ; [field, packed, ..]
+    or                       ; [packed, ..]
+}
+
+;;; %ExpandPolynomial: the polynomial that the state at zb has completed, to its place, as 32 numbers of 23 bytes.
+#define %ExpandPolynomial {  ; [sh, zb, ..]
+    push 2048                ; [2048, sh, zb, ..]
+    dup3                     ; [zb, 2048, sh, zb, ..]
+    push 96                  ; [96, zb, 2048, sh, zb, ..]
+    add                      ; [zb + 96, 2048, sh, zb, ..]
+    push CIN                 ; [CIN, zb + 96, 2048, sh, zb, ..]
+    mcopy                    ; [sh, zb, ..]
+    ;; the number g is the coefficients 8 g to 8 g + 7, which are the words at CIN + 2016 - 64 g and 32 bytes below
+    ;; it; its 23 bytes go to PW + 23 g, the last number first: a store clears the 9 bytes before them
+    push 1984                ; [at, sh, zb, ..]
+    push PW + 23*31 - 9      ; [d, at, sh, zb, ..]
+number:                      ; [d, at, sh, zb, ..]
+    dup2                     ; [at, d, at, sh, zb, ..]
+    push CIN + 1984          ; [CIN + 1984, at, d, at, sh, zb, ..]
+    sub                      ; [from, d, at, sh, zb, ..]
+    mload                    ; [V, d, at, sh, zb, ..]
+    %ExpandPack4             ; [high, d, at, sh, zb, ..]
+    push 92                  ; [92, high, d, at, sh, zb, ..]
+    shl                      ; [high << 92, d, at, sh, zb, ..]
+    dup3                     ; [at, high << 92, d, at, sh, zb, ..]
+    push CIN + 2016          ; [CIN + 2016, at, high << 92, d, at, sh, zb, ..]
+    sub                      ; [from, high << 92, d, at, sh, zb, ..]
+    mload                    ; [V, high << 92, d, at, sh, zb, ..]
+    %ExpandPack4             ; [low, high << 92, d, at, sh, zb, ..]
+    or                       ; [number, d, at, sh, zb, ..]
+    dup2                     ; [d, number, d, at, sh, zb, ..]
+    mstore                   ; [d, at, sh, zb, ..]
+    push 23                  ; [23, d, at, sh, zb, ..]
+    swap1                    ; [d, 23, at, sh, zb, ..]
+    sub                      ; [d, at, sh, zb, ..]
+    swap1                    ; [at, d, sh, zb, ..]
+    push 64                  ; [64, at, d, sh, zb, ..]
+    swap1                    ; [at, 64, d, sh, zb, ..]
+    sub                      ; [at, d, sh, zb, ..]
+    swap1                    ; [d, at, sh, zb, ..]
+    dup2                     ; [at, d, at, sh, zb, ..]
+    push 64                  ; [64, at, d, at, sh, zb, ..]
+    add                      ; [at + 64, d, at, sh, zb, ..]
+    jumpi @number            ; [d, at, sh, zb, ..]
+    pop                      ; [at, sh, zb, ..]
+    pop                      ; [sh, zb, ..]
+    push 736                 ; [736, sh, zb, ..]
+    push PW                  ; [PW, 736, sh, zb, ..]
+    dup4                     ; [zb, PW, 736, sh, zb, ..]
+    push 32                  ; [32, zb, PW, 736, sh, zb, ..]
+    add                      ; [zb + 32, PW, 736, sh, zb, ..]
+    mload                    ; [dst, PW, 736, sh, zb, ..]
+    mcopy                    ; [sh, zb, ..]
+}
+
+;;; %ExpandT1: t1, its 64 K numbers of 5 bytes.
+#define %ExpandT1 {          ; [..]
+    ;; the number m of t1[i] is the 5 bytes from 32 + 320 i + 5 m of the key, reversed: the last number of all
+    ;; first, a store clearing the 27 bytes before it, which are written after (those before t1 by the polynomials
+    ;; of the matrix)
+    push SIZE                ; [at, ..]
+    mload                    ; [size, ..]
+    push OUT - 96            ; [OUT - 96, size, ..]
+    add                      ; [d, ..]
+    push RB - 27             ; [p, d, ..]
+group:                       ; [p, d, ..]
+    dup1                     ; [p, p, d, ..]
+    mload                    ; [bytes, p, d, ..]
+    push M40                 ; [M40, bytes, p, d, ..]
+    and                      ; [number, p, d, ..]
+    dup3                     ; [d, number, p, d, ..]
+    mstore                   ; [p, d, ..]
+    swap1                    ; [d, p, ..]
+    push 5                   ; [5, d, p, ..]
+    swap1                    ; [d, 5, p, ..]
+    sub                      ; [d, p, ..]
+    swap1                    ; [p, d, ..]
+    push 5                   ; [5, p, d, ..]
+    add                      ; [p, d, ..]
+    dup1                     ; [p, p, d, ..]
+    push RB + PKB - 59       ; [RB + PKB - 59, p, p, d, ..]
+    xor                      ; [p != end, p, d, ..]
+    jumpi @group             ; [p, d, ..]
+    pop                      ; [d, ..]
+    pop                      ; [..]
+}

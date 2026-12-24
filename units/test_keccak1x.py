@@ -1,4 +1,4 @@
-"""The permutation of src/lib/Keccak1x.eas against ref/keccak.py: on states of equal bits and on random states,
+"""The permutation of src/keccak/geas/lib/Keccak1x.eas against ref/keccak.py: on states of equal bits and on random states,
 one permutation each, the working memory of the routine being filled with zeros, with ones or with random bytes
 before it; and on chains of permutations, the routine being run again on the state and the memory it left.
 

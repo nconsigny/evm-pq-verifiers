@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The ladder of question B, on a real key: precompute the 512 XMSS trees of a level, keep the
 cheapest, filter addrnd until the index's prefix matches, sign, and measure the gas of the
-resulting standard signature on src/SLHDSA128s.hex.
+resulting standard signature on src/slhdsa/geas/SLHDSA128s.hex.
 
     python3 exp_ladder.py <levels k> <candidates t'> [filter processes]
 """

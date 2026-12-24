@@ -1,0 +1,36 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA-65 on an expanded public key: the EVM verifier, in geas (github.com/fjl/geas). The input is xpk ||
+;;; sig || M, the expanded key (36,928 bytes: ref/mldsa_xpk.py), a signature and the message; the answer is the
+;;; word 1 if sig is a signature of M (FIPS 204, ML-DSA.Verify, empty context) for the key that xpk is the
+;;; expansion of, and a revert with the word 0 if not. The verification is lib/MLDSAXCore.eas's, which says what
+;;; is guaranteed of an xpk that is not the expansion of a key; the cells of the key are
+;;; lib/MLDSA65XCells.eas's. This file is the parameters of the set.
+
+#pragma target "cancun"
+
+#include "../../keccak/geas/lib/Keccak1x.eas"
+#include "lib/MLDSAXCore.eas"
+#include "lib/MLDSA65XCells.eas"
+
+#define K = 6                          ; the rows of the matrix
+#define L = 5                          ; its columns
+#define TAU = 49                       ; the coefficients of c that are not zero
+#define BETA = 196                    ; TAU times eta
+#define ZBITS = 20                     ; GAMMA1 is 2^19
+#define GAMMA2 = (Q - 1) / 32
+#define OMEGA = 55                     ; the most hints
+#define CT = 48                        ; the bytes of c~
+#define W1BITS = 4                     ; w1 is below 16
+#define W1GROUP = 16                  ; coefficients of w1 that fill 8 bytes
+#define HB_C = 1025                   ; %HighBits: (a 1025 + 2^21) >> 22
+#define HB_A = 1 << 21
+#define HB_S = 22
+#define PREFIX = 2                     ; the bytes of M' before the message: 0, and the length of the context, 0
+#define WORDS0 = 6                     ; the words of the key for a pair of coefficients, in the first batch of rows
+#define WORDS1 = 3                     ; and in the second
+
+    %MLDSAXVerify
+    %MLDSAXRoutines
+    %Keccak1Routine
+    %MLDSAXTables
+    %Keccak1Table

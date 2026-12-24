@@ -1,9 +1,9 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; Three parts of src/MLDSA44H.eas run alone, as the verifier has them (lib/MLDSAHCore.eas): the two fingerprints
-;;; (%Fingerprints), the four states (%MuBlock, %States, and Long and Fix for a long message), the comparison
-;;; (%Compare). The input is laid out as the verifier's: the hint at its place, c~ after where the key is, tr at the
-;;; end of the key, the message last. Where the polynomials of the key are, it has what the parts are given in the
-;;; place of what the verifier computes:
+;;; Three parts of src/mldsa/geas/MLDSA44H.eas run alone, as the verifier has them (lib/MLDSAHCore.eas): the two
+;;; fingerprints (%Fingerprints), the four states (%MuBlock, %States, and Long and Fix for a long message), the
+;;; comparison (%Compare). The input is laid out as the verifier's: the hint at its place, c~ after where the key is,
+;;; tr at the end of the key, the message last. Where the polynomials of the key are, it has what the parts are given
+;;; in the place of what the verifier computes:
 ;;;
 ;;;     at 0       the bytes of w1, K W1ROW of them
 ;;;     at 2048    PADDED + 64 bytes that are written over X and after it before the fingerprints are computed:
@@ -16,12 +16,12 @@
 
 #pragma target "cancun"
 
-#include "../src/lib/Keccak4x.eas"
-#include "../src/lib/MLDSAKCore.eas"
-#include "../src/lib/MLDSAKernelsPorted.eas"
-#include "../src/lib/MLDSAKeyCalldata.eas"
-#include "../src/lib/MLDSAHCore.eas"
-#include "../src/lib/MLDSA44KZ.eas"
+#include "../src/keccak/geas/lib/Keccak4x.eas"
+#include "../src/mldsa/geas/lib/MLDSAKCore.eas"
+#include "../src/mldsa/geas/lib/MLDSAKernelsPorted.eas"
+#include "../src/mldsa/geas/lib/MLDSAKeyCalldata.eas"
+#include "../src/mldsa/geas/lib/MLDSAHCore.eas"
+#include "../src/mldsa/geas/lib/MLDSA44KZ.eas"
 
 #define K = 4          ; the rows of the matrix
 #define L = 4          ; its columns

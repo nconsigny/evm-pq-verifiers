@@ -2,7 +2,7 @@
 """Question C and E: what a shared-prefix cache or a batch call saves, and what the transaction
 pays on the user's networks once the calldata floor is taken into account.
 
-Measured anchors (src/SLHDSA128s.hex, geas v0.3.3, `evm run`, 32-byte message):
+Measured anchors (src/slhdsa/geas/SLHDSA128s.hex, geas v0.3.3, `evm run`, 32-byte message):
     execution gas = 129,374 + 236 * S     (S = the WOTS+ chain steps; slope exact over 19 vectors)
     precompile gas = 54,676 + 208 * S     (counted from the trace: 1844 F, 231 H, 7 T_len, 1 T_k,
                                            2 H_msg, 1 zero-length call of 160)

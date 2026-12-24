@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""The ML-DSA verifiers that read their key in the code of contracts (src/MLDSA44KC.eas, MLDSA65KC.eas,
+"""The ML-DSA verifiers that read their key in the code of contracts (src/mldsa/geas/MLDSA44KC.eas, MLDSA65KC.eas,
 MLDSA87KC.eas, and with a hint MLDSA44HC.eas, MLDSA65HC.eas, MLDSA87HC.eas) against the references.
 
     .venv/bin/python units/test_mldsa_c.py [cases for each set, default 300] [seed, default 1]
 
 They are the verifiers whose key is in their input (MLDSA*K, MLDSA*H: units/test_mldsa_k.py, units/test_mldsa_h.py)
-but for the reading of the key (src/lib/MLDSAKeyCode.eas), which is what is tested here, on both families:
+but for the reading of the key (src/mldsa/geas/lib/MLDSAKeyCode.eas), which is what is tested here, on both families:
 
 1. Every vector of the verifiers on a standard key (vectors/MLDSA*.json) whose key is whole, its key expanded and
    cut into the contracts of tools/keyblob.py (and with its hint, for MLDSA*HC): the answer must be the vector's,

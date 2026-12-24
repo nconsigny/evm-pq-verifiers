@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The vectors of src/FNDSA512.eas and src/FNDSA1024.eas, and their fuzzing.
+"""The vectors of src/fndsa/geas/FNDSA512.eas and src/fndsa/geas/FNDSA1024.eas, and their fuzzing.
 
     .venv/bin/python ref/fndsa_vectors.py              writes vectors/FNDSA512.json and vectors/FNDSA1024.json
     .venv/bin/python ref/fndsa_vectors.py --fuzz N     N random cases a degree, on the codes of src/ (needs EVM)

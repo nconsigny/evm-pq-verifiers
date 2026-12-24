@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Yul equivalents of the geas programs: their codes, their answers, and what each costs against geas.
 
-    python3 tools/yul.py build [Name ...]     compiles yul/Name.yul into yul/Name.hex (all of them, if none is named)
+    python3 tools/yul.py build [Name ...]     compiles Name.yul into Name.hex (all of them, if none is named)
     python3 tools/yul.py check                fails if a code is not what solc makes of its source
     python3 tools/yul.py tune Name [Vector]   compiles Name under each setting of SETTINGS and prints bytes and gas
     python3 tools/yul.py test [Name ...]      runs each program on the vectors of its geas original: the answers must
@@ -9,9 +9,9 @@
     python3 tools/yul.py profile Name         where the gas of one run goes, by kind of instruction, geas and Yul
     python3 tools/yul.py source Name          prints the source with its includes in place, which solc takes as it is
 
-yul/Name.yul is the equivalent of src/Name.eas, yul/units/Name.yul that of units/Name.eas: the same input, the same
-output, the same algorithm. yul/lib/ is what several include, by a line `//@include lib/File.yul` (the path is from
-yul/); that line is the one thing here that is not Yul. A line `//@solc key=value ..` gives the settings that the
+src/SCHEME/yul/Name.yul is the equivalent of src/SCHEME/geas/Name.eas, units/yul/Name.yul that of units/Name.eas: the
+same input, the same output, the same algorithm. src/SCHEME/yul/lib/ is what several include, by a line
+`//@include SCHEME/yul/lib/File.yul` (the path is from src/); that line is the one thing here that is not Yul. A line `//@solc key=value ..` gives the settings that the
 program is compiled with, the best that `tune` found for it: steps (the sequence of the Yul optimizer; `default` is
 solc's own, `:` is none), runs, ssa (1: the experimental code generator on the SSA control-flow graph), limit (the
 largest code, 24576 if it is not given).
@@ -25,7 +25,7 @@ The gas is that of `tools/pq.py`: the execution alone, by go-ethereum's `evm run
 """
 import collections, concurrent.futures, glob, json, os, random, re, resource, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import pq
+import layout, pq
 
 ROOT = pq.ROOT
 SOLC = os.environ.get("SOLC", os.path.expanduser("~/.local/share/svm/0.8.38/solc-0.8.38"))
@@ -43,18 +43,20 @@ class Failed(Exception):
 
 
 def path_of(name):
-    return os.path.join(ROOT, "yul", name + ".yul")
+    """A program in Yul: src/SCHEME/yul/Name.yul, or units/yul/Name.yul for the name units/Name."""
+    return os.path.join(ROOT, "units", "yul", name[6:] + ".yul") if name.startswith("units/") else os.path.join(ROOT, layout.yul(name) + ".yul")
 
 
 def programs(names=()):
-    found = sorted(os.path.relpath(p, os.path.join(ROOT, "yul"))[:-4] for d in ("", "units/") for p in glob.glob(os.path.join(ROOT, "yul", d, "*.yul")))
+    found = sorted(os.path.basename(p)[:-4] for p in glob.glob(os.path.join(ROOT, "src", "*", "yul", "*.yul")))
+    found += sorted("units/" + os.path.basename(p)[:-4] for p in glob.glob(os.path.join(ROOT, "units", "yul", "*.yul")))
     return list(names) or found
 
 
 def source(name):
     """The source of a program with its includes in place, and its settings."""
     def expand(text):
-        return re.sub(r"^[ \t]*//@include (\S+)[ \t]*$", lambda m: expand(open(os.path.join(ROOT, "yul", m.group(1))).read()), text, flags=re.M)
+        return re.sub(r"^[ \t]*//@include (\S+)[ \t]*$", lambda m: expand(open(os.path.join(ROOT, "src", m.group(1))).read()), text, flags=re.M)
     text = expand(open(path_of(name)).read())
     given = re.search(r"^//@solc (.*)$", text, re.M)
     settings = {**DEFAULTS, **dict(item.split("=", 1) for item in (given.group(1).split() if given else ()))}
@@ -95,7 +97,7 @@ def code_of(name):
 
 def geas_of(name):
     """The name that tools/pq.py has for the geas original."""
-    return name if name.startswith("units/") else "src/" + name
+    return name
 
 
 def inputs(name):

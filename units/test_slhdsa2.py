@@ -33,6 +33,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "ref")]
 import pq
+import layout
 import slhdsa_parallax as parallax
 import slhdsa_ref as ref
 
@@ -113,15 +114,14 @@ def limits(count):
 
 
 def elsewhere(name, address):
-    """The code of src/`name`.eas with SHA256 = `address`."""
+    """The code of the program `name` with SHA256 = `address`."""
     with tempfile.TemporaryDirectory() as copy:
-        shutil.copytree(os.path.join(ROOT, "src", "lib"), os.path.join(copy, "lib"))
-        core = os.path.join(copy, "lib", "SLHDSA2Core.eas")
+        layout.copy_geas(copy)
+        core = os.path.join(copy, layout.geas_lib("SLHDSA2Core") + ".eas")
         text, changed = re.subn(r"^#define SHA256 = 2 ", "#define SHA256 = %d " % address, open(core).read(), flags=re.M)
         assert changed == 1
         open(core, "w").write(text)
-        shutil.copy(os.path.join(ROOT, "src", name + ".eas"), copy)
-        run = subprocess.run([pq.GEAS, "-a", name + ".eas"], capture_output=True, text=True, cwd=copy)
+        run = subprocess.run([pq.GEAS, "-a", layout.geas(name) + ".eas"], capture_output=True, text=True, cwd=copy)
         assert run.returncode == 0 and not run.stderr, run.stderr
         return run.stdout.strip()
 

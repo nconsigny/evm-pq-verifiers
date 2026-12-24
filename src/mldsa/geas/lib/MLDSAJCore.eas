@@ -1,0 +1,437 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; ML-DSA on an expanded public key, with kernels and with junctions: what the verifiers
+;;;
+;;;     MLDSA44J2.eas, MLDSA65J2.eas, MLDSA87J2.eas       the key in the input
+;;;     MLDSA44JC2.eas, MLDSA65JC2.eas, MLDSA87JC2.eas    the key in the code of contracts
+;;;     MLDSA*J2I.eas, MLDSA*JC2I.eas                     the same, for M' as ML-DSA.Verify_internal takes it
+;;;     MLDSA*J2M.eas, MLDSA*JC2M.eas                     the same, for mu given in the place of a message
+;;;
+;;; have besides lib/MLDSAKCore.eas, in geas (github.com/fjl/geas). This file emits no code where it is included.
+;;; They are MLDSA*K2.eas and MLDSA*KC2.eas, with the same reading of the key, of z and of the hints, the same
+;;; SampleInBall and the same kernels for the transforms and the rows, but for the permutations of the hashes:
+;;; most are done four at a time (src/keccak/geas/lib/Keccak4y.eas), which a caller makes possible by giving
+;;; three states of the last hash, the junctions. A program includes, before lib/MLDSAKCore.eas, the file of its
+;;; permutations (lib/MLDSAJHashKeccak1y.eas, or lib/MLDSAJHashFour.eas for ML-DSA-87) and, after this file, the
+;;; plan of its set, which has %MLDSAJVerify: lib/MLDSAJTwo.eas (ML-DSA-44 and 65) or lib/MLDSAJThree.eas
+;;; (ML-DSA-87); and after its plan what the message is to it: lib/MLDSAJMessage.eas, a message that it hashes
+;;; with tr (the input ends with the message, or with M' for a program whose PREFIX is 0), or lib/MLDSAJMu.eas,
+;;; mu given, 64 bytes (the input ends with them; nothing of a message is hashed, and what is said here of mu
+;;; computed by the verifier is then of the mu that it is given).
+;;;
+;;; The input is key || sig || junctions || msg, or addresses || sig || junctions || msg for a key in code. The
+;;; junctions are 600 bytes whatever the set. The answer is the word 1 if sig is a signature of msg under the
+;;; key (FIPS 204, ML-DSA.Verify, empty context) and the junctions are those of that key, signature and message;
+;;; a revert with the word 0 if not. The junctions are no secret, no proof and no choice: they are a function of
+;;; the key, the signature and the message, which anyone computes (ref/mldsa_junctions.py, `junctions`), and for
+;;; a signature that Verify accepts they are the only 600 bytes that are answered 1. What is said in
+;;; lib/MLDSAKCore.eas of the key (any bytes are one, tr is read in it, whoever calls binds it) and of the
+;;; kernels (a call that fails, no answer) holds here.
+;;;
+;;; What a junction is. The last hash of Verify is c~' = SHAKE256(mu || w1Encode(w1'), CT bytes). Its input X is
+;;; 64 + K W1ROW bytes, 832 or 1,088, which SHAKE256 absorbs as n = 7 or 9 blocks of 136 bytes, B_1 to B_n, the
+;;; last with the padding (the byte 0x1f after X, and 0x80 in the last byte). With f the permutation
+;;; Keccak-f[1600] and S_0 the state of 1,600 zero bits,
+;;;
+;;;     S_i = f(S_{i-1} xor B_i) for i = 1 to n,    c~' = the first CT bytes of S_n.
+;;;
+;;; The junction I_i is S_{i-1} xor B_i: the input of f for the block i. Three are given, I_2, I_4 and I_6, or
+;;; I_2, I_5 and I_8. The program computes
+;;;
+;;;     T_i = f(I_i) where I_i is given,    T_i = f(T_{i-1} xor B_i) where it is not,    T_0 = 0,
+;;;
+;;; the blocks being those of the mu and of the w1Encode(w1') that it computed itself; and it answers 1 only if,
+;;; for each I_i that is given, the 25 lanes of I_i are those of T_{i-1} xor B_i, and the first CT bytes of T_n
+;;; are c~. f(I_i) does not wait for T_{i-1}: permutations that follow one another in SHAKE256 are done at the
+;;; same time, with the two that are not of the chain, those of mu and of SampleInBall.
+;;;
+;;; Why the answer is Verify's. Nothing is assumed of f: it is a function, and that is all that is used.
+;;;
+;;;   - If the answer is 1, T_i = S_i for every i, by induction on i. T_0 = S_0. If T_{i-1} = S_{i-1}: where I_i
+;;;     is not given, T_i = f(T_{i-1} xor B_i) = f(S_{i-1} xor B_i) = S_i; where it is given, the comparison that
+;;;     held says that I_i is T_{i-1} xor B_i, which is S_{i-1} xor B_i, on its 1,600 bits, so that T_i = f(I_i)
+;;;     = S_i. Then the CT bytes of T_n that were found equal to c~ are c~' as the standard computes it from mu
+;;;     and w1'. mu is SHAKE256(tr || M') computed here and c is SampleInBall(c~) computed here, neither is
+;;;     given; w1' is made of them, the key, z and the hints as in MLDSA*K2.eas, and the other tests of Verify
+;;;     (the hints, the range of z) are made as there. So Verify accepts.
+;;;   - If Verify accepts and each I_i that is given is S_{i-1} xor B_i, the same induction gives T_i = S_i for
+;;;     every i (where I_i is given, f(I_i) is S_i by what I_i is), every comparison holds, and T_n starts with
+;;;     c~' = c~: the answer is 1.
+;;;   - If Verify accepts and a junction is not S_{i-1} xor B_i, take the first such i: T_{i-1} = S_{i-1} by the
+;;;     induction up to i - 1, and I_i differs from T_{i-1} xor B_i in a bit, which the comparison finds: the
+;;;     answer is 0. The comparison is of the 25 lanes: the 8 that no block reaches, the capacity of the sponge,
+;;;     which no output of SHAKE256 shows, are compared as the 17 others are.
+;;;
+;;; The induction is on i, not on the order in which the T_i are computed; the order only has to give each
+;;; permutation its input: T_{i-1} is computed in a wave before the one of T_i where I_i is not given. The chain
+;;; starts from the state that is zero, never from one that is given. The comparisons are listed in the plans.
+;;;
+;;; What is not here: no fingerprint of a state, no KECCAK256, nothing of lib/MLDSAHCore.eas. The hinted
+;;; verifiers (MLDSA*H2.eas) answer as Verify unless someone finds a state with two given fingerprints, which is
+;;; an assumption on Keccak-f; these verifiers need none.
+;;;
+;;; The bytes of the junctions: 25 rows of 24 bytes at J_AT, the row i being the lane i of the third junction,
+;;; of the second and of the first, each as the 8 bytes of its number from the highest (ref/mldsa_junctions.py).
+;;; A row is read with the 8 bytes that follow it, or that precede it, and those are masked or shifted out: what
+;;; is before the junctions or after them is never a lane. An input that ends before the junctions do is
+;;; refused (%KeyCheck).
+;;;
+;;; The permutations. Four states are 25 words at KECCAK_A, the lane j of a word (its bits from 64 j) being a
+;;; lane of the state j: %JFour permutes them (src/keccak/geas/lib/Keccak4y.eas's KeccakF). One state alone is 25
+;;; words at the same place, a lane in the low 8 bytes of each and zeros above it: Keccak1F permutes it. The
+;;; second is for what the junctions do not cover, and is exact whatever the input: tr || M' of more than one
+;;; block, every block but the last followed by a permutation of its own (ShakeOpen); and the blocks of
+;;; SHAKE256(c~) after the first, when SampleInBall reads further (BallSlow). The file of the permutations says
+;;; how each is done.
+;;;
+;;; The blocks. The plans read a lane of a block as 8 bytes of XL, a number from its highest byte: XL has the
+;;; 8 lanes of mu, which are lanes of its state (%JMuLanes), then those of w1Encode(w1'), whose bytes the kernel
+;;; of the rows wrote from W1 and which are reversed there, 8 at a time (%JLanesOfW1). The lanes of the padding
+;;; are constants of the plans. A word of four states takes a lane of four blocks, each read where its 8 bytes
+;;; are the lane that it goes to, and masked.
+;;;
+;;; The gas, for a message of 32 bytes, when the accounts of the two kernels are cold: about 376,200 for
+;;; ML-DSA-44, 481,900 for ML-DSA-65 and 689,600 for ML-DSA-87 (units/mldsa_2_gas.py: the mean of 100
+;;; signatures), where MLDSA*K2.eas takes 454,500, 560,400 and 785,200. The nine permutations of ML-DSA-44 and
+;;; 65, 21,138 each there, are here two of four states, 46,834 each, and one of a state alone, 21,138 or 21,358:
+;;; 75,400 and 75,200 less. The eleven of ML-DSA-87 are three of four states: 92,000 less. What the junctions
+;;; take besides (their rows, the lanes of w1Encode, the words of each wave, the comparisons) is within 500 gas
+;;; of what MLDSA*K2.eas spends to absorb the same blocks. And they are 600 bytes of input: about 9,600 gas
+;;; where a transaction pays its bytes at 16 or 4 gas, and 38,400 where it pays the floor of 64 a byte.
+;;;
+;;; Memory: that of lib/MLDSAKCore.eas, with the state at KECCAK_A and what the four-way permutation works in,
+;;; which the file of the permutations places; J_C, the lanes of c~, two words after the hints (HM); XL, the 64
+;;; bytes before W1; and J_SAVE, 800 bytes in the place of the row of the key, which is not there yet when
+;;; SampleInBall is computed.
+;;;
+;;; Every instruction is followed by the stack that it leaves, top first; `..` is what a macro leaves alone.
+
+#define J_BYTES = 600                 ; the bytes of the three junctions
+#define J_AT = SIG_AT + SIG           ; where they are in the input
+#define J_MSG = J_AT + J_BYTES        ; where the message is
+#define X_BYTES = 64 + K*W1ROW        ; the bytes of mu || w1Encode(w1')
+#define XL = W1 - 64                  ; its lanes, 8 bytes each from the highest: mu's, then w1Encode's
+#define J_C = HM + 256                ; two words: the lanes of c~ and of what follows it in its block
+#define J_SAVE = ROW + 1600           ; 800 bytes: the four states, while SampleInBall reads further
+#define JLane(j) = ((1 << 64) - 1) << (64 * $j) ; the lane j of a word of four states
+
+;;; -------------------------------------------------------------------------------------------------------------
+;;; SHAKE256 that leaves its last permutation to be done: the state after the `len` bytes at p of memory are
+;;; absorbed, every block but the last followed by a permutation. The padding is lib/MLDSAKCore.eas's
+;;; (%ShakePad).
+#define %ShakeOpenRoutine {
+ShakeOpen:                            ; [p, len, back]
+    %ShakeZero                        ; [p, len, back]
+    %ShakePad                         ; [p, stop, back]
+OpenBlock:                            ; [p, stop, back]
+    push @OpenAbsorbed                ; [@OpenAbsorbed, p, stop, back]
+    dup2                              ; [p, @OpenAbsorbed, p, stop, back]
+    jump @Absorb                      ; [p, @OpenAbsorbed, p, stop, back]
+OpenAbsorbed:                         ; [p, stop, back]
+    push 136                          ; [136, p, stop, back]
+    add                               ; [p, stop, back]
+    dup2                              ; [stop, p, stop, back]
+    dup2                              ; [p, stop, p, stop, back]
+    lt                                ; [p < stop, p, stop, back]
+    iszero                            ; [last, p, stop, back]
+    jumpi @OpenDone                   ; [p, stop, back]
+    push @OpenBlock                   ; [@OpenBlock, p, stop, back]
+    jump @Keccak1F                    ; [@OpenBlock, p, stop, back]
+OpenDone:                             ; [p, stop, back]
+    pop                               ; [stop, back]
+    pop                               ; [back]
+    jump                              ; []
+}
+
+;;; tr || M' absorbed, its last permutation to be done: the state, a lane alone in each word, at KECCAK_A. tr is
+;;; the last 64 bytes of the key; M' is PREFIX zero bytes, the two of an empty context, then the message, which
+;;; is what follows the junctions in the input.
+#define %JMuOpen {                    ; []
+    %KeyTr                            ; []
+    push 0                            ; [0]
+    push MSG + 64                     ; [MSG + 64, 0]
+    mstore                            ; []
+    push J_MSG                        ; [J_MSG]
+    calldatasize                      ; [size, J_MSG]
+    sub                               ; [length]
+    dup1                              ; [length, length]
+    push J_MSG                        ; [J_MSG, length, length]
+    push MSG + 64 + PREFIX            ; [MSG + 64 + PREFIX, J_MSG, length, length]
+    calldatacopy                      ; [length]
+    push 64 + PREFIX                  ; [64 + PREFIX, length]
+    add                               ; [len]
+    push @opened                      ; [@opened, len]
+    swap1                             ; [len, @opened]
+    push MSG                          ; [MSG, len, @opened]
+    jump @ShakeOpen                   ; [MSG, len, @opened]
+opened:                               ; []
+}
+
+;;; The lanes 0 to 7 of the state of mu, which are mu, to XL: two words, four lanes each, the first the highest.
+;;; %JMuLane(k) is the lane k of that state, a number below 2^64: the plan of the program says where it is.
+#define %JMuLanes {                   ; []
+    %JMuLane(0)                       ; [lane]
+    push 192                          ; [192, lane]
+    shl                               ; [w]
+    %JMuLane(1)                       ; [lane, w]
+    push 128                          ; [128, lane, w]
+    shl                               ; [lane << 128, w]
+    or                                ; [w]
+    %JMuLane(2)                       ; [lane, w]
+    push 64                           ; [64, lane, w]
+    shl                               ; [lane << 64, w]
+    or                                ; [w]
+    %JMuLane(3)                       ; [lane, w]
+    or                                ; [w]
+    push XL                           ; [XL, w]
+    mstore                            ; []
+    %JMuLane(4)                       ; [lane]
+    push 192                          ; [192, lane]
+    shl                               ; [w]
+    %JMuLane(5)                       ; [lane, w]
+    push 128                          ; [128, lane, w]
+    shl                               ; [lane << 128, w]
+    or                                ; [w]
+    %JMuLane(6)                       ; [lane, w]
+    push 64                           ; [64, lane, w]
+    shl                               ; [lane << 64, w]
+    or                                ; [w]
+    %JMuLane(7)                       ; [lane, w]
+    or                                ; [w]
+    push XL + 32                      ; [XL + 32, w]
+    mstore                            ; []
+}
+
+;;; A word whose four lanes are 8 bytes each as they are in a block, the first the lowest, made four numbers, 8
+;;; bytes each from the highest, and written at p: the bytes of each lane are reversed, by 1, by 2 and by 4. m8,
+;;; m16 and m32 are EVERY8, EVERY16 and EVERY32.
+#define %JTurnStore {                 ; [w, p, m8, m16, m32]
+    dup1                              ; [w, w, p, m8, m16, m32]
+    dup4                              ; [m8, w, w, p, m8, m16, m32]
+    and                               ; [low, w, p, m8, m16, m32]
+    push 8                            ; [8, low, w, p, m8, m16, m32]
+    shl                               ; [low << 8, w, p, m8, m16, m32]
+    swap1                             ; [w, low << 8, p, m8, m16, m32]
+    push 8                            ; [8, w, low << 8, p, m8, m16, m32]
+    shr                               ; [w >> 8, low << 8, p, m8, m16, m32]
+    dup4                              ; [m8, w >> 8, low << 8, p, m8, m16, m32]
+    and                               ; [high, low << 8, p, m8, m16, m32]
+    or                                ; [w, p, m8, m16, m32]
+    dup1                              ; [w, w, p, m8, m16, m32]
+    dup5                              ; [m16, w, w, p, m8, m16, m32]
+    and                               ; [low, w, p, m8, m16, m32]
+    push 16                           ; [16, low, w, p, m8, m16, m32]
+    shl                               ; [low << 16, w, p, m8, m16, m32]
+    swap1                             ; [w, low << 16, p, m8, m16, m32]
+    push 16                           ; [16, w, low << 16, p, m8, m16, m32]
+    shr                               ; [w >> 16, low << 16, p, m8, m16, m32]
+    dup5                              ; [m16, w >> 16, low << 16, p, m8, m16, m32]
+    and                               ; [high, low << 16, p, m8, m16, m32]
+    or                                ; [w, p, m8, m16, m32]
+    dup1                              ; [w, w, p, m8, m16, m32]
+    dup6                              ; [m32, w, w, p, m8, m16, m32]
+    and                               ; [low, w, p, m8, m16, m32]
+    push 32                           ; [32, low, w, p, m8, m16, m32]
+    shl                               ; [low << 32, w, p, m8, m16, m32]
+    swap1                             ; [w, low << 32, p, m8, m16, m32]
+    push 32                           ; [32, w, low << 32, p, m8, m16, m32]
+    shr                               ; [w >> 32, low << 32, p, m8, m16, m32]
+    dup6                              ; [m32, w >> 32, low << 32, p, m8, m16, m32]
+    and                               ; [high, low << 32, p, m8, m16, m32]
+    or                                ; [w, p, m8, m16, m32]
+    dup2                              ; [p, w, p, m8, m16, m32]
+    mstore                            ; [p, m8, m16, m32]
+}
+
+;;; The lanes of the block that SHAKE256 absorbs for c~, to J_C: the word of c~[0:32], then that of the bytes 32
+;;; to 63 of the block, which are the rest of c~, the byte 0x1f if c~ ends there, and zeros. Each lane a number,
+;;; 8 bytes from the highest.
+#define %JChallengeLanes {            ; []
+    push EVERY32                      ; [m32]
+    push EVERY16                      ; [m16, m32]
+    push EVERY8                       ; [m8, m16, m32]
+    push J_C                          ; [J_C, m8, m16, m32]
+    push SIG_AT                       ; [SIG_AT, J_C, m8, m16, m32]
+    calldataload                      ; [w, J_C, m8, m16, m32]
+    %JTurnStore                       ; [J_C, m8, m16, m32]
+    push 32                           ; [32, J_C, m8, m16, m32]
+    add                               ; [J_C + 32, m8, m16, m32]
+    push SIG_AT + 32                  ; [SIG_AT + 32, J_C + 32, m8, m16, m32]
+    calldataload                      ; [word, J_C + 32, m8, m16, m32]
+    push C_REST                       ; [C_REST, word, J_C + 32, m8, m16, m32]
+    and                               ; [rest of c~, J_C + 32, m8, m16, m32]
+    push C_PAD                        ; [C_PAD, rest of c~, J_C + 32, m8, m16, m32]
+    or                                ; [w, J_C + 32, m8, m16, m32]
+    %JTurnStore                       ; [J_C + 32, m8, m16, m32]
+    pop                               ; [m8, m16, m32]
+    pop                               ; [m16, m32]
+    pop                               ; [m32]
+    pop                               ; []
+}
+
+;;; The lane k of that block, for k below 8, to the lane of the word k of the four states that is the state of
+;;; SampleInBall: J_SIB is where that lane is in a word, 24 if it is the lane 0 and 0 if it is the lane 3. The
+;;; lane is zero there before.
+#define %JBallLaneIn(k) {             ; [..]
+    push 8                            ; [8, ..]
+    push J_C + 8*$k                   ; [from, 8, ..]
+    push KECCAK_A + 32*$k + J_SIB     ; [to, from, 8, ..]
+    mcopy                             ; [..]
+}
+
+;;; The block of c~, whole, in the state of SampleInBall: its lanes 0 to 7, the byte 0x1f in the lane 8 if c~ is
+;;; 64 bytes, and 0x80 in the last byte of the block, the highest of the lane 16.
+#define %JBallBlock {                 ; []
+    %JBallLaneIn(0)                   ; []
+    %JBallLaneIn(1)                   ; []
+    %JBallLaneIn(2)                   ; []
+    %JBallLaneIn(3)                   ; []
+    %JBallLaneIn(4)                   ; []
+    %JBallLaneIn(5)                   ; []
+    %JBallLaneIn(6)                   ; []
+    %JBallLaneIn(7)                   ; []
+    push C_PAD8                       ; [C_PAD8]
+    push KECCAK_A + 32*8 + J_SIB + 7  ; [at, C_PAD8]
+    mstore8                           ; []
+    push 0x80                         ; [0x80]
+    push KECCAK_A + 32*16 + J_SIB     ; [at, 0x80]
+    mstore8                           ; []
+}
+
+;;; The lanes of w1Encode(w1'), where its bytes are: the 8 bytes of each lane are reversed, so that a lane is a
+;;; number, from its highest byte. K W1ROW bytes from W1, four words a turn: 768 (ML-DSA-44 and 65) or 1,024
+;;; (ML-DSA-87), a multiple of 128.
+#define %JLanesOfW1 {                 ; []
+    push EVERY32                      ; [m32]
+    push EVERY16                      ; [m16, m32]
+    push EVERY8                       ; [m8, m16, m32]
+    push W1                           ; [p, m8, m16, m32]
+turn:                                 ; [p, m8, m16, m32]
+    dup1                              ; [p, p, m8, m16, m32]
+    mload                             ; [w, p, m8, m16, m32]
+    %JTurnStore                       ; [p, m8, m16, m32]
+    push 32                           ; [32, p, m8, m16, m32]
+    add                               ; [p, m8, m16, m32]
+    dup1                              ; [p, p, m8, m16, m32]
+    mload                             ; [w, p, m8, m16, m32]
+    %JTurnStore                       ; [p, m8, m16, m32]
+    push 32                           ; [32, p, m8, m16, m32]
+    add                               ; [p, m8, m16, m32]
+    dup1                              ; [p, p, m8, m16, m32]
+    mload                             ; [w, p, m8, m16, m32]
+    %JTurnStore                       ; [p, m8, m16, m32]
+    push 32                           ; [32, p, m8, m16, m32]
+    add                               ; [p, m8, m16, m32]
+    dup1                              ; [p, p, m8, m16, m32]
+    mload                             ; [w, p, m8, m16, m32]
+    %JTurnStore                       ; [p, m8, m16, m32]
+    push 32                           ; [32, p, m8, m16, m32]
+    add                               ; [p, m8, m16, m32]
+    dup1                              ; [p, p, m8, m16, m32]
+    push W1 + K*W1ROW                 ; [end, p, p, m8, m16, m32]
+    xor                               ; [p != end, p, m8, m16, m32]
+    jumpi @turn                       ; [p, m8, m16, m32]
+    pop                               ; [m8, m16, m32]
+    pop                               ; [m16, m32]
+    pop                               ; [m32]
+    pop                               ; []
+}
+
+;;; c~' against c~: the first CT bytes of the last state of the chain, which is the lane 3 of the four states,
+;;; are its lanes 0 to CT / 8 - 1, and those of c~ are at J_C. What differs is added to `differ`.
+#define %JChallenge {                 ; [differ]
+    push KECCAK_A + 32*0              ; [at, differ]
+    mload                             ; [word, differ]
+    push 192                          ; [192, word, differ]
+    shr                               ; [lane, differ]
+    push 192                          ; [192, lane, differ]
+    shl                               ; [w, differ]
+    push KECCAK_A + 32*1              ; [at, w, differ]
+    mload                             ; [word, w, differ]
+    push 192                          ; [192, word, w, differ]
+    shr                               ; [lane, w, differ]
+    push 128                          ; [128, lane, w, differ]
+    shl                               ; [lane << 128, w, differ]
+    or                                ; [w, differ]
+    push KECCAK_A + 32*2              ; [at, w, differ]
+    mload                             ; [word, w, differ]
+    push 192                          ; [192, word, w, differ]
+    shr                               ; [lane, w, differ]
+    push 64                           ; [64, lane, w, differ]
+    shl                               ; [lane << 64, w, differ]
+    or                                ; [w, differ]
+    push KECCAK_A + 32*3              ; [at, w, differ]
+    mload                             ; [word, w, differ]
+    push 192                          ; [192, word, w, differ]
+    shr                               ; [lane, w, differ]
+    or                                ; [w, differ]
+    push J_C                          ; [J_C, w, differ]
+    mload                             ; [c~[0:32], w, differ]
+    xor                               ; [d, differ]
+    or                                ; [differ]
+    push KECCAK_A + 32*4              ; [at, differ]
+    mload                             ; [word, differ]
+    push 192                          ; [192, word, differ]
+    shr                               ; [lane, differ]
+    push 192                          ; [192, lane, differ]
+    shl                               ; [w, differ]
+    push KECCAK_A + 32*5              ; [at, w, differ]
+    mload                             ; [word, w, differ]
+    push 192                          ; [192, word, w, differ]
+    shr                               ; [lane, w, differ]
+    push 128                          ; [128, lane, w, differ]
+    shl                               ; [lane << 128, w, differ]
+    or                                ; [w, differ]
+    push KECCAK_A + 32*6              ; [at, w, differ]
+    mload                             ; [word, w, differ]
+    push 192                          ; [192, word, w, differ]
+    shr                               ; [lane, w, differ]
+    push 64                           ; [64, lane, w, differ]
+    shl                               ; [lane << 64, w, differ]
+    or                                ; [w, differ]
+    push KECCAK_A + 32*7              ; [at, w, differ]
+    mload                             ; [word, w, differ]
+    push 192                          ; [192, word, w, differ]
+    shr                               ; [lane, w, differ]
+    or                                ; [w, differ]
+    push J_C + 32                     ; [J_C + 32, w, differ]
+    mload                             ; [c~[32:64], w, differ]
+    xor                               ; [d, differ]
+    push 8 * (64 - CT)                ; [8 * (64 - CT), d, differ]
+    shr                               ; [d in CT bytes, differ]
+    or                                ; [differ]
+}
+
+;;; SampleInBall a byte at a time, when the batches read past their limit: lib/MLDSAKCore.eas's, which reads a
+;;; state of one lane a word at KECCAK_A and permutes it there. The four states are kept at J_SAVE while it runs,
+;;; and that of SampleInBall is alone in its words: %JLaneOf makes of a word of the four the lane that is
+;;; SampleInBall's. Then the four states are where they were, and the verification goes on at JBall.
+#define %JBallRoutine {
+BallSlow:                             ; []
+    %BallValuesClear                  ; []
+    push 800                          ; [800]
+    push KECCAK_A                     ; [KECCAK_A, 800]
+    push J_SAVE                       ; [J_SAVE, KECCAK_A, 800]
+    mcopy                             ; []
+    push KECCAK_A                     ; [q]
+alone:                                ; [q]
+    dup1                              ; [q, q]
+    mload                             ; [word, q]
+    %JLaneOf                          ; [lane, q]
+    dup2                              ; [q, lane, q]
+    mstore                            ; [q]
+    push 32                           ; [32, q]
+    add                               ; [q]
+    dup1                              ; [q, q]
+    push KECCAK_A + 800               ; [end, q, q]
+    xor                               ; [q != end, q]
+    jumpi @alone                      ; [q]
+    pop                               ; []
+    %BallSlowZero                     ; []
+    %BallSlowRest
+BallDone:                             ; []
+    push 800                          ; [800]
+    push J_SAVE                       ; [J_SAVE, 800]
+    push KECCAK_A                     ; [KECCAK_A, J_SAVE, 800]
+    mcopy                             ; []
+    jump @JBall                       ; []
+}

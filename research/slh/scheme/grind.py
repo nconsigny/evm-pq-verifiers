@@ -30,7 +30,7 @@ C_WOTSPK = 35 * 2 + 35 * 15 * 2 + 11
 C_TREE = (1 << 9) * C_WOTSPK + 511 * 2
 C_FORS = 14 * (4096 * 4 + 4095 * 2) + 6
 C_SIGN = C_FORS + 7 * C_TREE
-GAS_PER_STEP = 236           # measured: src/SLHDSA128s.hex, gas = 129,374 + 236 S (32-byte message)
+GAS_PER_STEP = 236           # measured: src/slhdsa/geas/SLHDSA128s.hex, gas = 129,374 + 236 S (32-byte message)
 GAS_BASE = 129374
 
 

@@ -38,13 +38,19 @@ passed would say nothing of the message that it names.
 
 ## Layout
 
-    src/Name.eas        a verifier; src/Name.hex is its runtime code, as geas v0.3.3 assembles it
-    src/lib/*.eas       what several verifiers include: constants and macros, no code of their own
-    units/              parts run alone, and their tests
-    ref/                reference code in Python, and what writes the vectors
-    vectors/Name.json   the vectors of src/Name.eas: {"name", "pk", "sig", "msg", "valid"}, in hexadecimal
-    tools/pq.py         build, check, run, test
-    yul/                nine verifiers and their parts in Yul, to measure what geas gives: yul/README.md
+    src/SCHEME/geas/Name.eas     a verifier; Name.hex beside it is its runtime code, as geas v0.3.3 assembles it
+    src/SCHEME/geas/lib/*.eas    what several verifiers include: constants and macros, no code of their own
+    src/SCHEME/yul/Name.yul      the same verifier in Yul, for nine of them and their parts, to measure what geas
+                                 gives (research/yul/README.md); Name.hex is its code, as solc 0.8.38 compiles it
+    src/SCHEME/yul/lib/*.yul     what several of those include
+    units/                       parts run alone (units/Name.eas; units/yul/Name.yul), and the tests
+    ref/                         reference code in Python, and what writes the vectors
+    vectors/Name.json            the vectors of the program Name: {"name", "pk", "sig", "msg", "valid"}, in hexadecimal
+    tools/pq.py                  build, check, run, test; tools/yul.py for the Yul; tools/layout.py says where files are
+
+SCHEME is `mldsa`, `fndsa`, `slhdsa`, `shrincs` or `p521`, and `keccak` for the permutation, which ML-DSA and FN-DSA
+both use. A name is unique across the schemes and says its scheme, so the tools take a program by its name alone
+(`python3 tools/pq.py test MLDSA44`). The deployed contracts are geas codes: no Yul code is deployed.
 
     python3 tools/pq.py build            # needs geas v0.3.3 (GEAS=path/to/geas)
     python3 tools/pq.py test             # needs go-ethereum's evm (EVM=path/to/evm)
@@ -54,7 +60,7 @@ top first, and geas checks these comments; `tools/pq.py build` fails if geas has
 stack only through the code it reaches without a computed jump: of a program made of routines it reads the code
 before the first call and the first routine. units/slhdsa_comments.py, units/slhdsa2_comments.py and
 units/p521h_comments.py have it read the rest for the SLH-DSA programs and for P521H (with the routines of
-src/lib/P521Field.eas that P521H places); the other programs that have routines are not covered that way.
+src/p521/geas/lib/P521Field.eas that P521H places); the other programs that have routines are not covered that way.
 
 `forge test -vv` deploys each code and runs the same vectors in Foundry (test/Verifiers.t.sol).
 
@@ -86,7 +92,7 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
   computation, checked by nothing. The constant PREFIX of the cores, set to 0, gives the internal function
   (units/MLDSA*Internal.eas, units/test_slhdsa_acvp.py). A longer message costs about 54k gas
   per 136 bytes (ML-DSA) and 20k per 128 bytes (SLH-DSA-192s).
-- **SLH-DSA** is the SHA2 sets: SHA-256 is the precompile, SHA-512 is src/lib/Sha512.eas (about 19.6k gas a
+- **SLH-DSA** is the SHA2 sets: SHA-256 is the precompile, SHA-512 is src/slhdsa/geas/lib/Sha512.eas (about 19.6k gas a
   block, 91% of the gas of 192s). The SHAKE sets would take a Keccak permutation for each of about 2,100 hashes.
 - **SLHDSA128s2** takes the call of SLHDSA128s and has answered every input of the tests as it does (its vectors,
   the 2,520 inputs of units/fuzz_slhdsa2.py, the 410 outside vectors of the audit), for about 50,000 gas less: on
@@ -95,7 +101,7 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
   from ParallaxProtocol/slh-dsa-sha2-128s-evm (Yul, MIT), the best public verifier that we know, which takes
   86,877 + 233.29 a step there (523,088 at the mean): SLHDSA128s2 is below it on each of the 21, by 1,805 to
   2,227 gas (0.39%), and units/slhdsa2_gas.py, which prints the three laws and the instructions of the two
-  programs by part, fails if it is not. src/lib/SLHDSA2Core.eas says what is ported and what is not (the raw
+  programs by part, fails if it is not. src/slhdsa/geas/lib/SLHDSA2Core.eas says what is ported and what is not (the raw
   call, the signature read or copied in place, the entries of the chains, the sum of the digits, the answer);
   it and the two programs are MIT, with Parallax's notice, not MIT OR Apache-2.0. The answer is 1 only if the
   first and the last calls of the precompile succeeded and the last returned 32 bytes. SLHDSA128s2I is the same
@@ -139,7 +145,7 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
   public key), and 0 < r, s < n. A caller that decodes DER signatures must refuse every encoding that is not
   strict DER: the program sees r and s only. It calls MODEXP, whose price depends on the fork (130,804 gas under
   EIP-7883, about 15,000 before); on a chain with no MODEXP at address 5 it refuses every signature.
-  The routines of its field and points (src/lib/P521Field.eas) are written by tools/p521_gen.py.
+  The routines of its field and points (src/p521/geas/lib/P521Field.eas) are written by tools/p521_gen.py.
 - **P521H** takes the 328 bytes of P521 and, after them, hints that anyone can compute from them (ref/p521h.py):
   300 bytes (flags, a number `tail`, the y of the point R = u1 G + u2 Q whose x is r, three integers g, v1, v2
   with v1 s = v2 r and g s = v2 e modulo n, v1 and v2 of half the size of n, and the two quotients by n), then
@@ -147,7 +153,7 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
   g G + v1 Q - v2 R is the point at infinity, a sum of four multiples by scalars of 261 bits computed on points
   (x, y): the division that each addition and doubling needs is a slope of the input, tested by a
   multiplication. Since v2 is not zero and is below n, that test is equivalent to the verification of FIPS
-  186-5 (argued by hand in ref/p521h.py and src/P521H.eas, not machine-checked; CLAIMS C26): whatever the hints
+  186-5 (argued by hand in ref/p521h.py and src/p521/geas/P521H.eas, not machine-checked; CLAIMS C26): whatever the hints
   are, the answer is 1 only for a signature that P521 accepts, and the hints of ref/p521h.py make it 1 for every
   such signature (units/test_p521h.py: the 425 vectors of P521 that are a key, a signature and a digest, with
   their hints; 2,400 inputs
@@ -161,10 +167,10 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
   the 24,576 of EIP-170, below the 65,536 that Sepolia and hegota-devnet-0 take. It is not deployed. The hints
   are not unique (y, g, k2 and the slopes are read modulo p or n from 66 bytes, and other pairs v1, v2 do), so
   the bytes of an input are not a name for a signature.
-- The Keccak permutations: src/lib/Keccak1y.eas permutes one state in code (21,138 gas; the round of
-  MuncleUscles/pq-ratchets #943, looped) and src/lib/Keccak4y.eas four states at once (46,834); the exact
-  ML-DSA families use them. src/lib/Keccak1x.eas (22,080), src/lib/Keccak4x.eas (53,393) and the kernel
-  src/KeccakF2.eas (20,753 a call, a program of its own) are the earlier and the alternative forms
+- The Keccak permutations: src/keccak/geas/lib/Keccak1y.eas permutes one state in code (21,138 gas; the round of
+  MuncleUscles/pq-ratchets #943, looped) and src/keccak/geas/lib/Keccak4y.eas four states at once (46,834); the exact
+  ML-DSA families use them. src/keccak/geas/lib/Keccak1x.eas (22,080), src/keccak/geas/lib/Keccak4x.eas (53,393) and the kernel
+  src/keccak/geas/KeccakF2.eas (20,753 a call, a program of its own) are the earlier and the alternative forms
   (research/KECCAK-RESULTS.md).
 
 A call that runs out of gas fails, as any call does, and gives no answer; no input makes a verifier return 1 for
@@ -193,14 +199,14 @@ A name says how the program is made:
 | P | the key packed in the calldata, 23 bits a coefficient |
 | 2 | this repository's kernels (MLDSAForward2, MLDSA44Matrix3, MLDSA65Matrix2, MLDSA87Matrix3) in place of the ported ones |
 
-The kernels of K, H, KC, HC, KP (MLDSAForward, MLDSA44Matrix, 65, 87), the decoding of z (src/lib/MLDSA*KZ.eas)
-and src/lib/Keccak1x.eas are ports of ZKNoxHQ/ETHDILITHIUM's generated code (MIT, attributed in each file; not
+The kernels of K, H, KC, HC, KP (MLDSAForward, MLDSA44Matrix, 65, 87), the decoding of z (src/mldsa/geas/lib/MLDSA*KZ.eas)
+and src/keccak/geas/lib/Keccak1x.eas are ports of ZKNoxHQ/ETHDILITHIUM's generated code (MIT, attributed in each file; not
 MIT OR Apache-2.0), and K takes ZKNox's key (ref/mldsa_kpk.py). The kernels of the "2" programs stop the
 transforms at factors of degree 4 and multiply there, on a key of the same size and another content
 (ref/mldsa_k2pk.py, not ZKNox's): the layers of their inverse transforms are still the ported ones, and so is
 the last stage of MLDSA65Matrix2 (MLDSA44Matrix3 and MLDSA87Matrix3 have one of their own). K, K2, KC, KC2 and
-KP hash with src/lib/Keccak1y.eas, the rounds of pq-ratchets PR #943 in the verifier's own code (one include of
-a program chooses it: src/lib/MLDSAHashKeccak1y.eas, or MLDSAHashKeccak1x.eas for Keccak1x), and draw the
+KP hash with src/keccak/geas/lib/Keccak1y.eas, the rounds of pq-ratchets PR #943 in the verifier's own code (one include of
+a program chooses it: src/mldsa/geas/lib/MLDSAHashKeccak1y.eas, or MLDSAHashKeccak1x.eas for Keccak1x), and draw the
 challenge 32 coefficients at a time, by the method of ZKNox's sampler.
 
 Execution, mean of 100 signatures of 32-byte messages, every account cold (go-ethereum's `evm`):
@@ -242,8 +248,8 @@ The J programs take 600 bytes that the caller computes from the key, the signatu
 (ref/mldsa_junctions.py): `key || sig || junctions || msg`. The last hash of a verification absorbs mu and
 w1Encode(w1') in seven blocks (nine for ML-DSA-87), one permutation after the other; the junctions are the
 inputs of three of those permutations, the second, fourth and sixth (second, fifth and eighth), 200 bytes
-each. Given them, the verifier permutes four states at a time (src/lib/Keccak4y.eas): the nine permutations of
-ML-DSA-44 and 65 are two calls of four and one of a single state (src/lib/Keccak1y.eas, in the same code), and
+each. Given them, the verifier permutes four states at a time (src/keccak/geas/lib/Keccak4y.eas): the nine permutations of
+ML-DSA-44 and 65 are two calls of four and one of a single state (src/keccak/geas/lib/Keccak1y.eas, in the same code), and
 the eleven of ML-DSA-87 are three calls of four.
 
 These answer 1 exactly when ML-DSA.Verify accepts and the junctions are those of the signature, with no
@@ -252,7 +258,7 @@ computes mu and SampleInBall itself, starts the chain
 from the zero state, and compares each junction on its 1,600 bits, the capacity as the rate, with the state
 that it computed before it and the block: if the three comparisons hold, every state of the chain is the
 standard's, by induction, and so is the challenge that it compares with the signature's. The junctions of a
-signature are the only 600 bytes that are answered 1 with it (src/lib/MLDSAJCore.eas has the proof;
+signature are the only 600 bytes that are answered 1 with it (src/mldsa/geas/lib/MLDSAJCore.eas has the proof;
 units/test_mldsa_j.py changes each of their 4,800 bits).
 
 ### From a standard public key (Register, Expand)
@@ -403,7 +409,7 @@ reading of every code. research/CLAIMS.md C33 has the counts.
 - **Statements corrected**: a valid signature is refused in two cases that no chain reaches ("The SHA-256
   precompile", above); the reason given for the writes of zeros of Keccak1x (research/yul/keccak1x_zeros.py);
   gas figures and wordings of headers that were those of before the changes.
-- Not covered: the Yul programs of yul/ (a measure, with no review of their own), the deployed codes, and a
+- Not covered: the Yul programs (a measure, with no review of their own), the deployed codes, and a
   second reading of the reviewers' own checkers. None of this is a proof of the verifiers: the proofs above are
   of the properties they state.
 
@@ -462,7 +468,7 @@ All of these are codes from before 2026-12-24: they return the word 0, in a call
 signature ("The call", above). A caller must look at the word, and no proof frame of EIP-8141 may name them. The code
 of src/ is not deployed.
 
-**SHRINCS at 0x813636ea32fa45cc86b6eab662ac5b41c7980217** is src/SHRINCS.hex as of commit a89c65a, with the fixes of
+**SHRINCS at 0x813636ea32fa45cc86b6eab662ac5b41c7980217** is src/shrincs/geas/SHRINCS.hex as of commit a89c65a, with the fixes of
 the audit, created by the deterministic deployer (research/tools/deploy_slhdsa.py with the argument SHRINCS). The code
 there is that file, the 176 vectors of vectors/SHRINCS.json are answered as expected (`eth_call`), and the first valid signature
 of the BIP sent as a transaction used 88,135 gas in all (tx
@@ -470,7 +476,7 @@ of the BIP sent as a transaction used 88,135 gas in all (tx
 on a valid stateful signature of a 65,536-byte message gets a failed call; the earlier address answers 0 there
 (its window is 37,525 to 46,300), and both answer 1 with 2,000,000 gas.
 
-The code at SHRINCS's earlier address is src/SHRINCS.hex as of commit 5de9986 (the sha256 of its code is e4337913…, read on chain and equal), before the fix of
+The code at SHRINCS's earlier address is src/shrincs/geas/SHRINCS.hex as of commit 5de9986 (the sha256 of its code is e4337913…, read on chain and equal), before the fix of
 2026-12-23 (its answer did not require 32 bytes from address 2, which is SHA-256 on Sepolia; the gas of a call
 chosen by its caller could still have a valid signature of a long message answered 0). The deployment's record is
 not in this repository. The 176 vectors of vectors/SHRINCS.json are answered there
@@ -478,7 +484,7 @@ as expected (`eth_call`). A stateful verification sent as a transaction, the fir
 (548 bytes, one sibling; 601 bytes of calldata), used 88,124 gas in all
 (tx `0x2c0142d7ff90483b04385ab536a975fd3a5afa42a8e76078c592de55351f5290`).
 
-**SLHDSA128s at 0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355** is src/SLHDSA128s.hex as of commit a89c65a, with the
+**SLHDSA128s at 0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355** is src/slhdsa/geas/SLHDSA128s.hex as of commit a89c65a, with the
 fixes of the audit, created on both networks by the deterministic deployer (salt 0), so the address is a function of the code
 (research/tools/deploy_slhdsa.py; research/deployments/*.json). On both, the code there is that file, the 50
 vectors of vectors/SLHDSA128s.json are answered as expected (`eth_call`), and a verification sent as a
@@ -487,7 +493,7 @@ Hegota tx `0x7910f1d14271ae01d21c42d10fc230bdae0f36a6f1a5160df9724d33ef13fcbe`).
 37,250 or 46,075 gas on a valid signature of a 65,536-byte message (an `eth_call` with that contract as a state
 override) gets a failed call; the earlier address answers 0 there, and both answer 1 with 2,000,000 gas.
 
-The code at each earlier address of SLHDSA128s is src/SLHDSA128s.hex as of commit 5de9986 (the sha256 of its code is 11391db1…), before the
+The code at each earlier address of SLHDSA128s is src/slhdsa/geas/SLHDSA128s.hex as of commit 5de9986 (the sha256 of its code is 11391db1…), before the
 fixes of 2026-12-23 ("The SHA-256 precompile", above): address 2 is SHA-256 on both networks, so the deployed
 code answers as FIPS 205 does, except that a caller who chooses the gas of a call can have a valid signature of a
 long message answered 0 in place of a failed call. The receipts are research/deployments/slhdsa128s-*-receipt.json.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The packed public key of src/MLDSA44KP.eas, MLDSA65KP.eas and MLDSA87KP.eas, which take their key in the
-calldata, as short as the kernels allow: 13,120, 24,064 and 43,840 bytes (src/lib/MLDSAKeyPacked.eas reads it).
+"""The packed public key of src/mldsa/geas/MLDSA44KP.eas, MLDSA65KP.eas and MLDSA87KP.eas, which take their key in the
+calldata, as short as the kernels allow: 13,120, 24,064 and 43,840 bytes (src/mldsa/geas/lib/MLDSAKeyPacked.eas reads it).
 
 For a public key pk = (rho, t1) of k rows and l columns, three parts, one after the other:
 
@@ -19,7 +19,7 @@ a number are those of one word of what the kernels take.
 
 There is no slack: every string of 736 k l + 320 k + 64 bytes is a packed key. A field of t1 is any 10 bits, as
 in FIPS 204. A field of A is any 23 bits, and Q is below 2^23: a field that is not below Q stands for itself
-modulo Q, which is what the kernel of the rows computes with it (src/lib/MLDSAKeyPacked.eas says why), so
+modulo Q, which is what the kernel of the rows computes with it (src/mldsa/geas/lib/MLDSAKeyPacked.eas says why), so
 8,191 values of a field have two encodings. The verifiers do not tell the two apart, and do not test that A
 is ExpandA of some rho, nor that tr is the hash of a key: whoever calls them binds the bytes of the key to an
 account. Since tr is read and not computed, it does not change with t1 as it does in FIPS 204, and a signature
@@ -134,7 +134,7 @@ def reduced(name, pkey):
 
 
 def verify_p(name, data, prefix=b"\x00\x00"):
-    """What src/MLDSA*KP.eas answers for the input `data`, whatever its bytes are, when the kernels are there: 0
+    """What src/mldsa/geas/MLDSA*KP.eas answers for the input `data`, whatever its bytes are, when the kernels are there: 0
     if it is shorter than a packed key and a signature; if not, for pkey || sig || M, Algorithm 8 of FIPS 204 with
     the matrix of pkey's fields modulo Q, the t1 and the tr read in pkey."""
     std = base(name)

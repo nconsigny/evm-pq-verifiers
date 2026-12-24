@@ -1,5 +1,5 @@
-"""Writes vectors/P521H.json, the vectors of src/P521H.eas: {"name", "input", "valid"}, the input being the 328
-bytes of src/P521.eas (Qx, Qy, r, s, digest) and the hints after them (ref/p521h.py).
+"""Writes vectors/P521H.json, the vectors of src/p521/geas/P521H.eas: {"name", "input", "valid"}, the input being the 328
+bytes of src/p521/geas/P521.eas (Qx, Qy, r, s, digest) and the hints after them (ref/p521h.py).
 
     python3 ref/p521h_vectors.py
 

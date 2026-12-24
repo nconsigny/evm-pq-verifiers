@@ -1,4 +1,4 @@
-"""src/P521.eas against ref/p521.py on random inputs: what the code returns must be what `verify` says.
+"""src/p521/geas/P521.eas against ref/p521.py on random inputs: what the code returns must be what `verify` says.
 
     python3 units/fuzz_p521.py [cases] [seed]
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Counts, for each vector of vectors/SLHDSA128s.json, the SHA-256 precompile calls that an exact
 FIPS 205 verifier makes, split by kind, and checks it against the formula N = 255 + S.
-Also measures the gas of src/SLHDSA128s.hex on the same vectors, to fit gas(S)."""
+Also measures the gas of src/slhdsa/geas/SLHDSA128s.hex on the same vectors, to fit gas(S)."""
 
 import hashlib
 import json

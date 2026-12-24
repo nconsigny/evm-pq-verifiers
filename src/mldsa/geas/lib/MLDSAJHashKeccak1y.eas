@@ -1,0 +1,75 @@
+;;; SPDX-License-Identifier: MIT OR Apache-2.0
+;;; The permutations of an ML-DSA verifier with junctions, both in the program's own code: what
+;;; lib/MLDSAJCore.eas and lib/MLDSAKCore.eas take from them. A program includes this file before
+;;; lib/MLDSAKCore.eas, or lib/MLDSAJHashFour.eas, which has the same names; it is the choice of ML-DSA-44 and
+;;; 65.
+;;;
+;;; Four states at a time: src/keccak/geas/lib/Keccak4y.eas's routine, 46,834 gas. One state alone:
+;;; src/keccak/geas/lib/Keccak1y.eas's, 21,138 gas with the round placed twice (%Keccak1Routine) and 21,358 with
+;;; the round placed once (%Keccak1RoutineCompact, 865 bytes fewer): the program places one of the two after
+;;; %JHashRoutines, the first if it is then within the 24,576 bytes that a program may be (MLDSA44J2.eas,
+;;; MLDSA44JC2.eas), the second if not (MLDSA65J2.eas, MLDSA65JC2.eas).
+;;;
+;;;     KECCAK_A            88: the state, 25 words. Four states: the lane j of a word (its bits from 64 j) is a
+;;;                         lane of the state j. One state: a lane in the low 8 bytes of each word, zeros above.
+;;;                         The routine of src/keccak/geas/lib/Keccak1y.eas writes the 896 bytes from 0, and is the
+;;;                         cheapest there
+;;;     KECCAK_B            the 640 bytes that the four-way routine writes while it runs, after those
+;;;     %JHashInit          once, before any permutation: nothing with these two routines
+;;;     %JFour              the four states, permuted
+;;;     %JHashRoutines      the code of KeccakF; that of Keccak1F is the routine that the program places
+;;;     %BallValues         writes the two values of a coefficient of c that is not zero where the batches of
+;;;                         SampleInBall read them (lib/MLDSAKCore.eas, %BallFast): 8 bytes at the address 0,
+;;;                         which are 1, and 8 at the address 128, which are Q - 1
+;;;     %BallValuesClear    puts back the word of the state that the second value is written over
+;;;
+;;; The 8 bytes at 0 are before the state, in memory that src/keccak/geas/lib/Keccak1y.eas's routine writes and
+;;; counts on nowhere. The 8 bytes at 128 are the lane 2 of the word 1 of the four states: that word is kept at
+;;; J_KEEP while SampleInBall draws. The routine of one state asks a state whose lanes are alone in their words,
+;;; and leaves one: what it is given was written a whole word at a time, or is a lane taken out of a word of four
+;;; (%JLaneOf). The two routines take up to 41 and 64 words of stack above the address that they go back to;
+;;; where they are jumped to the stack has at most 6 words under it.
+;;;
+;;; Every instruction is followed by the stack that it leaves, top first; `..` is what a macro leaves alone.
+
+#include "../../../keccak/geas/lib/Keccak4y.eas"
+#include "../../../keccak/geas/lib/Keccak1y.eas"
+
+#define KECCAK_A = 88
+#define KECCAK_B = 896
+#define J_KEEP = HM + 320   ; a word: that of the state that the value Q - 1 is over
+
+#define %JHashInit {        ; []
+    %KeccakInit             ; []
+}
+
+#define %JFour {            ; [..]
+    push @back              ; [@back, ..]
+    jump @KeccakF           ; [@back, ..]
+back:                       ; [..]
+}
+
+#define %BallValues {       ; [..]
+    push KECCAK_A + 32      ; [at, ..]
+    mload                   ; [word, ..]
+    push J_KEEP             ; [J_KEEP, word, ..]
+    mstore                  ; [..]
+    push 1 << 192           ; [1 << 192, ..]
+    push 0                  ; [0, 1 << 192, ..]
+    mstore                  ; [..]
+    push (Q - 1) << 128     ; [(Q - 1) << 128, ..]
+    push KECCAK_A + 32      ; [at, (Q - 1) << 128, ..]
+    mstore                  ; [..]
+}
+
+#define %BallValuesClear {  ; [..]
+    push J_KEEP             ; [J_KEEP, ..]
+    mload                   ; [word, ..]
+    push KECCAK_A + 32      ; [at, word, ..]
+    mstore                  ; [..]
+}
+
+#define %JHashRoutines {
+    %KeccakRoutine
+    %KeccakTable
+}

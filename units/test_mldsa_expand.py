@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """The expansion of a standard ML-DSA public key on the EVM and the registration of its key contracts
-(src/MLDSA44Expand.eas, MLDSA65Expand.eas, MLDSA87Expand.eas; src/MLDSA*ExpandP.eas; src/MLDSA44Register.eas,
+(src/mldsa/geas/MLDSA44Expand.eas, MLDSA65Expand.eas, MLDSA87Expand.eas; src/mldsa/geas/MLDSA*ExpandP.eas; src/mldsa/geas/MLDSA44Register.eas,
 MLDSA65Register.eas, MLDSA87Register.eas) against the references: ref/mldsa_register.py says what they answer,
 with ref/mldsa_k2pk.py, ref/mldsa_ckey.py and ref/mldsa_pkey.py for the keys and ref/mldsa.py for FIPS 204.
 
     .venv/bin/python units/test_mldsa_expand.py [public keys for each set, default 300] [seed, default 1]
 
 1. What the programs are made of. The constants of the conversion of a polynomial of ExpandA to its 64 elements
-   (src/lib/MLDSAExpandKey2.eas) are computed again here from the zetas of FIPS 204 and the two layers that they
+   (src/mldsa/geas/lib/MLDSAExpandKey2.eas) are computed again here from the zetas of FIPS 204 and the two layers that they
    undo, and are the pushes of units/MLDSAExpandSix.eas, in their order; their four digits are below Q. No
    program has an instruction that writes storage, sends value, calls a contract that is not its kernel or
    destroys itself: MLDSA*Expand call MLDSAForward2 and nothing else, MLDSA*ExpandP call nothing, MLDSA*Register
@@ -42,7 +42,7 @@ with ref/mldsa_k2pk.py, ref/mldsa_ckey.py and ref/mldsa_pkey.py for the keys and
    vector's signature and message given to MLDSA*KC2 and MLDSA*JC2 with the addresses that the registration
    returned (the junctions of ref/mldsa_junctions.py), to MLDSA*K2 and MLDSA*J2 with the whole key that
    MLDSA*Expand returned, and to MLDSA*KP with the key that MLDSA*ExpandP returned: the answer of each is the
-   vector's, that of the program on the standard key (src/MLDSA44.eas) and that of ref/mldsa.py. And the same
+   vector's, that of the program on the standard key (src/mldsa/geas/MLDSA44.eas) and that of ref/mldsa.py. And the same
    for signatures made here, valid and changed (units/mldsa_fuzz.py), against dilithium-py and ref/mldsa.py.
 9. Faults: 16 changes of the sources, one at a time (FAULTS), each built here and found by the check that is
    named for it: the keys of 3, the conversion alone, tr alone, a key of 4, or the bound 2^23 - 2^17 of 6. The
@@ -73,6 +73,7 @@ import mldsa_pkey
 import mldsa_register
 import mldsa_vectors as v
 import pq
+import layout
 from mldsa import Q, ZETAS
 
 NAMES = ("MLDSA44", "MLDSA65", "MLDSA87")
@@ -368,19 +369,19 @@ def refused(name):
 # 6. and 9. Programs built here: another bound, a fault.
 
 def built(name, kind, changes=(), below=None):
-    """The code of src/`name``kind`.eas with changes of its sources: (file of src/lib or "program", pattern,
+    """The code of the program `name``kind` with changes of its sources: (file of its lib/ or "program", pattern,
     replacement), each pattern being there once; `below`: another A_BELOW."""
     changes = list(changes) + ([("program", r"#define A_BELOW = Q\b", "#define A_BELOW = %s" % below)] if below else [])
     with tempfile.TemporaryDirectory() as tmp:
-        os.mkdir(os.path.join(tmp, "lib"))
-        texts = {"program": open(os.path.join(ROOT, "src", name + kind + ".eas")).read()}
-        texts.update({lib: open(os.path.join(ROOT, "src", "lib", lib + ".eas")).read() for lib in LIBS})
+        layout.copy_geas(tmp)
+        program = layout.geas(name + kind) + ".eas"
         for file, pattern, to in changes:
-            texts[file], count = re.subn(pattern, to, texts[file])
+            assert file == "program" or file in LIBS, file
+            path = os.path.join(tmp, program if file == "program" else layout.geas_lib(file) + ".eas")
+            text, count = re.subn(pattern, to, open(path).read())
             assert count == 1, "%s: %r is there %d times" % (file, pattern, count)
-        for file, text in texts.items():
-            open(os.path.join(tmp, "program.eas" if file == "program" else os.path.join("lib", file + ".eas")), "w").write(text)
-        run = subprocess.run([pq.GEAS, "-a", "program.eas"], capture_output=True, text=True, cwd=tmp)
+            open(path, "w").write(text)
+        run = subprocess.run([pq.GEAS, "-a", program], capture_output=True, text=True, cwd=tmp)
         assert run.returncode == 0 and not run.stderr, run.stdout + run.stderr
         return run.stdout.strip()
 
@@ -590,12 +591,13 @@ def faults(name):
         for check in by:
             if check == "six":              # the conversion alone, with the same change
                 with tempfile.TemporaryDirectory() as tmp:
-                    os.mkdir(os.path.join(tmp, "lib"))
-                    for lib in LIBS:
-                        text = open(os.path.join(ROOT, "src", "lib", lib + ".eas")).read()
-                        open(os.path.join(tmp, "lib", lib + ".eas"), "w").write(re.sub(pattern, to, text) if lib == file else text)
-                    open(os.path.join(tmp, "six.eas"), "w").write(open(os.path.join(ROOT, "units", "MLDSAExpandSix.eas")).read().replace("../src/lib/", "lib/"))
-                    run = subprocess.run([pq.GEAS, "-a", "six.eas"], capture_output=True, text=True, cwd=tmp)
+                    layout.copy_geas(tmp, units=True)
+                    assert file in LIBS, file
+                    path = os.path.join(tmp, layout.geas_lib(file) + ".eas")
+                    text, count = re.subn(pattern, to, open(path).read())
+                    assert count == 1, (what, count)
+                    open(path, "w").write(text)
+                    run = subprocess.run([pq.GEAS, "-a", "units/MLDSAExpandSix.eas"], capture_output=True, text=True, cwd=tmp)
                     assert run.returncode == 0 and not run.stderr, run.stdout + run.stderr
                 seen[check] = sum(pq.run(run.stdout.strip(), six_input(a))[0] != "0x" + mldsa_k2pk.poly(mldsa_k2pk.six(mldsa.intt(a)))[32:].hex() for a in polys)
             elif check in ("keys", "tr"):

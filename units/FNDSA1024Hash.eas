@@ -1,6 +1,6 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; A part of FN-DSA-1024's verification (src/lib/FNDSACore.eas), run alone: the input is that of the verifier, and the
-;;; output is the point that the nonce and the message are hashed to, 8 bytes a coefficient.
+;;; A part of FN-DSA-1024's verification (src/fndsa/geas/lib/FNDSACore.eas), run alone: the input is that of the
+;;; verifier, and the output is the point that the nonce and the message are hashed to, 8 bytes a coefficient.
 
 #pragma target "cancun"
 
@@ -11,8 +11,8 @@
 #define SIG = 1280
 #define SQBETA = 70265242
 
-#include "../src/lib/Keccak1x.eas"
-#include "../src/lib/FNDSACore.eas"
+#include "../src/keccak/geas/lib/Keccak1x.eas"
+#include "../src/fndsa/geas/lib/FNDSACore.eas"
 
     %FnDsaStart
     %FnDsaHash

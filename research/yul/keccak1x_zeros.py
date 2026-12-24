@@ -1,4 +1,4 @@
-"""Why src/lib/Keccak1x.eas no longer writes zeros at 88 and 504 (2026-12-23; corrected by the audit of 2026-12-24).
+"""Why src/keccak/geas/lib/Keccak1x.eas no longer writes zeros at 88 and 504 (2026-12-23; corrected by the audit of 2026-12-24).
 
 The helper that the routine is ported from zeroed two ranges of its working memory in the first round, the state being
 at 0. Here they were written at the addresses 88 and 504 wherever KECCAK_A is. This builds units/Keccak1x.eas as it was
@@ -40,9 +40,9 @@ def build(at):
         assert n == 1
     unit = open(os.path.join(ROOT, "units", "Keccak1x.eas")).read().replace("#define KECCAK_A = 0x60", "#define KECCAK_A = %d" % at)
     with tempfile.TemporaryDirectory() as tmp:
-        os.makedirs(os.path.join(tmp, "src", "lib"))
+        os.makedirs(os.path.join(tmp, "src", "keccak", "geas", "lib"))
         os.makedirs(os.path.join(tmp, "units"))
-        open(os.path.join(tmp, "src", "lib", "Keccak1x.eas"), "w").write(src)
+        open(os.path.join(tmp, "src", "keccak", "geas", "lib", "Keccak1x.eas"), "w").write(src)
         open(os.path.join(tmp, "units", "Keccak1x.eas"), "w").write(unit)
         run = subprocess.run([pq.GEAS, "-a", "units/Keccak1x.eas"], capture_output=True, text=True, cwd=tmp)
         assert re.fullmatch("[0-9a-f]+", run.stdout.strip()), run.stderr[-500:]

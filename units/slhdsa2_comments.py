@@ -1,4 +1,4 @@
-"""Has geas check every stack comment of src/lib/SLHDSA2Core.eas, for the two programs that place it.
+"""Has geas check every stack comment of src/slhdsa/geas/lib/SLHDSA2Core.eas, for the two programs that place it.
 
 geas's stack checker does not follow the jump into a ladder, PC ADD JUMP, whose place is computed: past the first
 chain of a layer it checks nothing. Here that jump is replaced, in a copy of the sources, by what it does to the
@@ -18,8 +18,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import pq
 
-CORE = "src/lib/SLHDSA2Core.eas"
-PROGRAMS = ["src/SLHDSA128s2.eas", "src/SLHDSA128s2I.eas"]
+CORE = "src/slhdsa/geas/lib/SLHDSA2Core.eas"
+PROGRAMS = ["src/slhdsa/geas/SLHDSA128s2.eas", "src/slhdsa/geas/SLHDSA128s2I.eas"]
 
 
 def linear(text):
@@ -32,7 +32,7 @@ def main():
     with tempfile.TemporaryDirectory() as copy:
         text, jumps = linear(open(os.path.join(ROOT, CORE)).read())
         assert jumps == 1, "%d jumps into a ladder in the core, and not one" % jumps
-        os.makedirs(os.path.join(copy, "src", "lib"))
+        os.makedirs(os.path.dirname(os.path.join(copy, CORE)))
         open(os.path.join(copy, CORE), "w").write(text)
         for path in PROGRAMS:
             open(os.path.join(copy, path), "w").write(open(os.path.join(ROOT, path)).read())

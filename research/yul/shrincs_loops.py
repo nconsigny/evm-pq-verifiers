@@ -1,5 +1,5 @@
 """SHRINCS in Yul arranged as the geas is (SHRINCSLoops.yul: loops over the trees, the levels and the chains), against the
-geas and against yul/SHRINCS.yul, which is unrolled: what the language changes, and what the arrangement does.
+geas and against src/shrincs/yul/SHRINCS.yul, which is unrolled: what the language changes, and what the arrangement does.
 
     python3 research/yul/shrincs_loops.py"""
 import os,sys,re
@@ -8,7 +8,7 @@ sys.path.insert(0,os.path.join(ROOT,'tools'))
 import yul,pq
 from concurrent.futures import ThreadPoolExecutor
 raw=open(os.path.join(ROOT,'research','yul','SHRINCSLoops.yul')).read()
-text=re.sub(r"^[ \t]*//@include (\S+)[ \t]*$",lambda m:open(yul.ROOT+'/yul/'+m.group(1)).read(),raw,flags=re.M)
+text=re.sub(r"^[ \t]*//@include (\S+)[ \t]*$",lambda m:open(yul.ROOT+'/src/'+m.group(1)).read(),raw,flags=re.M)
 g=re.search(r"^//@solc (.*)$",text,re.M); st={**yul.DEFAULTS,**dict(i.split('=',1) for i in g.group(1).split())} if g else dict(yul.DEFAULTS)
 code=yul.compile_(text,st); cs=yul.cases_of('SHRINCS')
 with ThreadPoolExecutor(8) as p:

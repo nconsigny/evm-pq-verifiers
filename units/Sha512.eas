@@ -1,11 +1,11 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The routine of src/lib/Sha512.eas, run alone. The input is a hash value, 8 words of 32 bytes each holding a
-;;; word of 64 bits, followed by blocks of 128 bytes; the output is the hash value after the blocks, as 8 words.
-;;; With no hash value and no block, the output is the initial hash value of SHA-512.
+;;; The routine of src/slhdsa/geas/lib/Sha512.eas, run alone. The input is a hash value, 8 words of 32 bytes each
+;;; holding a word of 64 bits, followed by blocks of 128 bytes; the output is the hash value after the blocks, as 8
+;;; words. With no hash value and no block, the output is the initial hash value of SHA-512.
 
 #pragma target "cancun"
 
-#include "../src/lib/Sha512.eas"
+#include "../src/slhdsa/geas/lib/Sha512.eas"
 
 #define SHA_ST = 0
 #define SHA_W = 272

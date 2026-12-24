@@ -1,5 +1,5 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; The matrix of a packed key, unpacked as src/MLDSA44KP.eas unpacks it (%KeyPolys of lib/MLDSAKeyPacked.eas),
+;;; The matrix of a packed key, unpacked as src/mldsa/geas/MLDSA44KP.eas unpacks it (%KeyPolys of lib/MLDSAKeyPacked.eas),
 ;;; alone: nothing is called. The input is a packed key, or the 11,776 bytes of its 16 polynomials of A. The
 ;;; output is, for each of the 4 rows, the 4,224 bytes that the verifier has from ROW + 32 when the row is
 ;;; unpacked: for each of its 4 polynomials, the 32 words of its cells, 8 coefficients a word, and a word that is
@@ -7,11 +7,11 @@
 
 #pragma target "cancun"
 
-#include "../src/lib/MLDSAHashKeccak1y.eas"
-#include "../src/lib/MLDSAKCore.eas"
-#include "../src/lib/MLDSAKernelsPorted.eas"
-#include "../src/lib/MLDSAKeyPacked.eas"
-#include "../src/lib/MLDSA44KZ.eas"
+#include "../src/mldsa/geas/lib/MLDSAHashKeccak1y.eas"
+#include "../src/mldsa/geas/lib/MLDSAKCore.eas"
+#include "../src/mldsa/geas/lib/MLDSAKernelsPorted.eas"
+#include "../src/mldsa/geas/lib/MLDSAKeyPacked.eas"
+#include "../src/mldsa/geas/lib/MLDSA44KZ.eas"
 
 #define K = 4               ; the rows of the matrix
 #define L = 4               ; its columns

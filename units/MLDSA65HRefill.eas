@@ -1,16 +1,17 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; SampleInBall of src/MLDSA65H.eas run alone (%BallH of lib/MLDSAHCore.eas), with blocks of 24 bytes of SHAKE256's output in the place of 136, so that the block of the hint is used up, on an input
-;;; laid out as the verifier's: c~ after where the key is, O* at its place in the hint. The output is c, 64 words.
+;;; SampleInBall of src/mldsa/geas/MLDSA65H.eas run alone (%BallH of lib/MLDSAHCore.eas), with blocks of 24 bytes of
+;;; SHAKE256's output in the place of 136, so that the block of the hint is used up, on an input laid out as the
+;;; verifier's: c~ after where the key is, O* at its place in the hint. The output is c, 64 words.
 ;;; units/test_mldsa_h.py compares it with ref/mldsa_hint.py's `ball`.
 
 #pragma target "cancun"
 
-#include "../src/lib/Keccak4x.eas"
-#include "../src/lib/MLDSAKCore.eas"
-#include "../src/lib/MLDSAKernelsPorted.eas"
-#include "../src/lib/MLDSAKeyCalldata.eas"
-#include "../src/lib/MLDSAHCore.eas"
-#include "../src/lib/MLDSA65KZ.eas"
+#include "../src/keccak/geas/lib/Keccak4x.eas"
+#include "../src/mldsa/geas/lib/MLDSAKCore.eas"
+#include "../src/mldsa/geas/lib/MLDSAKernelsPorted.eas"
+#include "../src/mldsa/geas/lib/MLDSAKeyCalldata.eas"
+#include "../src/mldsa/geas/lib/MLDSAHCore.eas"
+#include "../src/mldsa/geas/lib/MLDSA65KZ.eas"
 
 #define K = 6                ; the rows of the matrix
 #define L = 5                ; its columns
