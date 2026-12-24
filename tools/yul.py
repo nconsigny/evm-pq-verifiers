@@ -137,7 +137,7 @@ def drawn(name, count):
 
 
 def wanted(v):
-    return v["output"] if "output" in v else pq.ONE if v["valid"] else pq.ZERO
+    return v["output"] if "output" in v else pq.ONE if v["valid"] else pq.REFUSED
 
 
 def with_yul_kernels(accounts):

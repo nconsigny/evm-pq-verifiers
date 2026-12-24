@@ -110,7 +110,7 @@ def model(name, kind, data, state, prefix=b"\x00\x00", block=136):
 def answer(name, kind, data, state, want, what, code=None):
     accounts = {**kernels.kernels(name + kind), **{"0x" + a.hex(): c.hex() for a, c in state.items() if c}}
     out, gas = pq.run(code or pq.code_of(name + kind), data, accounts=accounts)
-    assert out == (pq.ONE if want else pq.ZERO), "%s%s, %s: %s, expected %s" % (name, kind, what, out, want)
+    assert out == (pq.ONE if want else pq.REFUSED), "%s%s, %s: %s, expected %s" % (name, kind, what, out, want)
 
 
 def named():
@@ -390,9 +390,9 @@ def lacking(name):
             for other in ("5f5ff3", "5f5ffd") + ((forward,) if kernel == "MLDSAForward2" else ()):      # in its place: a program that returns nothing, one that reverts, the ported kernel
                 assert pq.run(code, data, accounts={**accounts, **held, address: other})[0] is None, "an answer with another program in the place of a kernel"
         if held:
-            assert pq.run(code, data, accounts=accounts)[0] == pq.ZERO, "an answer other than 0 without the contracts of the key"
+            assert pq.run(code, data, accounts=accounts)[0] == pq.REFUSED, "an answer other than 0 without the contracts of the key"
             for address in held:
-                assert pq.run(code, data, accounts={**accounts, **{a: c for a, c in held.items() if a != address}})[0] == pq.ZERO, "an answer other than 0 without a contract of the key"
+                assert pq.run(code, data, accounts={**accounts, **{a: c for a, c in held.items() if a != address}})[0] == pq.REFUSED, "an answer other than 0 without a contract of the key"
         limits = sorted({full * i // 40 for i in range(1, 40)} | {full - d for d in (1, 2, 100, 1000, 3000, 10000, 20000, 50000, 60000)})
         for gas in limits:
             answered, used = pq.run(code, data, gas=gas, accounts={**accounts, **held})

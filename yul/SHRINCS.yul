@@ -5,8 +5,8 @@
 //
 // The input is pk || sig || msg: the public key, 48 bytes (PK.seed, sl_root, sf_root, 16 each), the signature, whose
 // first byte gives its length, and the message, which is the rest. The output is one word: 1 if shrincs_verify(msg,
-// sig, ctx, pk) of the specification is true for the empty context, 0 if it is not or if the input is shorter than a
-// public key and the signature that this byte announces. It does not revert.
+// sig, ctx, pk) of the specification is true for the empty context. If it is not, or if the input is shorter than a
+// public key and the signature that this byte announces, the call reverts, with the word 0.
 //
 // The steps of the chains, the levels of the trees and the layout of memory are those of SLHDSA128s2.yul, from
 // ParallaxProtocol/slh-dsa-sha2-128s-evm (src/SlhDsaSha2_128sVerifier.yul, MIT):
@@ -108,14 +108,15 @@ object "SHRINCS" {
             function answer(ok, at) {
                 let same := lt(shr(128, xor(mload(PAYLOAD()), calldataload(at))), ok)
                 mstore(0, and(shr(5, returndatasize()), same))
-                return(0, 32)
+                if mload(0) { return(0, 32) }
+                revert(0, 32)
             }
             // The hash of a long message is dear: when its call fails for want of gas, what is left may be enough to go on, and
             // a valid signature would be answered 0. As in the geas, there is then no answer.
             function hashed(called) { if iszero(called) { invalid() } }
             function reject() {
                 mstore(0, 0)
-                return(0, 32)
+                revert(0, 32)
             }
 
             // PK.seed, followed by zeros, at the start of the regions

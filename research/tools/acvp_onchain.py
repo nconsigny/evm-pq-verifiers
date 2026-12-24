@@ -27,7 +27,7 @@ import mldsa_junctions as mj
 import mldsa_k2pk
 import mldsa_register
 
-ONE, ZERO = d.ONE, d.ZERO
+ONE, REFUSED = d.ONE, d.REFUSED
 SENDER = "0x00000000000000000000000000000000000000aa"
 
 
@@ -56,7 +56,7 @@ def rpc(url, method, params):
 
 def call(url, to, data):
     answer = rpc(url, "eth_call", [{"from": SENDER, "to": to, "data": "0x" + data.hex(), "gas": hex(60_000_000)}, "latest"])
-    return answer.get("result"), answer.get("error")
+    return (d.said(answer) if isinstance(answer.get("error") or {}, dict) else None), answer.get("error")
 
 
 def deploy(net, levels):
@@ -99,7 +99,7 @@ def run(net, levels):
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
             for c, said, same in pool.map(one, [(net.rpc, level, c) for c in cases]):
                 keys += same
-                ok = said == (ONE if c["passed"] else ZERO)
+                ok = said == (ONE if c["passed"] else REFUSED)
                 got = table.setdefault(c["group"], [0, 0, 0])
                 got[0] += ok
                 got[1] += 1

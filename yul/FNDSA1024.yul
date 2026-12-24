@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // FN-DSA-1024: the EVM verifier, in Yul. The equivalent of src/FNDSA1024.eas: the input is pk || sig || msg, a public key of
 // 1793 bytes, a signature of 1280 bytes and the message; the output is one word, 1 if sig is a signature of msg for pk, with
-// the empty context and no pre-hashing, and 0 if it is not, whatever the input is. The program does not revert.
+// the empty context and no pre-hashing, and a revert with the word 0 if it is not, whatever the input is.
 //
 // lib/FNDSACore.yul is the verification, and says what differs from the geas; lib/Keccak1x.yul is the permutation of
 // SHAKE256. This file is the degree.
@@ -23,7 +23,7 @@ object "FNDSA1024" {
             // the answer to an input that is too short, or whose first bytes are not those of the degree
             function reject() {
                 mstore(0, 0)
-                return(0, 32)
+                revert(0, 32)
             }
             //@include lib/Keccak1x.yul
             //@include lib/FNDSACore.yul

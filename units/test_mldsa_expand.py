@@ -533,7 +533,7 @@ def end_to_end(args):
             continue
         pk, sig, msg = (bytes.fromhex(vec[x]) for x in ("pk", "sig", "msg"))
         assert len(pk) == pkb and len(sig) == sigb
-        want = pq.ONE if vec["valid"] else pq.ZERO
+        want = pq.ONE if vec["valid"] else pq.REFUSED
         assert mldsa.verify(name, pk, msg, sig) == vec["valid"]
         got = paths(name, pk, sig, msg, keys, state)
         assert all(x == want for x in got.values()), "%s, %s: %r" % (name, vec["name"], got)
@@ -548,7 +548,7 @@ def end_to_end(args):
             continue
         valid = v.both(name, pk, msg, sig)
         got = paths(name, pk, sig, msg, keys, state)
-        assert all(x == (pq.ONE if valid else pq.ZERO) for x in got.values()), "%s, seed %r, %s: %r" % (name, seed, what, got)
+        assert all(x == (pq.ONE if valid else pq.REFUSED) for x in got.values()), "%s, seed %r, %s: %r" % (name, seed, what, got)
         tally[(what, valid)] = tally.get((what, valid), 0) + 1
     return name, held, not_held, standard, len(keys) - standard, tally
 

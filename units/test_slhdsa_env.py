@@ -89,7 +89,7 @@ def without_precompile():
               ("SLHDSA192s", "slhdsa192s_forged_without_precompile.hex")]
     for name, file in forged:
         data = bytes.fromhex(open(os.path.join(ROOT, "units", "data", file)).read().strip())
-        assert pq.run(pq.code_of(name), data)[0] == pq.ZERO, "not a signature with the precompile"
+        assert pq.run(pq.code_of(name), data)[0] == pq.REFUSED, "not a signature with the precompile"
         code, _ = redirected(name)
         for at42 in (EMPTY, REVERTS):
             assert run(code, data, at42) != pq.ONE, "%s accepts %s without the precompile" % (name, file)

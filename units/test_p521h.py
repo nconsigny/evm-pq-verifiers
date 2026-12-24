@@ -81,7 +81,7 @@ def vector_case(job):
         return None
     data, want = made
     out, gas = pq.run(code("P521H"), data)
-    return v["name"], tail, want, out == (pq.ONE if want else pq.ZERO), h.run(data) == want, gas
+    return v["name"], tail, want, out == (pq.ONE if want else pq.REFUSED), h.run(data) == want, gas
 
 
 def test_vectors(pool):
@@ -227,7 +227,7 @@ def fuzz_case(seed):
         count = h.Count()
         want = h.run(given, count)
         got, gas = pq.run(code("P521H"), given)
-        out.append((seed, kind, what, want, got == (pq.ONE if want else pq.ZERO), sorted(k for k in count.n if "same" in k or k in ("opposite", "first"))))
+        out.append((seed, kind, what, want, got == (pq.ONE if want else pq.REFUSED), sorted(k for k in count.n if "same" in k or k in ("opposite", "first"))))
     return out
 
 
@@ -820,7 +820,7 @@ def limits_case(job):
     if change:
         at = rng.randrange(h.HEAD + h.FIXED, len(data))
         data = data[:at] + bytes([data[at] ^ 1]) + data[at + 1:]
-    want = pq.ONE if h.run(data) else pq.ZERO
+    want = pq.ONE if h.run(data) else pq.REFUSED
     held = {VERIFIER: pq.code_of("P521H")}
     out, full, _ = pq.run_at(VERIFIER, data, held, gas=10**9)
     assert out == want and (out, full) == pq.run(pq.code_of("P521H"), data), "the two ways of running differ"
@@ -867,7 +867,7 @@ def mutant_codes(name):
 
 def vector_answer(job):
     code_, data, valid = job
-    return pq.run(code_, bytes.fromhex(data))[0] == (pq.ONE if valid else pq.ZERO)
+    return pq.run(code_, bytes.fromhex(data))[0] == (pq.ONE if valid else pq.REFUSED)
 
 
 def listed_vectors(pool, code_, keep=lambda name: True):

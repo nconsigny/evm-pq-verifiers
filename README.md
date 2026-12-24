@@ -13,11 +13,28 @@ Every verifier is a contract with no storage and no ABI. The programs of the fir
 
 the public key and the signature in the encoding of the scheme's standard, at their standard lengths, and the
 message, which is the rest of the input (P521 takes a digest in place of the message, and P521H hints after it).
-Such a program returns one word: 1 if the signature is one of the message for that key, 0 if it is not, whatever
-the input is (too short, badly encoded), and it does not revert. The length of the signature is not given: a
-signature of another length moves the place where the message starts, and the input is then read as the
+Such a program returns one word, 1, if the signature is one of the message for that key. If it is not, whatever the
+input is (too short, badly encoded), the call reverts, with the word 0 as its data. The length of the signature is
+not given: a signature of another length moves the place where the message starts, and the input is then read as the
 signature of the standard length and the rest. The families of "ML-DSA on an expanded key" take the inputs that
-their letters say, and those that call kernels revert if a kernel is absent or runs out of gas.
+their letters say.
+
+| The call | Its data | Meaning |
+|---|---|---|
+| succeeds | the word 1 | a signature |
+| reverts | the word 0 | not a signature |
+| fails | nothing | no answer: too little gas, or a kernel that is absent or ran out of gas |
+
+A caller should ask for the success of the call and for the word 1: a call to an address with no code succeeds too,
+and returns nothing. A caller that is to go on after a bad signature must handle the call that fails.
+
+Until 2026-12-24 these programs returned the word 0 for what is not a signature, in a call that succeeded, and **the
+contracts under Deployments still do**. A caller that looks at nothing but the success of the call accepts every
+signature there. A proof frame of EIP-8141 is such a caller ("the claim holds if and only if the call succeeds,
+whatever it returns"): never name one of those addresses as the verifier of a claim. The programs of src/ refuse in a
+proof frame (units/test_refusals.py), but none is made for one: a frame gives its verifier the key and the message
+first and then the proof, and those bytes would be read as the input above. A true claim is refused, and one that
+passed would say nothing of the message that it names.
 
 ## Layout
 
@@ -47,16 +64,16 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
 
 | Program | Scheme | pk, sig (bytes) | Code (bytes) | Gas |
 |---|---|---|---|---|
-| MLDSA44 | FIPS 204 ML-DSA-44 | 1312, 2420 | 18,588 | 3.07M (32-byte message) |
-| MLDSA65 | FIPS 204 ML-DSA-65 | 1952, 3309 | 18,591 | 4.73M |
-| MLDSA87 | FIPS 204 ML-DSA-87 | 2592, 4627 | 18,590 | 7.28M |
-| FNDSA512 | FN-DSA-512 (provisional, see below) | 897, 666 | 9,092 | 0.78M to 0.95M |
-| FNDSA1024 | FN-DSA-1024 (provisional) | 1793, 1280 | 10,116 | 1.57M to 1.77M |
-| SLHDSA128s | FIPS 205 SLH-DSA-SHA2-128s | 32, 7856 | 1,115 | 0.55M to 0.58M |
-| SLHDSA128s2 | FIPS 205 SLH-DSA-SHA2-128s, written for gas | 32, 7856 | 16,498 | 0.50M to 0.53M |
-| SLHDSA128s2I | the same, given M' (slh_verify_internal) | 32, 7856 | 16,498 | 0.50M to 0.53M |
-| SLHDSA192s | FIPS 205 SLH-DSA-SHA2-192s | 48, 16224 | 10,269 | 8.15M to 8.24M (short message) |
-| SHRINCS | BIP 363 SHRINCS (draft, see below) | 48, 548 to 4615 or 5777 | 1,773 | 64k to 156k stateful, 0.40M to 0.44M stateless |
+| MLDSA44 | FIPS 204 ML-DSA-44 | 1312, 2420 | 18,595 | 3.07M (32-byte message) |
+| MLDSA65 | FIPS 204 ML-DSA-65 | 1952, 3309 | 18,598 | 4.73M |
+| MLDSA87 | FIPS 204 ML-DSA-87 | 2592, 4627 | 18,597 | 7.28M |
+| FNDSA512 | FN-DSA-512 (provisional, see below) | 897, 666 | 9,099 | 0.78M to 0.95M |
+| FNDSA1024 | FN-DSA-1024 (provisional) | 1793, 1280 | 10,123 | 1.57M to 1.77M |
+| SLHDSA128s | FIPS 205 SLH-DSA-SHA2-128s | 32, 7856 | 1,129 | 0.55M to 0.58M |
+| SLHDSA128s2 | FIPS 205 SLH-DSA-SHA2-128s, written for gas | 32, 7856 | 16,512 | 0.50M to 0.53M |
+| SLHDSA128s2I | the same, given M' (slh_verify_internal) | 32, 7856 | 16,512 | 0.50M to 0.53M |
+| SLHDSA192s | FIPS 205 SLH-DSA-SHA2-192s | 48, 16224 | 10,288 | 8.15M to 8.24M (short message) |
+| SHRINCS | BIP 363 SHRINCS (draft, see below) | 48, 548 to 4615 or 5777 | 1,801 | 64k to 156k stateful, 0.40M to 0.44M stateless |
 | P521 | ECDSA P-521 on a digest of 64 bytes | 132, 132 | 22,862 | 3.61M to 3.74M (random signatures) |
 | P521H | the same, with hints (see below) | 132, 132, and 300 bytes and 66 a slope | 36,231 | 0.92M to 0.94M with every slope |
 
@@ -73,11 +90,11 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
   block, 91% of the gas of 192s). The SHAKE sets would take a Keccak permutation for each of about 2,100 hashes.
 - **SLHDSA128s2** takes the call of SLHDSA128s and has answered every input of the tests as it does (its vectors,
   the 2,520 inputs of units/fuzz_slhdsa2.py, the 410 outside vectors of the audit), for about 50,000 gas less: on
-  the same 21 signatures, 83,744 + 233.86 gas a step of the chains (521,035 at the mean of a signature, 1,869.86
-  steps), where SLHDSA128s takes 129,385 + 236. The steps of its chains and the levels of its trees are ported
+  the same 21 signatures, 83,755 + 233.87 gas a step of the chains (521,050 at the mean of a signature, 1,869.86
+  steps), where SLHDSA128s takes 129,396 + 236. The steps of its chains and the levels of its trees are ported
   from ParallaxProtocol/slh-dsa-sha2-128s-evm (Yul, MIT), the best public verifier that we know, which takes
-  86,877 + 233.29 a step there (523,088 at the mean): SLHDSA128s2 is below it on each of the 21, by 1,822 to
-  2,242 gas (0.40%), and units/slhdsa2_gas.py, which prints the three laws and the instructions of the two
+  86,877 + 233.29 a step there (523,088 at the mean): SLHDSA128s2 is below it on each of the 21, by 1,805 to
+  2,227 gas (0.39%), and units/slhdsa2_gas.py, which prints the three laws and the instructions of the two
   programs by part, fails if it is not. src/lib/SLHDSA2Core.eas says what is ported and what is not (the raw
   call, the signature read or copied in place, the entries of the chains, the sum of the digits, the answer);
   it and the two programs are MIT, with Parallax's notice, not MIT OR Apache-2.0. The answer is 1 only if the
@@ -90,14 +107,12 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
   tampered inputs; units/slhdsa2_comments.py has geas check every stack comment.
 - **The SHA-256 precompile.** The SLH-DSA programs and SHRINCS call SHA-256 at address 2. Each answers 1 only if
   its last call returned the 32 bytes of a hash: on a chain where address 2 has no code, every call would
-  succeed and compute nothing, and the answer is 0. If a call that hashes the message fails for want of gas, the
-  program executes INVALID: the call fails, and gives no answer. Until 2026-12-23 SLHDSA128s, SLHDSA192s and
+  succeed and compute nothing, and the signature is refused. If a call that hashes the message fails for want of gas, the
+  program executes INVALID: the call fails with no data, and gives no answer. Until 2026-12-23 SLHDSA128s, SLHDSA192s and
   SHRINCS did neither: with no code at address 2 SLHDSA128s accepted a signature of zeros and SLHDSA192s a
   forgery made from one valid signature, and SLHDSA128s answered 0 to a valid signature of a 65,536-byte message
   at gas limits from 37,250 to 46,075 (findings of the audit; units/test_slhdsa_env.py runs both cases on the
-  five programs). The SLHDSA128s deployed on Sepolia and hegota-devnet-0 (Deployments) is that earlier code:
-  address 2 is SHA-256 on both networks, so its answers there are those of FIPS 205, except that a caller who
-  chooses the gas of a call can have a valid signature of a long message answered 0 in place of a failed call.
+  five programs). The first deployments of SLHDSA128s and SHRINCS (Deployments, "earlier code") are that code.
 - **FN-DSA** is not a standard yet: FIPS 206 is not published. The verifiers match Thomas Pornin's fn-dsa
   (github.com/pornin/rust-fn-dsa, commit 0629bb1, v0.4.0; raw message, empty context), which differs from
   round-3 Falcon. They must be checked again when FIPS 206 is published.
@@ -117,7 +132,7 @@ Gas is that of the execution of a valid signature, as go-ethereum's `evm run` co
   passed. It tests Qx, Qy < p and Q on the curve (the cofactor is 1, so that is the full validation of the
   public key), and 0 < r, s < n. A caller that decodes DER signatures must refuse every encoding that is not
   strict DER: the program sees r and s only. It calls MODEXP, whose price depends on the fork (130,804 gas under
-  EIP-7883, about 15,000 before); on a chain with no MODEXP at address 5 it answers 0 to every signature.
+  EIP-7883, about 15,000 before); on a chain with no MODEXP at address 5 it refuses every signature.
   The routines of its field and points (src/lib/P521Field.eas) are written by tools/p521_gen.py.
 - **P521H** takes the 328 bytes of P521 and, after them, hints that anyone can compute from them (ref/p521h.py):
   300 bytes (flags, a number `tail`, the y of the point R = u1 G + u2 Q whose x is r, three integers g, v1, v2
@@ -163,7 +178,7 @@ A name says how the program is made:
 | letter | meaning |
 |---|---|
 | X | one program, expanded key in the calldata (ref/mldsa_xpk.py) |
-| K | a verifier and two kernels (the transform, the rows) that it calls at the CREATE2 addresses tools/kernels.py computes from their codes (deployer 0x4e59b44847b379578588920cA78FbF26c0B4956C, salt 0); it reverts if a kernel does not answer, and answers 0 if other code there returns as many bytes |
+| K | a verifier and two kernels (the transform, the rows) that it calls at the CREATE2 addresses tools/kernels.py computes from their codes (deployer 0x4e59b44847b379578588920cA78FbF26c0B4956C, salt 0); it fails with no data if a kernel does not answer, and refuses if other code there returns as many bytes |
 | H | K with hinted hashing: one more input, and one more assumption (below) |
 | J | K with junctions: 600 more bytes of input, three states of the last hash, each compared in full with what the verifier computes, so that the hashes are done four at a time; 1 exactly when ML-DSA.Verify accepts and the junctions are the 600 bytes the signature fixes, no assumption (below) |
 | C | the key read from the code of contracts, whose addresses the input gives |
@@ -189,17 +204,17 @@ Execution, mean of 100 signatures of 32-byte messages, every account cold (go-et
 | ZKNox, perf/mldsa-evm-kernels b530378 (their figure) | 517,536 | 618,042 | 863,407 |
 | MLDSA*, standard key | 3.07M | 4.73M | 7.28M |
 | X | 796k | 1.10M | 1.20M |
-| K | 502,846 | 603,776 | 846,655 |
-| K2 | 454,492 | 560,407 | 785,233 |
-| H (hinted) | 364,854 | 467,065 | 666,998 |
-| H2 (hinted) | 316,500 | 423,696 | 605,576 |
-| J2 (junctions) | 376,236 | 481,911 | 689,630 |
-| KC, KC2 (key in code) | 506,453, 458,099 | 610,445, 567,076 | 856,382, 794,960 |
-| HC, HC2 (hinted, key in code) | 368,461, 320,107 | 473,734, 430,365 | 676,725, 615,303 |
-| JC2 (junctions, key in code) | 379,843 | 488,580 | 699,357 |
-| J2I, JC2I (M' given) | 376,239, 379,846 | 481,914, 488,583 | 689,633, 699,360 |
-| J2M, JC2M (mu given) | 353,788, 357,287 | 459,238, 465,798 | 688,411, 698,029 |
-| KP (packed key) | 626,059 | 804,295 | 1,156,018 |
+| K | 502,859 | 603,789 | 846,668 |
+| K2 | 454,505 | 560,420 | 785,246 |
+| H (hinted) | 364,867 | 467,078 | 667,011 |
+| H2 (hinted) | 316,513 | 423,709 | 605,589 |
+| J2 (junctions) | 376,249 | 481,924 | 689,643 |
+| KC, KC2 (key in code) | 506,466, 458,112 | 610,458, 567,089 | 856,395, 794,973 |
+| HC, HC2 (hinted, key in code) | 368,474, 320,120 | 473,747, 430,378 | 676,738, 615,316 |
+| JC2 (junctions, key in code) | 379,856 | 488,593 | 699,370 |
+| J2I, JC2I (M' given) | 376,252, 379,859 | 481,927, 488,596 | 689,646, 699,373 |
+| J2M, JC2M (mu given) | 353,801, 357,300 | 459,251, 465,811 | 688,424, 698,042 |
+| KP (packed key) | 626,072 | 804,308 | 1,156,031 |
 
 ### Hinted hashing (H)
 
@@ -226,7 +241,7 @@ ML-DSA-44 and 65 are two calls of four and one of a single state (src/lib/Keccak
 the eleven of ML-DSA-87 are three calls of four.
 
 These answer 1 exactly when ML-DSA.Verify accepts and the junctions are those of the signature, with no
-assumption: a wrong junction makes a valid signature answered 0, never an invalid one answered 1. The verifier
+assumption: a wrong junction makes a valid signature refused, never an invalid one accepted. The verifier
 computes mu and SampleInBall itself, starts the chain
 from the zero state, and compares each junction on its 1,600 bits, the capacity as the rate, with the state
 that it computed before it and the block: if the three comparisons hold, every state of the chain is the
@@ -329,7 +344,8 @@ one vector, the programs and the key given as code overrides (one gas less: out 
 rule on the bytes of real inputs, with the nodes' count of an account's first access (3,000, and 100 more a
 read of code than the local `evm`). JC2's figures are of that rule too (units/mldsa_2_gas.py), since the change of
 2026-12-23 that took about 2,400, 2,800 and 3,900 gas off the J programs; the nodes answered 1 at 448,248,
-572,849 and 806,708 before it. What is deployed is under Deployments, below.
+572,849 and 806,708 before it. Each program takes 13 gas more than in this table since 2026-12-24 (a refusal
+reverts). What is deployed is under Deployments, below.
 
 research/CLAIMS.md has the measurements, research/SYNTHESIS.md the options and what was tried and does not
 work (research/DEAD-LEVERS.md).
@@ -371,6 +387,7 @@ implementations, and negatives that each fail one check):
     .venv/bin/python units/fuzz_shrincs.py          # SHRINCS against the BIP's implementation and ref/shrincs.py
     python3 units/slhdsa_comments.py                # the stack comments geas does not follow alone
     .venv/bin/python units/test_slhdsa_env.py       # SLH-DSA and SHRINCS without the precompile, and under a gas limit
+    python3 units/test_refusals.py                   # every verifier: the call fails on what holds no signature, a proof frame's input among them
     python3 units/test_p521_field.py; .venv/bin/python units/fuzz_p521.py
     python3 units/test_p521h.py                     # P521H: P521's vectors with hints, a fuzz against ref/p521h.py, the routines at their bounds, programs less one test
     python3 units/p521h_gas.py                      # P521H: the execution by part, what a transaction pays by tail
@@ -406,9 +423,13 @@ which ref/shrincs_vectors.py downloads at a pinned commit).
 | SHRINCS | Sepolia (11155111) | `0x813636ea32fa45cc86b6eab662ac5b41c7980217` | 2026-12-23, the code of commit a89c65a: tx `0x74832a96171506eb6f533d8b5f8fb7d21eedca61c1a2630c514759276ca1db64`, 2,950,475 gas |
 | SHRINCS, earlier code | Sepolia (11155111) | `0xc9bcda853252232da2f52669665d1625274264e5` | tx `0xcb50cc64be5ec31a5dd18843e123736de99ce45a0afe1fe64a1cae0ad2c61b70`, 2,928,036 gas |
 
-**SHRINCS at 0x813636ea32fa45cc86b6eab662ac5b41c7980217** is src/SHRINCS.hex with the fixes of the audit, created
-by the deterministic deployer (research/tools/deploy_slhdsa.py with the argument SHRINCS). The code there is that
-file, the 176 vectors of vectors/SHRINCS.json are answered as expected (`eth_call`), and the first valid signature
+All of these are codes from before 2026-12-24: they return the word 0, in a call that succeeds, for what is not a
+signature ("The call", above). A caller must look at the word, and no proof frame of EIP-8141 may name them. The code
+of src/ is not deployed.
+
+**SHRINCS at 0x813636ea32fa45cc86b6eab662ac5b41c7980217** is src/SHRINCS.hex as of commit a89c65a, with the fixes of
+the audit, created by the deterministic deployer (research/tools/deploy_slhdsa.py with the argument SHRINCS). The code
+there is that file, the 176 vectors of vectors/SHRINCS.json are answered as expected (`eth_call`), and the first valid signature
 of the BIP sent as a transaction used 88,135 gas in all (tx
 `0xad7f33ff5120f164c33c5e221c39562126b9e65eeaa6881c9244316f784e830a`). A contract that calls it with 46,075 gas
 on a valid stateful signature of a 65,536-byte message gets a failed call; the earlier address answers 0 there
@@ -422,8 +443,8 @@ as expected (`eth_call`). A stateful verification sent as a transaction, the fir
 (548 bytes, one sibling; 601 bytes of calldata), used 88,124 gas in all
 (tx `0x2c0142d7ff90483b04385ab536a975fd3a5afa42a8e76078c592de55351f5290`).
 
-**SLHDSA128s at 0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355** is src/SLHDSA128s.hex with the fixes of the audit,
-created on both networks by the deterministic deployer (salt 0), so the address is a function of the code
+**SLHDSA128s at 0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355** is src/SLHDSA128s.hex as of commit a89c65a, with the
+fixes of the audit, created on both networks by the deterministic deployer (salt 0), so the address is a function of the code
 (research/tools/deploy_slhdsa.py; research/deployments/*.json). On both, the code there is that file, the 50
 vectors of vectors/SLHDSA128s.json are answered as expected (`eth_call`), and a verification sent as a
 transaction used 709,202 gas in all (Sepolia tx `0x5ed6956129caf818b376e54caa4bbe03a3970d06bde1403de821825ece11134d`,

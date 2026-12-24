@@ -19,7 +19,7 @@ object "SHRINCS" {
             function MB() -> v { v := 896 }
             function HEAD() -> v { v := 5825 }
             function digitSum(m) -> s { s := add(mod(and(m, 0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f), 255), mod(and(shr(4, m), 0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f), 255)) }
-            function reject() { mstore(0, 0) return(0, 32) }
+            function reject() { mstore(0, 0) revert(0, 32) }
             function node(out) { pop(staticcall(gas(), 2, W(), 118, out, 32)) }
 
             {
@@ -109,7 +109,8 @@ object "SHRINCS" {
                     layer := add(layer, 0x1000000000000000000000000000000000000000000)
                 }
                 mstore(0, and(iszero(shr(128, xor(mload(LEFT()), calldataload(16)))), staticcall(gas(), 2, 0, 0, 0, 0)))
-                return(0, 32)
+                if mload(0) { return(0, 32) }
+                revert(0, 32)
             }
             let depth := sub(255, height)
             let q, u
@@ -162,7 +163,8 @@ object "SHRINCS" {
                 if eq(hw, 0xff000000000000000012000000000000000000000000) { break }
             }
             mstore(0, and(and(iszero(u), iszero(shr(128, xor(mload(LEFT()), calldataload(32))))), staticcall(gas(), 2, 0, 0, 0, 0)))
-            return(0, 32)
+            if mload(0) { return(0, 32) }
+            revert(0, 32)
         }
     }
 }

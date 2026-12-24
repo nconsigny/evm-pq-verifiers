@@ -23,14 +23,14 @@ The geas as it was at commit 5de9986, and as it is now; the Yul as it is now. A 
 
 | Verifier | geas at 5de9986 (gas) | geas now | Yul now | Yul against geas now | Code now, geas / Yul (bytes) |
 |---|---|---|---|---|---|
-| MLDSA44J2 | 387,039 | 384,670 | 381,348 | −0.86% | 24,330 / 23,004 |
-| MLDSA65J2 | 493,488 | 490,659 | 491,541 | +0.18% | 24,254 / 23,846 |
-| MLDSA87J2 | 711,806 | 707,919 | 705,696 | −0.31% | 21,343 / 20,597 |
-| FNDSA512 | 823,936 | 815,222 | 806,981 | −1.01% | 9,092 / 8,984 |
-| FNDSA1024 | 1,625,897 | 1,607,203 | 1,589,098 | −1.13% | 10,116 / 10,018 |
-| SLHDSA128s2 | 513,090 | 513,090 | 535,670 | **+4.40%** | 16,498 / 9,788 |
-| SLHDSA192s | 8,590,252 | 8,349,273 | 8,406,206 | +0.68% | 10,274 / 20,997 |
-| SHRINCS | 111,664 | 111,675 | 106,809 | −4.36% | 1,773 / 10,169 |
+| MLDSA44J2 | 387,039 | 384,683 | 381,367 | −0.86% | 24,335 / 23,015 |
+| MLDSA65J2 | 493,488 | 490,672 | 491,560 | +0.18% | 24,259 / 23,857 |
+| MLDSA87J2 | 711,806 | 707,932 | 705,715 | −0.31% | 21,348 / 20,608 |
+| FNDSA512 | 823,936 | 815,239 | 807,000 | −1.01% | 9,099 / 8,995 |
+| FNDSA1024 | 1,625,897 | 1,607,220 | 1,589,117 | −1.13% | 10,123 / 10,029 |
+| SLHDSA128s2 | 513,090 | 513,107 | 535,689 | **+4.40%** | 16,512 / 9,799 |
+| SLHDSA192s | 8,590,252 | 8,349,290 | 8,406,225 | +0.68% | 10,288 / 21,008 |
+| SHRINCS | 111,664 | 111,692 | 106,828 | −4.35% | 1,801 / 10,180 |
 | P521 | 4,078,958 | 3,668,270 | 3,761,479 | **+2.54%** | 22,862 / 24,119 |
 
 At 5de9986 the Yul took 808,137 and 1,591,260 for FN-DSA (it has the lifted Keccak1x, which lost its writes of zeros too)
@@ -61,7 +61,10 @@ geas program and Yul kernels for the Yul one; the code sizes do not count the ke
 Each figure is a run of the part alone, over random inputs (the vectors, for FN-DSA). A run of Keccak1x, 1y or 4y does one
 to three permutations. A run of a P-521 routine includes about 1,250 gas that copy its input.
 
-"Now" has the corrections that the audit of 2026-12-23 made to SHRINCS and SLHDSA192s: 11 gas each.
+"Now" has the corrections that the audit of 2026-12-23 made to SHRINCS and SLHDSA192s, 11 gas each, and the refusals of
+2026-12-24, in both languages: what is not a signature makes the call revert, with the word 0, where it was returned.
+That is 17 gas on a valid signature, 13 for the J programs and none for P521 in geas, and 0 to 19 in Yul. The figures of
+the sections below are of before that change.
 
 ## How to read the gaps
 

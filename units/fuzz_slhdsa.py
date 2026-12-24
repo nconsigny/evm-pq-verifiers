@@ -84,7 +84,7 @@ def main(argv):
         for (data, must), (out, gas) in zip(inputs, answers):
             says = ref.answer(par, data)
             assert must is None or says == must, "the reference refuses a signature of the package"
-            assert out == (pq.ONE if says else pq.ZERO), "%s differs from the reference on %s" % (name, data.hex())
+            assert out == (pq.ONE if says else pq.REFUSED), "%s differs from the reference on %s" % (name, data.hex())
             accepted += says
         print("%s: %d inputs, %d accepted (%d signatures as they were made), every answer the reference's" % (
             name, len(inputs), accepted, 2 * counts[name]))

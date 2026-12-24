@@ -8,7 +8,7 @@
 
 A program is a file of src/ (the files of src/lib/ are included by programs and emit nothing alone). Its vectors
 are a JSON list of {"name", "pk", "sig", "msg", "valid"}, in hexadecimal: the input is pk || sig || msg, and the
-program must return the word 1 if `valid` and the word 0 if not. A vector may give "input" in place of the three,
+program must return the word 1 if `valid` and revert with the word 0 if not. A vector may give "input" in place of the three,
 or, in place of "pk", "key": the index in the list of a vector that has the same "pk" (the keys of some schemes are long).
 A vector of a program that takes a hint has it as "hint": the input is then pk || sig || hint || msg.
 An entry {"vectors": "Other"} of a list stands for the vectors of vectors/Other.json, run on this program. And a
@@ -70,6 +70,7 @@ CHAIN = {"chainId": 1, **{fork: 0 for fork in (             # the rules of a run
 
 ONE = "0x" + "00" * 31 + "01"
 ZERO = "0x" + "00" * 32
+REFUSED = "revert " + ZERO              # what a verifier says of what is not a signature: the call reverts, with the word 0
 
 
 def programs(names=()):
@@ -101,9 +102,19 @@ def code_of(name):
     return open(os.path.join(ROOT, path_of(name) + ".hex")).read().strip()
 
 
+def answered(failed, answer):
+    """What a run says, from the error that `evm run` prints (a match, or None) and its output (the same): the output
+    in hexadecimal; "revert 0x.." if the call reverts with data (REFUSED is that of a verifier); None if it fails with
+    nothing, by a revert, for want of gas or by INVALID: no answer."""
+    answer = answer.group(0) if answer else "0x"
+    if not failed:
+        return answer
+    return "revert " + answer if failed.group(1).strip() == "execution reverted" and answer != "0x" else None
+
+
 def run(code, data, gas=10**9, accounts=None):
     """What the code `code` (hexadecimal) returns on the input `data` (bytes), and the gas it takes:
-    (output in hexadecimal, gas), the output being None if the call fails. `accounts` are the other contracts
+    (what `answered` says of the call, gas). `accounts` are the other contracts
     that are there, the kernels of a verifier that has some: their codes (hexadecimal) by address. `gas` is the
     limit of the call: with `accounts`, go-ethereum's `evm run` takes it from the genesis' gasLimit, not --gas."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -120,12 +131,12 @@ def run(code, data, gas=10**9, accounts=None):
     assert used, out.stdout + out.stderr
     failed = re.search(r"error: (.*)", out.stdout + out.stderr)
     answer = re.search(r"^0x[0-9a-f]*$", out.stdout, re.M)
-    return (None if failed else answer.group(0) if answer else "0x"), int(used.group(1))
+    return answered(failed, answer), int(used.group(1))
 
 
 def run_at(address, data, accounts, gas=10**9):
     """What the code that is at `address` returns on the input `data`, the gas it takes, and the accounts that are
-    there after the run, which can be those of the next: (output in hexadecimal, None if the call fails; gas;
+    there after the run, which can be those of the next: (what `answered` says of the call; gas;
     accounts). `accounts` is, by address (hexadecimal, with 0x, in lower case), a code in hexadecimal or
     {"code", "nonce", "balance"}; those returned are of the second kind. `gas` is the limit of the call."""
     alloc = {}
@@ -143,7 +154,7 @@ def run_at(address, data, accounts, gas=10**9):
     dump, end = json.JSONDecoder().raw_decode(out.stdout[out.stdout.index("{"):])
     answer = re.search(r"^0x[0-9a-f]*$", out.stdout[out.stdout.index("{") + end:], re.M)
     after = {a.lower(): {"code": held.get("code", "0x")[2:], "nonce": held["nonce"], "balance": int(held["balance"])} for a, held in dump["accounts"].items()}
-    return (None if failed else answer.group(0) if answer else "0x"), int(used.group(1)), after
+    return answered(failed, answer), int(used.group(1)), after
 
 
 @functools.lru_cache(maxsize=None)
@@ -255,7 +266,7 @@ def test_registered(name):
         for verifier, data in ((std + "KC2", given + sig + msg), (std + "JC2", given + sig + hint + msg), (std + "K2", whole + sig + msg),
                                (std + "J2", whole + sig + hint + msg), (std + "KP", packed + sig + msg)):
             out, gas = run(code_of(verifier), data, accounts={**kernels.kernels(verifier), **(contracts if verifier.endswith("C2") else {})})
-            if out != (ONE if base["valid"] else ZERO):
+            if out != (ONE if base["valid"] else REFUSED):
                 failures.append("%s, %s: %s, expected %s" % (v["name"], verifier, out, "1" if base["valid"] else "0"))
     return failures, valid, others
 
@@ -271,8 +282,8 @@ def test(name):
         answers = list(pool.map(lambda given: run(code, given[0], accounts=given[1]), inputs))
     failures, valid, others = [], [], []
     for v, (out, gas) in zip(vectors, answers):
-        if out != (ONE if v["valid"] else ZERO):
-            failures.append("%s: %s, expected %s" % (v["name"], out, "1" if v["valid"] else "0"))
+        if out != (ONE if v["valid"] else REFUSED):
+            failures.append("%s: %s, expected %s" % (v["name"], out, "1" if v["valid"] else "a revert with 0"))
         (valid if v["valid"] else others).append(gas)
     return failures, valid, others
 

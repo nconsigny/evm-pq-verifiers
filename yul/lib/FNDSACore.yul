@@ -447,5 +447,6 @@ function answer() {
     let sum := and(add(squares, shr(128, squares)), LANE())
     let norm := sub(add(sum, mul(N(), mul(B_INF(), B_INF()))), mul(mul(2, B_INF()), shr(192, mul(sums, ONES()))))
     mstore(0, and(iszero(and(bad, mul(FLAG(), ONES()))), lt(norm, add(SQBETA(), 1))))
-    return(0, 32)
+    if mload(0) { return(0, 32) }
+    revert(0, 32)
 }

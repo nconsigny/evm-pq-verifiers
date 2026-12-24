@@ -48,6 +48,6 @@ for name,logn in (('FNDSA512',9),('FNDSA1024',10)):
     cases=[changed(rng,*rng.choice(vs),[v[1] for v in vs],logn) for _ in range(count)]
     geas,ours=pq.code_of(name),yul.code_of(name)
     with ThreadPoolExecutor(8) as p: a=list(p.map(lambda c: pq.run(geas,c[1])[0],cases)); b=list(p.map(lambda c: pq.run(ours,c[1])[0],cases))
-    diff=[i for i in range(count) if a[i]!=b[i] or b[i] not in (pq.ONE,pq.ZERO)]; failed+=len(diff)
+    diff=[i for i in range(count) if a[i]!=b[i] or b[i] not in (pq.ONE,pq.REFUSED)]; failed+=len(diff)
     print('%s: %d inputs (%d different), %d accepted, %d not equal; by kind of change: %s'%(name,count,len({c[1] for c in cases}),sum(x==pq.ONE for x in b),len(diff),dict(sorted(collections.Counter(c[0] for c in cases).items()))))
 sys.exit(1 if failed else 0)

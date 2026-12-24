@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path[:0] = [HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "ref")]
 import kernels
 import pq
-from deploy_jc2 import DEPLOYER, ONE, ZERO, Net, sh
+from deploy_jc2 import DEPLOYER, ONE, REFUSED, Net, said, sh
 
 OLD = {"SLHDSA128s": {"sepolia": "0xffca9ce037938dc3081285ac5ec83120f2bdd823", "hegota": "0x6594157f1d690cbebaa93dd13579feb14e81f5c9"},
        "SHRINCS": {"sepolia": "0xc9bcda853252232da2f52669665d1625274264e5"}}[NAME]
@@ -86,7 +86,7 @@ def call(net, to, data, gas=None, override=None):
     out = sh(["curl", "-s", "-X", "POST", "-H", "Content-Type: application/json", "--data-binary", "@" + path, net.rpc])
     os.remove(path)
     reply = json.loads(out)
-    return reply.get("result"), reply.get("error", {}).get("message")
+    return said(reply), reply.get("error", {}).get("message")
 
 
 def test(net):
@@ -98,9 +98,9 @@ def test(net):
         data, _ = pq.prepared(NAME, v)
         for attempt in range(3):                       # hegota's RPC rotates backends; one may lag
             got, error = call(net, at, data)
-            if got in (ONE, ZERO):
+            if got in (ONE, REFUSED):
                 break
-        if got != (ONE if v["valid"] else ZERO):
+        if got != (ONE if v["valid"] else REFUSED):
             wrong.append((v["name"], got, error))
     entry = {"what": "eth_call of the %d vectors of vectors/%s.json at %s" % (len(vectors), NAME, at), "wrong": len(wrong)}
     # a contract that calls the verifier with a gas it chooses: the code of commit 5de9986 answered 0 there

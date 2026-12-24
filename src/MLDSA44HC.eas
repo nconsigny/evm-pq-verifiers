@@ -1,14 +1,15 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; ML-DSA-44 on an expanded public key that is in the code of contracts, with kernels and a hint: the EVM verifier,
-;;; in geas (github.com/fjl/geas). It is MLDSA44H.eas but for where the key is. The input is a || sig || hint || M:
-;;; a is the address (20 bytes) of a contract whose code is one byte, 0x00, and the expanded key (21,216 bytes:
-;;; ref/mldsa_kpk.py); then a signature, the hint of MLDSA44H.eas (exactly 368 bytes: ref/mldsa_hint.py) and the
-;;; message. The answer is the word 1 or the word 0, as MLDSA44H.eas answers for the key that the code at that
-;;; address holds the expansion of: 1 if sig is a signature of M (FIPS 204, ML-DSA.Verify, empty context) for that
-;;; key and the hint is the one that ref/mldsa_hint.py computes; 0 otherwise, unless a state of Keccak-f is found
-;;; that is not the one SHAKE256 reaches and has its two fingerprints (lib/MLDSAHCore.eas says what is assumed,
-;;; which FIPS 204's verification does not need). And 0 if that code is not as long as the key and one byte (an
-;;; address that has no code is not a key).
+;;; ML-DSA-44 on an expanded public key that is in the code of contracts, with kernels and a hint: the EVM
+;;; verifier, in geas (github.com/fjl/geas). It is MLDSA44H.eas but for where the key is. The input is a || sig
+;;; || hint || M: a is the address (20 bytes) of a contract whose code is one byte, 0x00, and the expanded key
+;;; (21,216 bytes: ref/mldsa_kpk.py); then a signature, the hint of MLDSA44H.eas (exactly 368 bytes:
+;;; ref/mldsa_hint.py) and the message. The answer is the word 1, or a revert with the word 0, as MLDSA44H.eas
+;;; answers for the key that the code at that address holds the expansion of: 1 if sig is a signature of M (FIPS
+;;; 204, ML-DSA.Verify, empty context) for that key and the hint is the one that ref/mldsa_hint.py computes; a
+;;; revert with the word 0 otherwise, unless a state of Keccak-f is found that is not the one SHAKE256 reaches
+;;; and has its two fingerprints (lib/MLDSAHCore.eas says what is assumed, which FIPS 204's verification does
+;;; not need). And a revert with the word 0 if that code is not as long as the key and one byte (an address that
+;;; has no code is not a key).
 ;;;
 ;;; The program trusts whatever code is at the address that it is given, exactly as MLDSA44H.eas trusts the bytes of
 ;;; the key that it is given: it cannot tell whether they are the expansion of a key. Whoever calls it binds the key

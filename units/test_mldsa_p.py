@@ -262,7 +262,7 @@ def answer(name, data, want, what, accounts):
     """The verifier on `data`, which must answer `want`; and the K verifier on the expanded key that has the same
     cells, which must answer the same (an input that does not have a whole key is not one of the K verifier)."""
     out, gas = pq.run(pq.code_of(name + "KP"), data, accounts=accounts)
-    assert out == (pq.ONE if want else pq.ZERO), "%s: %s, expected %s" % (what, out, want)
+    assert out == (pq.ONE if want else pq.REFUSED), "%s: %s, expected %s" % (what, out, want)
     size = mldsa_pkey.size(name)
     if len(data) >= size:
         other, gas = pq.run(pq.code_of(name + "K"), mldsa_pkey.to_xpk(name, data[:size]) + data[size:], accounts=accounts)
@@ -282,7 +282,7 @@ def standard(name):
         pkey = mldsa_pkey.from_xpk(name, bytes.fromhex(vec["pk"] if "pk" in vec else listed[vec["key"]]["pk"]))
         if pkey is not None:
             out, gas = pq.run(code, pkey + bytes.fromhex(vec["sig"]) + bytes.fromhex(vec["msg"]), accounts=accounts)
-            assert out == (pq.ONE if vec["valid"] else pq.ZERO), "%s, the K vector %s: %s" % (name, vec["name"], out)
+            assert out == (pq.ONE if vec["valid"] else pq.REFUSED), "%s, the K vector %s: %s" % (name, vec["name"], out)
             expanded += 1
     assert expanded == sum("input" not in vec for vec in listed) - 2
     for vec in json.load(open(os.path.join(ROOT, "vectors", name + ".json"))):
@@ -290,7 +290,7 @@ def standard(name):
             continue
         pk, sig, msg = (bytes.fromhex(vec[x]) for x in ("pk", "sig", "msg"))
         out, gas = pq.run(code, mldsa_pkey.from_pk(name, pk) + sig + msg, accounts=accounts)
-        assert out == (pq.ONE if vec["valid"] else pq.ZERO), "%s, %s: %s" % (name, vec["name"], out)
+        assert out == (pq.ONE if vec["valid"] else pq.REFUSED), "%s, %s: %s" % (name, vec["name"], out)
         whole += 1
     return name, expanded, whole
 

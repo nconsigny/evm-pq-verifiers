@@ -62,7 +62,7 @@ ZKNOX = {   # the hashes of ZKNoxHQ/ETHDILITHIUM b530378: src/ZKNOX_forward65.so
 
 def answer(code, data, want, what, accounts):
     out, gas = pq.run(code, data, accounts=accounts)
-    assert out == (pq.ONE if want else pq.ZERO), "%s: %s, expected %s" % (what, out, want)
+    assert out == (pq.ONE if want else pq.REFUSED), "%s: %s, expected %s" % (what, out, want)
 
 
 def packed(p):
@@ -188,7 +188,7 @@ def fuzz(args):
                 want = mldsa_kpk.verify_k(name, xpk, sig, msg)
             else:
                 out, gas = pq.run(code, data, accounts=accounts)
-                assert out in (pq.ONE, pq.ZERO), "%s, seed %r, case %d (%s): %s" % (name, seed, n, what, out)
+                assert out in (pq.ONE, pq.REFUSED), "%s, seed %r, case %d (%s): %s" % (name, seed, n, what, out)
                 what, want = what + ", cells not below Q", out == pq.ONE
         answer(code, data, want, "%s, seed %r, case %d (%s)" % (name, seed, n, what), accounts)
         tally[(what, want)] = tally.get((what, want), 0) + 1

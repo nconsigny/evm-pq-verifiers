@@ -15,8 +15,8 @@ interface Vm {
 }
 
 /// Every verifier of src/, deployed as its code is in src/Name.hex and called on each vector of
-/// vectors/Name.json: it must return the word 1 for the valid ones and the word 0 for the others, and neither
-/// revert nor halt. The gas logged is that of the call from this contract, the account being warm.
+/// vectors/Name.json: it must return the word 1 for the valid ones, and revert with the word 0 for the others. The
+/// gas logged is that of the call from this contract, the account being warm.
 contract VerifiersTest {
     event log_named_uint(string key, uint256 val);
 
@@ -42,8 +42,8 @@ contract VerifiersTest {
             uint256 before = gasleft();
             (bool ok, bytes memory out) = verifier.staticcall(input);
             uint256 used = before - gasleft();
-            require(ok && out.length == 32, string.concat(name, ": no answer to ", vm.parseJsonString(json, at(count, ".name"))));
-            require(uint256(bytes32(out)) == (valid ? 1 : 0), string.concat(name, ": wrong answer to ", vm.parseJsonString(json, at(count, ".name"))));
+            require(out.length == 32, string.concat(name, ": no answer to ", vm.parseJsonString(json, at(count, ".name"))));
+            require(ok == valid && uint256(bytes32(out)) == (valid ? 1 : 0), string.concat(name, ": wrong answer to ", vm.parseJsonString(json, at(count, ".name"))));
             if (valid && used > most) most = used;
             if (valid && used < least) least = used;
         }
@@ -124,8 +124,8 @@ contract VerifiersTest {
         uint256 before = gasleft();
         (bool ok, bytes memory out) = verifier.staticcall(input);
         uint256 used = before - gasleft();
-        require(ok && out.length == 32, string.concat(name, ": no answer to ", vm.parseJsonString(json, at(i, ".name"))));
-        require(uint256(bytes32(out)) == (valid ? 1 : 0), string.concat(name, ": wrong answer to ", vm.parseJsonString(json, at(i, ".name"))));
+        require(out.length == 32, string.concat(name, ": no answer to ", vm.parseJsonString(json, at(i, ".name"))));
+        require(ok == valid && uint256(bytes32(out)) == (valid ? 1 : 0), string.concat(name, ": wrong answer to ", vm.parseJsonString(json, at(i, ".name"))));
         seen[0]++;
         if (valid && used < seen[1]) seen[1] = used;
         if (valid && used > seen[2]) seen[2] = used;
@@ -256,8 +256,8 @@ contract VerifiersTest {
         uint256 before = gasleft();
         (bool ok, bytes memory out) = t.verifier.staticcall(input);
         uint256 used = before - gasleft();
-        require(ok && out.length == 32, string.concat(t.name, ": no answer to ", vm.parseJsonString(json, at(i, ".name"))));
-        require(uint256(bytes32(out)) == (valid ? 1 : 0), string.concat(t.name, ": wrong answer to ", vm.parseJsonString(json, at(i, ".name"))));
+        require(out.length == 32, string.concat(t.name, ": no answer to ", vm.parseJsonString(json, at(i, ".name"))));
+        require(ok == valid && uint256(bytes32(out)) == (valid ? 1 : 0), string.concat(t.name, ": wrong answer to ", vm.parseJsonString(json, at(i, ".name"))));
         t.count++;
         if (valid && used < t.least) t.least = used;
         if (valid && used > t.most) t.most = used;
@@ -500,10 +500,10 @@ contract VerifiersTest {
         require(whole && none.length == 0, string.concat(r.set, ": a registration of the whole key"));
     }
 
-    /// One verifier on one input: it must answer the word `valid`.
+    /// One verifier on one input: it must return the word 1 if `valid`, and revert with the word 0 if not.
     function answers(address verifier, bytes memory input, bool valid, string memory what) internal view {
         (bool ok, bytes memory out) = verifier.staticcall(input);
-        require(ok && out.length == 32 && uint256(bytes32(out)) == (valid ? 1 : 0), what);
+        require(ok == valid && out.length == 32 && uint256(bytes32(out)) == (valid ? 1 : 0), what);
     }
 
     function checkRegistered(string memory set, string memory matrix, uint256 chunks) internal {

@@ -8,7 +8,7 @@
 ;;; return), %MLDSARoutines (what it jumps to), Keccak4x.eas's routine, and the tables.
 ;;;
 ;;; What is computed is ML-DSA.Verify of FIPS 204 (Algorithm 3, then Algorithm 8) for an empty context: the input
-;;; is pk || sig || M, and the answer is the word 1 if sig is a signature of M for pk, and the word 0 if not,
+;;; is pk || sig || M, and the answer is the word 1 if sig is a signature of M for pk, a revert with the word 0 if not,
 ;;; which includes an input shorter than a key and a signature. The message is all that follows them.
 ;;;
 ;;; The steps are those of Algorithm 8, in another order, each said where it is done in %MLDSAVerify:
@@ -2045,20 +2045,25 @@ Hashed:                                     ; [ok]
     push Lanes(R)                           ; [Lanes(R), bits, same]
     eq                                      ; [in range, same]
     and                                     ; [valid]
-    push 0                                  ; [0, valid]
-    mstore                                  ; []
-    push 32                                 ; [32]
-    push 0                                  ; [0, 32]
-    return                                  ; []
+    jumpi @Accept                           ; []
 
-;;; 0: not a signature of the message.
+;;; The call reverts, with the word 0: not a signature of the message.
 Reject:                                     ; [..]
     push 0                                  ; [0, ..]
     push 0                                  ; [0, 0, ..]
     mstore                                  ; [..]
     push 32                                 ; [32, ..]
     push 0                                  ; [0, 32, ..]
-    return                                  ; [..]
+    revert                                  ; [..]
+
+;;; The call returns the word 1: a signature of the message for this key.
+Accept:                                     ; []
+    push 1                                  ; [1]
+    push 0                                  ; [0, 1]
+    mstore                                  ; []
+    push 32                                 ; [32]
+    push 0                                  ; [0, 32]
+    return                                  ; []
 }
 
 ;;; What %MLDSAVerify jumps to.

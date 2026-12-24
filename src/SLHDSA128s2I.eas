@@ -5,8 +5,8 @@
 ;;; The input is pk || sig || M': the public key, 32 bytes (PK.seed, PK.root), the signature, 7,856 bytes, and
 ;;; M', which is the rest: the message as slh_verify_internal of FIPS 205 (Algorithm 20) takes it, formatted by
 ;;; the caller (for slh_verify, 0, the length of the context, the context, the message). The output is one word:
-;;; 1 if slh_verify_internal(M', sig, pk) is true, 0 if it is not, and 0 if the input is shorter than a public key
-;;; and a signature. The program does not revert. A caller that lets another choose all of M' verifies no
+;;; 1 if slh_verify_internal(M', sig, pk) is true. If it is not, or if the input is shorter than a public key
+;;; and a signature, the call reverts with the word 0. A caller that lets another choose all of M' verifies no
 ;;; context: SLHDSA128s2.eas is the verifier of a message.
 ;;;
 ;;; The program is lib/SLHDSA2Core.eas's, which says what is ported from ParallaxProtocol/slh-dsa-sha2-128s-evm

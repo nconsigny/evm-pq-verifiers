@@ -20,6 +20,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,7 +40,16 @@ DEPLOYER = "0x" + kernels.DEPLOYER.hex()
 LEVELS = ["MLDSA" + n for n in (sys.argv[3].split(",") if len(sys.argv) > 3 else ["44", "65"])]      # deploy_jc2.py NETWORK ACTION [44,65,87]
 PROGRAMS = ["MLDSAForward2"] + [kernels.KERNELS[level + "JC2"]["MATRIX"] for level in LEVELS] + [level + "JC2" for level in LEVELS] + [level + "Register" for level in LEVELS]
 ONE = "0x" + "00" * 31 + "01"
-ZERO = "0x" + "00" * 32
+REFUSED = "revert 0x" + "00" * 32          # as tools/pq.py: the call reverts, with the word 0
+
+
+def said(reply):
+    """What a node's reply to an eth_call says, as tools/pq.py's `run` says it: the output, "revert 0x.." for a call
+    that reverts with data (the data is in the error), or None."""
+    if reply.get("result") is not None:
+        return reply["result"]
+    data = (reply.get("error") or {}).get("data")
+    return "revert " + data if isinstance(data, str) and len(data) > 2 else None
 
 
 def sh(args, check=True, quiet=False):
@@ -77,7 +87,10 @@ class Net:
         print("   ", json.dumps(entry)[:300])
 
     def call(self, to, data):
-        return self.cast("call", to, data, check=False)
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as body:            # too long for a command line
+            json.dump({"jsonrpc": "2.0", "id": 1, "method": "eth_call", "params": [{"to": to, "data": data}, "latest"]}, body)
+            body.flush()
+            return said(json.loads(sh(["curl", "-s", "-X", "POST", "-H", "Content-Type: application/json", "--data-binary", "@" + body.name, self.rpc])))
 
     def send(self, to, data, what, margin=1.03, more=60000):
         estimate = int(self.cast("estimate", "--from", self.sender, to, data))
@@ -192,11 +205,11 @@ def test(net):
         cases, _ = inputs(level)
         right, wrong = 0, []
         for name, data, valid in cases:
-            said = net.call(verifier, "0x" + data.hex())
-            if said == (ONE if valid else ZERO):
+            got = net.call(verifier, "0x" + data.hex())
+            if got == (ONE if valid else REFUSED):
                 right += 1
             else:
-                wrong.append((name, said))
+                wrong.append((name, got))
         net.record({"what": "eth_call of %s at %s" % (level + "JC2", verifier), "inputs": len(cases), "valid": sum(1 for c in cases if c[2]), "right": right, "wrong": wrong})
         assert not wrong, wrong
 

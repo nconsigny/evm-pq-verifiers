@@ -990,18 +990,28 @@ Layer:                                  ; [flag, leaf, tree, lw, sp, K16, K2, PE
     push 5                              ; [5, size, and the first, leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
     shr                                 ; [32 returned, and the first, leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
     and                                 ; [valid, leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
-    push 0                              ; [0, valid, leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
+    ;; the word 1 if it is one; if not, the call reverts, with the word 0
+    jumpi @valid                        ; [leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
+    push 0                              ; [0, leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
+    push 0                              ; [0, 0, leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
+    mstore                              ; [leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
+    push 32                             ; [32, leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
+    push 0                              ; [0, 32, leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
+    revert                              ; [leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
+valid:                                  ; [leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
+    push 1                              ; [1, leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
+    push 0                              ; [0, 1, leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
     mstore                              ; [leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
     push 32                             ; [32, leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
     push 0                              ; [0, 32, leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
     return                              ; [leaf, tree, lw, sp, K16, K2, PE, PO, dg, f1, pk]
 
-;;; 0: not a signature
+;;; The call reverts, with the word 0: not a signature
 Reject:                                 ; []
     push 0                              ; [0]
     push 0                              ; [0, 0]
     mstore                              ; []
     push 32                             ; [32]
     push 0                              ; [0, 32]
-    return                              ; []
+    revert                              ; []
 }

@@ -150,7 +150,7 @@ def depths(seed):
         good.append(pk + sv.path_sign(key, msg) + msg)
         s = sref.sf_index_bytes(255 - depth)
         if depth < 8 * s: bad.append(good[-1][:65] + (index + 2**depth).to_bytes(s, "big") + good[-1][65 + s:])
-    assert set(both("SHRINCS", good)) == {pq.ONE} and set(both("SHRINCS", bad)) == {pq.ZERO}
+    assert set(both("SHRINCS", good)) == {pq.ONE} and set(both("SHRINCS", bad)) == {pq.REFUSED}
     print("SHRINCS: a signature at each of the 255 depths accepted by both, %d with an index out of range refused by both" % len(bad))
 
 
@@ -190,7 +190,7 @@ def roots(seed):
                 else: d[48] = 255
             inputs.append(bytes(d))
         says = both(name, inputs, root_codes(name), 2 + 2 * (24 if name == "SLHDSA192s" else 16))
-        assert len(set(says)) == len(says) and pq.ZERO[:len(says[0])] not in says, "roots that are the same"
+        assert len(set(says)) == len(says) and pq.ZERO[:len(says[0])] not in says and pq.REFUSED not in says, "roots that are the same"
         print("%s: %d random signatures: the two compute the same root on each, all different" % (name, len(inputs)))
 
 
@@ -218,7 +218,7 @@ def gas(seed):
         jobs = []
         for d in few:
             bad = bytearray(d); bad[20] ^= 1
-            for data, right in ((d, None), (bytes(bad), pq.ZERO)):
+            for data, right in ((d, None), (bytes(bad), pq.REFUSED)):
                 full = [pq.run(c, data) for c in (g, y)]
                 right = full[0][0]
                 assert full[1][0] == right
@@ -231,7 +231,7 @@ def gas(seed):
         count = {}
         for (data, right, limits), pair in zip(jobs, out):
             for who, o in zip(("geas", "Yul"), pair):
-                kind = "no answer" if o is None else "the answer" if o == right else "0 on a valid input" if o == pq.ZERO else "WRONG 1"
+                kind = "no answer" if o is None else "the answer" if o == right else "0 on a valid input" if o == pq.REFUSED else "WRONG 1"
                 assert kind != "WRONG 1" and (who, kind) != ("Yul", "0 on a valid input"), (name, who, limits)
                 count[who, kind] = count.get((who, kind), 0) + 1
         print("%s: %d runs with too little gas or just enough:" % (name, len(jobs)), ", ".join("%s %s %d" % (*k, v) for k, v in sorted(count.items())))

@@ -1,15 +1,15 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
 ;;; FN-DSA-512: the EVM verifier, in geas (github.com/fjl/geas).
 ;;;
-;;; The input is pk || sig || msg: a public key of 897 bytes, a signature of 666 bytes, and the message, which is
-;;; the rest of the input. The output is one word: 1 if sig is a signature of msg for pk, with the empty context
-;;; and no pre-hashing, and 0 if it is not, whatever the input is. The program does not revert.
+;;; The input is pk || sig || msg: a public key of 897 bytes, a signature of 666 bytes, and the message, which
+;;; is the rest of the input. The output is one word: 1 if sig is a signature of msg for pk, with the empty
+;;; context and no pre-hashing, and a revert with the word 0 if it is not, whatever the input is.
 ;;;
 ;;; FIPS 206 is not published: the scheme is that of Thomas Pornin's fn-dsa (github.com/pornin/rust-fn-dsa, commit
 ;;; 0629bb1), as lib/FNDSACore.eas says. That file is the verification, and says what this program is made of;
 ;;; lib/Keccak1x.eas is the permutation of SHAKE256. This file is the degree.
 ;;;
-;;; A call that is accepted takes 792,199 or 818,692 gas for a message of 32 bytes, as the point takes 8 or 9
+;;; A call that is accepted takes 783,620 or 810,046 gas for a message of 32 bytes, as the point takes 8 or 9
 ;;; blocks of SHAKE256 (seldom more), give or take a few tens with the zeros that end the signature; and about
 ;;; 23,400 more for each 136 bytes of message. These are the figures of the execution alone, on go-ethereum's evm.
 

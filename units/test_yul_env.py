@@ -31,7 +31,7 @@ def without_precompile(name):
     cases = [(c[0]["name"], c[1]) for c in yul.cases_of(name) if c[0]["valid"]]
     if name in FORGED:
         data = bytes.fromhex(open(os.path.join(ROOT, "units", "data", FORGED[name] + "_forged_without_precompile.hex")).read())
-        assert pq.run(yul.code_of(name), data)[0] == pq.ZERO, "the forgery is accepted with the precompile"
+        assert pq.run(yul.code_of(name), data)[0] == pq.REFUSED, "the forgery is accepted with the precompile"
         cases.append(("the forgery of the audit", data))
     jobs = [(what, data, there) for what, data in cases for there in ("", "5f5ffd")]
     with concurrent.futures.ThreadPoolExecutor(8) as pool:

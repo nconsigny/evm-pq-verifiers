@@ -53,7 +53,7 @@ def one(args):
     name, group = args
     sigb = mldsa.sizes(name)[1]
     passed, algs, state = [0, 0, 0, 0], set(), te.world(name)
-    said = {True: pq.ONE, False: pq.ZERO}
+    said = {True: pq.ONE, False: pq.REFUSED}
     for c in (c for c in mldsa_acvp.cases(name) if c["group"] == group):
         pk, sig, field, mu, want = c["pk"], c["sig"], c["field"], c["mu"], c["passed"]
         way = "M" if mu else "I"

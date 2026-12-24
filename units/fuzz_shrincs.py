@@ -113,7 +113,7 @@ def main(argv):
         theirs = size is not None and impl.shrincs_verify(data[3 * N + size:], data[3 * N:][:size], b"", data[:3 * N])
         assert says == theirs, "ref/shrincs.py differs from the reference implementation on %s" % data.hex()
         assert must is None or says == must, "the references refuse a signature as it was made"
-        assert out == (pq.ONE if says else pq.ZERO), "SHRINCS differs from the references on %s" % data.hex()
+        assert out == (pq.ONE if says else pq.REFUSED), "SHRINCS differs from the references on %s" % data.hex()
         accepted += says
         made += must is True
     print("SHRINCS: %d inputs, %d accepted (%d signatures as they were made, %d of them stateless), every answer the references'" % (

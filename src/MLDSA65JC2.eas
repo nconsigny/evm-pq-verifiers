@@ -1,16 +1,16 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
 ;;; ML-DSA-65 on an expanded public key that is in the code of contracts, with kernels and with junctions: the
-;;; EVM verifier, in geas (github.com/fjl/geas). It is MLDSA65J2.eas but for where its key is, and MLDSA65KC2.eas
-;;; but for how its hashes are computed. The input is a1 || a2 || sig || junctions || M: a1, a2 are the addresses
-;;; (20 bytes each) of two contracts whose codes are, each after one byte, 0x00, the expanded key of
-;;; ref/mldsa_k2pk.py (38,112 bytes) cut in two, 21,120 and 16,992 bytes (lib/MLDSAKeyCode.eas says where the
-;;; cuts are, and tools/keyblob.py makes the contracts); then a signature, the 600 bytes of the junctions
+;;; EVM verifier, in geas (github.com/fjl/geas). It is MLDSA65J2.eas but for where its key is, and
+;;; MLDSA65KC2.eas but for how its hashes are computed. The input is a1 || a2 || sig || junctions || M: a1, a2
+;;; are the addresses (20 bytes each) of two contracts whose codes are, each after one byte, 0x00, the expanded
+;;; key of ref/mldsa_k2pk.py (38,112 bytes) cut in two, 21,120 and 16,992 bytes (lib/MLDSAKeyCode.eas says where
+;;; the cuts are, and tools/keyblob.py makes the contracts); then a signature, the 600 bytes of the junctions
 ;;; (ref/mldsa_junctions.py) and the message. The answer is the word 1 if sig is a signature of M (FIPS 204,
 ;;; ML-DSA.Verify, empty context) for the key that the codes at those addresses hold the expansion of and the
-;;; junctions are those of that key, signature and message; the word 0 if not: 0 too if a code is not as long as
-;;; its part of the key and one byte (an address that has no code is not a key). With the junctions that
-;;; ref/mldsa_junctions.py computes the answer is ML-DSA.Verify's, and no other 600 bytes in their place are
-;;; answered 1: nothing is assumed for that, and lib/MLDSAJCore.eas says why.
+;;; junctions are those of that key, signature and message; a revert with the word 0 if not: so too if a code is
+;;; not as long as its part of the key and one byte (an address that has no code is not a key). With the
+;;; junctions that ref/mldsa_junctions.py computes the answer is ML-DSA.Verify's, and no other 600 bytes in
+;;; their place are answered 1: nothing is assumed for that, and lib/MLDSAJCore.eas says why.
 ;;;
 ;;; The program trusts whatever code is at the addresses that it is given, exactly as MLDSA65J2.eas trusts the
 ;;; bytes of the key that it is given: it cannot tell whether they are the expansion of a key, and for any bytes

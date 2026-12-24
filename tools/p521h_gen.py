@@ -1127,7 +1127,7 @@ def program_text():
     a.raw(";;; not a signature, or not its hints")
     a.label("Reject", [".."])
     a.num(0); a.num(0); a.op("mstore", 2)
-    a.num(32); a.num(0); a.stop("return", 2)
+    a.num(32); a.num(0); a.stop("revert", 2)
     return a.text()
 
 
@@ -1266,7 +1266,7 @@ PROGRAM_HEAD = """;;; SPDX-License-Identifier: MIT OR Apache-2.0
 ;;;     slopes, 66 bytes each
 ;;;
 ;;; big-endian integers. It returns the word 1 if (r, s) is a signature of the digest for the key Q and the hints
-;;; are ones that this program can follow to its end, and the word 0 if not. It does not revert. Whatever the
+;;; are ones that this program can follow to its end, and a revert with the word 0 if not. Whatever the
 ;;; hints are, it returns 1 only for a signature that the standard accepts; and for every such signature there are
 ;;; hints, those of ref/p521h.py's `hints`, with which it returns 1.
 ;;;

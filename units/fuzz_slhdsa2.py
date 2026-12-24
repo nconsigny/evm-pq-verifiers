@@ -73,16 +73,16 @@ def main(argv):
         data, must = item
         says = ref.answer(par, data)
         assert must is None or says == must, "the reference refuses a signature of the package"
-        want = pq.ONE if says else pq.ZERO
+        want = pq.ONE if says else pq.REFUSED
         a, gas = pq.run(new, data)
         assert a == want, "SLHDSA128s2 differs from the reference on %s" % data.hex()
         assert pq.run(old, data)[0] == want, "SLHDSA128s differs from the reference on %s" % data.hex()
-        assert pq.run(internal, data[:HEAD] + b"\x00\x00" + data[HEAD:])[0] == (want if len(data) >= HEAD else pq.ZERO), "SLHDSA128s2I differs on %s" % data.hex()
+        assert pq.run(internal, data[:HEAD] + b"\x00\x00" + data[HEAD:])[0] == (want if len(data) >= HEAD else pq.REFUSED), "SLHDSA128s2I differs on %s" % data.hex()
         differs = given = 0
         if len(data) >= HEAD and len(data) - HEAD + 2 < 65536:
             pk, sig, msg = data[:2 * par.n], data[2 * par.n:HEAD], data[HEAD:]
             given = 1
-            differs += pq.run(theirs, parallax.verify_internal(pk, b"\x00\x00" + msg, sig))[0] != want
+            differs += pq.run(theirs, parallax.verify_internal(pk, b"\x00\x00" + msg, sig))[0] != (pq.ONE if says else pq.ZERO)
             if len(msg) == 32:
                 differs += (pq.run(theirs, parallax.verify(pk, msg, sig))[0] == parallax.ACCEPTED) != says
         return says, given, differs

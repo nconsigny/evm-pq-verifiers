@@ -1,13 +1,14 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; ML-DSA-65 on an expanded public key, with kernels and a hint: the EVM verifier, in geas (github.com/fjl/geas).
-;;; The input is xpk || sig || hint || M: the expanded key (38,112 bytes: ref/mldsa_kpk.py, the key of
-;;; ZKNoxHQ/ETHDILITHIUM's verifier), a signature, a hint of exactly 352 bytes that anyone computes from the three
-;;; others (ref/mldsa_hint.py), and the message. The answer is the word 1 or the word 0. It is 1 if sig is a
-;;; signature of M (FIPS 204, ML-DSA.Verify, empty context) for the key that xpk is the expansion of and the hint is
-;;; the one that ref/mldsa_hint.py computes. It is 0 otherwise, unless a state of Keccak-f is found that is not the
-;;; one SHAKE256 reaches and has its two fingerprints: lib/MLDSAHCore.eas says what is assumed, which FIPS 204's
-;;; verification does not need. So this is not the function ML-DSA.Verify, and its answer is not a function of the
-;;; key, the message and the signature alone: who calls it computes the hint.
+;;; ML-DSA-65 on an expanded public key, with kernels and a hint: the EVM verifier, in geas
+;;; (github.com/fjl/geas). The input is xpk || sig || hint || M: the expanded key (38,112 bytes:
+;;; ref/mldsa_kpk.py, the key of ZKNoxHQ/ETHDILITHIUM's verifier), a signature, a hint of exactly 352 bytes that
+;;; anyone computes from the three others (ref/mldsa_hint.py), and the message. The answer is the word 1, or a
+;;; revert with the word 0. It is 1 if sig is a signature of M (FIPS 204, ML-DSA.Verify, empty context) for the
+;;; key that xpk is the expansion of and the hint is the one that ref/mldsa_hint.py computes. It is 0 otherwise,
+;;; unless a state of Keccak-f is found that is not the one SHAKE256 reaches and has its two fingerprints:
+;;; lib/MLDSAHCore.eas says what is assumed, which FIPS 204's verification does not need. So this is not the
+;;; function ML-DSA.Verify, and its answer is not a function of the key, the message and the signature alone:
+;;; who calls it computes the hint.
 ;;;
 ;;; The verification is that of MLDSA65K.eas (lib/MLDSAKCore.eas), with the same two kernels at the same
 ;;; addresses, MLDSAForward.eas and MLDSA65Matrix.eas; its hashing is lib/MLDSAHCore.eas's: one permutation of

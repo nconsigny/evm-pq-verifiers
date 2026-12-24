@@ -25,7 +25,7 @@ def both(name, data, what, codes=None):
     accounts = kernels.kernels(name + "J2")
     a = pq.run(ours, data, accounts=yul.with_yul_kernels(accounts))[0]
     b = pq.run(theirs, data, accounts=accounts)[0]
-    assert a == b and a in (pq.ONE, pq.ZERO), "%s, %s: Yul %s, geas %s" % (name, what, a, b)
+    assert a == b and a in (pq.ONE, pq.REFUSED), "%s, %s: Yul %s, geas %s" % (name, what, a, b)
     return a == pq.ONE
 
 
@@ -116,7 +116,7 @@ def bits(args):
     for at, b in places[worker::workers]:
         other = bytearray(data)
         other[at] ^= 1 << b
-        assert pq.run(ours, bytes(other), accounts=accounts)[0] == pq.ZERO, "%s: the bit %d of the byte %d is not found" % (name, b, at)
+        assert pq.run(ours, bytes(other), accounts=accounts)[0] == pq.REFUSED, "%s: the bit %d of the byte %d is not found" % (name, b, at)
         n += 1
     return name, n
 

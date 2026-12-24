@@ -46,7 +46,7 @@ ROUTINES = {"ADouble": (["ptr", "ret"], 1), "APlus": (["ptr", "ret"], 1), "AAdd"
 EFFECT = {"add": (2, 1), "sub": (2, 1), "mul": (2, 1), "and": (2, 1), "or": (2, 1), "xor": (2, 1), "shl": (2, 1), "shr": (2, 1),
           "sar": (2, 1), "lt": (2, 1), "gt": (2, 1), "eq": (2, 1), "byte": (2, 1), "iszero": (1, 1), "not": (1, 1), "mload": (1, 1),
           "calldataload": (1, 1), "mstore": (2, 0), "mstore8": (2, 0), "pop": (1, 0), "mcopy": (3, 0), "calldatacopy": (3, 0),
-          "codecopy": (3, 0), "calldatasize": (0, 1), "return": (2, 0), "stop": (0, 0), "push": (0, 1)}
+          "codecopy": (3, 0), "calldatasize": (0, 1), "revert": (2, 0), "return": (2, 0), "stop": (0, 0), "push": (0, 1)}
 LINE = re.compile(r"^    (?P<op>[a-z0-9]+)(?P<arg> [^;]*?)? *; \[(?P<stack>.*)\]$")
 LABEL = re.compile(r"^(?P<name>\w+): *; \[(?P<stack>.*)\]$")
 
@@ -184,7 +184,7 @@ def counted(text):
         if before is not None:
             assert before >= taken and before - taken + left == len(stack), "line %d: %d words before, %d after: %s" % (number, before, len(stack), line)
         before = len(stack)
-        if op in ("jump", "return", "stop"):
+        if op in ("jump", "return", "revert", "stop"):
             before = None
     return count
 

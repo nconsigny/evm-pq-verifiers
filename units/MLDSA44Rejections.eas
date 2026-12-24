@@ -5,7 +5,8 @@
 ;;; streams end, on keys and signatures made with the same change (ref/mldsa_vectors.py).
 ;;;
 ;;; The input is pk || sig || M, as that of src/MLDSA44.eas: a public key of 1312 bytes, a signature of 2420
-;;; bytes, and the message. The output is the word 1 if sig is a signature of M for pk in that scheme, 0 if not.
+;;; bytes, and the message. The output is the word 1 if sig is a signature of M for pk in that scheme, a revert
+;;; with the word 0 if not.
 
 #pragma target "cancun"
 

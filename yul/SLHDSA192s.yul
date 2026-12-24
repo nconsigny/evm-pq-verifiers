@@ -5,7 +5,8 @@
 //
 // The input is pk || sig || msg: the public key, 48 bytes (PK.seed, PK.root), the signature, 16,224 bytes, and the
 // message, which is the rest. The output is one word: 1 if slh_verify(msg, sig, ctx, pk) of FIPS 205 is true for the
-// empty context, 0 if it is not or if the input is shorter than a public key and a signature. It does not revert.
+// empty context. If it is not, or if the input is shorter than a public key and a signature, the call reverts, with
+// the word 0.
 //
 // The hashes are those of the geas program, in the same order: SHA-256 by the precompile at address 2 for the steps of
 // the chains and the FORS leaves, SHA-512 in EVM code (lib/Sha512.yul, the equivalent of src/lib/Sha512.eas) for the
@@ -71,7 +72,7 @@ object "SLHDSA192s" {
             // An input shorter than a public key and a signature has no signature.
             if lt(calldatasize(), HEAD()) {
                 mstore(0, 0)
-                return(0, 32)
+                revert(0, 32)
             }
             {
                 let seed := and(calldataload(0), 0xffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000)
@@ -436,7 +437,8 @@ object "SLHDSA192s" {
             // compute nothing, and a signature could be made for any key (units/test_yul_env.py).
             let called := staticcall(gas(), 2, 0, 0, 0, 0)
             mstore(0, and(shr(5, returndatasize()), and(called, iszero(shr(64, xor(node, calldataload(24)))))))
-            return(0, 32)
+            if mload(0) { return(0, 32) }
+            revert(0, 32)
         }
     }
 }

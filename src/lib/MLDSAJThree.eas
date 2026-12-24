@@ -425,21 +425,22 @@ JBall:                           ; []
     pop                          ; [M3, differ]
     pop                          ; [differ]
     %JChallenge                  ; [differ]
-    iszero                       ; [valid]
-    push 0                       ; [0, valid]
+    jumpi @Reject                ; []
+    push 1                       ; [1]
+    push 0                       ; [0, 1]
     mstore                       ; []
     push 32                      ; [32]
     push 0                       ; [0, 32]
     return                       ; []
 
-;;; 0: not a signature of the message, or not its junctions.
+;;; The call reverts, with the word 0: not a signature of the message, or not its junctions.
 Reject:                          ; [..]
     push 0                       ; [0, ..]
     push 0                       ; [0, 0, ..]
     mstore                       ; [..]
     push 32                      ; [32, ..]
     push 0                       ; [0, 32, ..]
-    return                       ; [..]
+    revert                       ; [..]
 
 ;;; No answer: a kernel did not run to its end (it is not there, or the call had too little gas).
 NoKernel:                        ; [..]

@@ -1,12 +1,12 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; ML-DSA-44 on an expanded public key that is in the code of contracts, with the kernels of this repository: the
-;;; EVM verifier, in geas (github.com/fjl/geas). It is MLDSA44KC.eas but for its kernels and for the key that they
-;;; take, and MLDSA44K2.eas but for where that key is: it is not ZKNoxHQ/ETHDILITHIUM's key, and MLDSA44K2.eas says
-;;; what it is. The input is a || sig || M: a is the address (20 bytes) of a contract whose code is one byte, 0x00,
-;;; and the expanded key of ref/mldsa_k2pk.py (21,216 bytes); then a signature and the message. The answer is the
-;;; word 1 if sig is a signature of M (FIPS 204, ML-DSA.Verify, empty context) for the key that the code at that
-;;; address holds the expansion of, and the word 0 if not: 0 too if that code is not as long as the key and one byte
-;;; (an address that has no code is not a key).
+;;; ML-DSA-44 on an expanded public key that is in the code of contracts, with the kernels of this repository:
+;;; the EVM verifier, in geas (github.com/fjl/geas). It is MLDSA44KC.eas but for its kernels and for the key
+;;; that they take, and MLDSA44K2.eas but for where that key is: it is not ZKNoxHQ/ETHDILITHIUM's key, and
+;;; MLDSA44K2.eas says what it is. The input is a || sig || M: a is the address (20 bytes) of a contract whose
+;;; code is one byte, 0x00, and the expanded key of ref/mldsa_k2pk.py (21,216 bytes); then a signature and the
+;;; message. The answer is the word 1 if sig is a signature of M (FIPS 204, ML-DSA.Verify, empty context) for
+;;; the key that the code at that address holds the expansion of, and a revert with the word 0 if not: so too if
+;;; that code is not as long as the key and one byte (an address that has no code is not a key).
 ;;;
 ;;; The program trusts whatever code is at the address that it is given, exactly as MLDSA44K2.eas trusts the bytes of
 ;;; the key that it is given: it cannot tell whether they are the expansion of a key, and for any bytes there the

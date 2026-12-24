@@ -352,7 +352,7 @@ def fuzz(args):
             else:                       # the kernels' arithmetic on cells that are not below Q is not modeled: any hint, and 0 or 1
                 data = xpk + sig + rng.randbytes(hb) + msg
                 out, gas = pq.run(code, data, accounts=accounts)
-                assert out in (pq.ONE, pq.ZERO), "%s, seed %r, case %d (%s): %s" % (name, seed, n, what, out)
+                assert out in (pq.ONE, pq.REFUSED), "%s, seed %r, case %d (%s): %s" % (name, seed, n, what, out)
                 what, want = what + ", cells not below Q", out == pq.ONE
         else:
             pk, sk = keys[rng.randrange(len(keys))]

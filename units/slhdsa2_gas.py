@@ -120,7 +120,7 @@ def main():
     context = [bytes([0, len(parallax.CONTEXT)]) + parallax.CONTEXT + digest for pk, digest, sig, valid, note in signatures]
     steps = [parallax.steps(pk, sig, m) for (pk, digest, sig, valid, note), m in zip(signatures, context)]
     for (pk, digest, sig, valid, note), m in zip(signatures, context):
-        assert pq.run(internal, pk + sig + m)[0] == (pq.ONE if valid else pq.ZERO)
+        assert pq.run(internal, pk + sig + m)[0] == (pq.ONE if valid else pq.REFUSED)
     compared("M' of 53 bytes, their context (%d of the %d are valid):" % (sum(v[3] for v in signatures), len(signatures)), steps, {
         "SLHDSA128s2I": [gas(internal, pk + sig + m) for (pk, digest, sig, valid, note), m in zip(signatures, context)],
         "Parallax, verifyInternal": [gas(theirs, parallax.verify_internal(pk, m, sig)) for (pk, digest, sig, valid, note), m in zip(signatures, context)],

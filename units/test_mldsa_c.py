@@ -63,9 +63,9 @@ def run(program, data, state, want, what):
     accounts = {**kernels.kernels(program), **{"0x" + a.hex(): c.hex() for a, c in state.items() if c}}
     out, gas = pq.run(pq.code_of(program), data, accounts=accounts)
     if want is None:
-        assert out in (pq.ONE, pq.ZERO), "%s: %s" % (what, out)
+        assert out in (pq.ONE, pq.REFUSED), "%s: %s" % (what, out)
         return out == pq.ONE
-    assert out == (pq.ONE if want else pq.ZERO), "%s: %s, expected %s" % (what, out, want)
+    assert out == (pq.ONE if want else pq.REFUSED), "%s: %s, expected %s" % (what, out, want)
     return want
 
 
@@ -229,10 +229,10 @@ def lacking(name):
         code, accounts = pq.code_of(program), kernels.kernels(program)
         answer, full = pq.run(code, data, accounts={**accounts, **held})
         assert answer == pq.ONE
-        assert pq.run(code, data, accounts=accounts)[0] == pq.ZERO, "an answer other than 0 without the contracts of the key"
+        assert pq.run(code, data, accounts=accounts)[0] == pq.REFUSED, "an answer other than 0 without the contracts of the key"
         for i in range(len(codes)):
             some = {a: c for a, c in held.items() if a != "0x" + mldsa_ckey.address(codes[i]).hex()}
-            assert pq.run(code, data, accounts={**accounts, **some})[0] == pq.ZERO, "an answer other than 0 without a contract of the key"
+            assert pq.run(code, data, accounts={**accounts, **some})[0] == pq.REFUSED, "an answer other than 0 without a contract of the key"
         assert pq.run(code, data, accounts=held)[0] is None, "an answer without the kernels"
         for address in accounts:
             assert pq.run(code, data, accounts={**held, address: accounts[address]})[0] is None, "an answer with one kernel"

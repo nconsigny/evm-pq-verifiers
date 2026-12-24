@@ -93,7 +93,7 @@ def run(args):
         what, pk, sig, msg = case(name, rng, keys)
         want = v.both(name, pk, msg, sig)
         out, gas = pq.run(code, pk + sig + msg)
-        assert out == (pq.ONE if want else pq.ZERO), "%s, seed %r, case %d (%s): %s, expected %s" % (name, seed, n, what, out, want)
+        assert out == (pq.ONE if want else pq.REFUSED), "%s, seed %r, case %d (%s): %s, expected %s" % (name, seed, n, what, out, want)
         key = (what, want)
         tally[key] = tally.get(key, 0) + 1
     return name, tally

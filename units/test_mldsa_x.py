@@ -35,7 +35,7 @@ NAMES = ("MLDSA44", "MLDSA65", "MLDSA87")
 
 def answer(code, data, want, what):
     out, gas = pq.run(code, data)
-    assert out == (pq.ONE if want else pq.ZERO), "%s: %s, expected %s" % (what, out, want)
+    assert out == (pq.ONE if want else pq.REFUSED), "%s: %s, expected %s" % (what, out, want)
 
 
 def standard(args):

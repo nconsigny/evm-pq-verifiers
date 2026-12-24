@@ -81,14 +81,14 @@ def main():
                 pk, sig, m = bytes.fromhex(t["pk"]), bytes.fromhex(t["signature"]), encoded(group, t)
                 assert (len(sig) == par.sig and ref.verify_internal(par, pk, m, sig)) == t["testPassed"], "ref/slhdsa_ref.py and ACVP differ"
                 out, gas = pq.run(code, pk + sig + m)
-                assert out == (pq.ONE if t["testPassed"] else pq.ZERO), "%s, tgId %d tcId %d" % (name, group["tgId"], t["tcId"])
+                assert out == (pq.ONE if t["testPassed"] else pq.REFUSED), "%s, tgId %d tcId %d" % (name, group["tgId"], t["tcId"])
                 if second:
                     assert pq.run(second[0], pk + sig + m)[0] == out, "%s2I, tgId %d tcId %d" % (name, group["tgId"], t["tcId"])
                     if m[:2] == b"\x00\x00":
                         assert pq.run(second[1], pk + sig + m[2:])[0] == out, "%s2, tgId %d tcId %d" % (name, group["tgId"], t["tcId"])
                 if m[:2] == b"\x00\x00":            # an empty context: the verifier itself, on the message
                     out, gas = pq.run(shipped, pk + sig + m[2:])
-                    assert out == (pq.ONE if t["testPassed"] else pq.ZERO), "%s as it is, tgId %d tcId %d" % (name, group["tgId"], t["tcId"])
+                    assert out == (pq.ONE if t["testPassed"] else pq.REFUSED), "%s as it is, tgId %d tcId %d" % (name, group["tgId"], t["tcId"])
                     direct += 1
                 kind = "%s %s" % (group["signatureInterface"], group["preHash"])
                 kinds[kind] = kinds.get(kind, 0) + 1

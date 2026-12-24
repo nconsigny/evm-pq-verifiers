@@ -17,7 +17,7 @@ GEAS, YUL = pq.code_of('P521'), yul.code_of('P521')
 
 class Both:
     """In place of tools/pq.py for units/fuzz_p521.py: its run of the geas also runs the Yul, on the same input."""
-    code_of = staticmethod(pq.code_of)
+    code_of, ONE, REFUSED = staticmethod(pq.code_of), pq.ONE, pq.REFUSED
     seen = {}
 
     @staticmethod

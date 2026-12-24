@@ -5,9 +5,9 @@
 //
 //     Qx (66 bytes) || Qy (66) || r (66) || s (66) || digest (64)
 //
-// big-endian integers; the output is the word 1 if the signature is one of that digest for that key, the word 0 if
-// not (another size, Qx or Qy not below p, Q not on the curve, r or s not in 1 .. n - 1, a signature that does not
-// verify, a call of MODEXP that fails). It does not revert.
+// big-endian integers; the output is the word 1 if the signature is one of that digest for that key; if it is
+// not, the call reverts with the word 0 (another size, Qx or Qy not below p, Q not on the curve, r or s not in 1 .. n - 1, a signature that does not
+// verify, a call of MODEXP that fails).
 //
 // The same as the geas, step by step: the same memory map (below), the same MODEXP calls (one inverse, four
 // squares), the same digits of u1 and u2 (sliding windows of 7 and 5 bits), the table of the odd multiples of G in
@@ -82,7 +82,7 @@ object "P521" {
             // The answers.
             function reject() {
                 mstore(0, 0)
-                return(0, 32)
+                revert(0, 32)
             }
             function accept() {
                 mstore(0, 1)

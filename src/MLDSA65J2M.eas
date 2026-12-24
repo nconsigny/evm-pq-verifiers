@@ -1,12 +1,12 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
 ;;; ML-DSA-65 on an expanded public key, with kernels and with junctions, for a message that is given by its mu:
-;;; the EVM verifier, in geas (github.com/fjl/geas). It is MLDSA65J2.eas but for the message: the input is xpk ||
-;;; sig || junctions || mu, and mu is 64 bytes, H(tr || M', 64) as whoever calls computed it. FIPS 204 lets mu be
-;;; computed in another module than the one that verifies (Algorithm 8, line 7): this program is
+;;; the EVM verifier, in geas (github.com/fjl/geas). It is MLDSA65J2.eas but for the message: the input is xpk
+;;; || sig || junctions || mu, and mu is 64 bytes, H(tr || M', 64) as whoever calls computed it. FIPS 204 lets
+;;; mu be computed in another module than the one that verifies (Algorithm 8, line 7): this program is
 ;;; ML-DSA.Verify_internal from there on. The answer is the word 1 if the signature holds for that mu under the
-;;; key and the junctions are those of the key, the signature and mu (ref/mldsa_junctions.py); the word 0 if not,
-;;; and for an input whose last field is not 64 bytes exactly. MLDSA65J2.eas says what the junctions are and why
-;;; nothing is assumed.
+;;; key and the junctions are those of the key, the signature and mu (ref/mldsa_junctions.py); a revert with the
+;;; word 0 if not, and for an input whose last field is not 64 bytes exactly. MLDSA65J2.eas says what the
+;;; junctions are and why nothing is assumed.
 ;;;
 ;;; What this program does not do. It hashes no message and does not read tr: it cannot tell what message mu is
 ;;; the hash of, nor under which tr. Whoever calls it computes mu from the tr of the key and from M', formatted

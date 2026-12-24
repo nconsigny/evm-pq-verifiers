@@ -3,8 +3,8 @@
 ;;; geas (github.com/fjl/geas). It is MLDSA65J2.eas with PREFIX = 0, and nothing else differs: the input is xpk
 ;;; || sig || junctions || M', and M' is the message as Algorithm 8 of FIPS 204 takes it, already formatted by
 ;;; whoever calls. The answer is the word 1 if ML-DSA.Verify_internal accepts sig for M' under the key and the
-;;; junctions are those of that key, signature and M' (ref/mldsa_junctions.py, with no prefix); the word 0 if
-;;; not. MLDSA65J2.eas says what the junctions are and why nothing is assumed, and the rest.
+;;; junctions are those of that key, signature and M' (ref/mldsa_junctions.py, with no prefix); a revert with
+;;; the word 0 if not. MLDSA65J2.eas says what the junctions are and why nothing is assumed, and the rest.
 ;;;
 ;;; What this program does not do. It does not format M': for ML-DSA.Verify (Algorithm 3) M' is 0x00, the length
 ;;; of the context, the context and the message; for HashML-DSA.Verify (Algorithm 5) it is 0x01, the length of

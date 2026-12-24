@@ -3,10 +3,10 @@
 ;;; account that stores no key. It is MLDSA65K.eas but for the key. The input is pkey || sig || M: the packed
 ;;; key (24,064 bytes: ref/mldsa_pkey.py), a signature and the message. pkey is the 30 polynomials of
 ;;; ExpandA(rho), 23 bits a coefficient, then the 6 of t1, 10 bits a coefficient, then tr, where the expanded
-;;; key of MLDSA65K.eas (38,112 bytes) has 32 bits a coefficient and NTT(t1 2^13) for t1. The answer is the
-;;; word 1 if sig is a signature of M (FIPS 204, ML-DSA.Verify, empty context) for the key that pkey packs, and
-;;; the word 0 if not: for every public key pk, the program on pack(pk) || sig || M answers as ML-DSA.Verify
-;;; does on pk, sig and M. It is exact, and takes no hint.
+;;; key of MLDSA65K.eas (38,112 bytes) has 32 bits a coefficient and NTT(t1 2^13) for t1. The answer is the word
+;;; 1 if sig is a signature of M (FIPS 204, ML-DSA.Verify, empty context) for the key that pkey packs, and a
+;;; revert with the word 0 if not: for every public key pk, the program on pack(pk) || sig || M answers as
+;;; ML-DSA.Verify does on pk, sig and M. It is exact, and takes no hint.
 ;;;
 ;;; The program cannot tell whether pkey packs a key: whoever calls it binds pkey to an account, by its hash.
 ;;; For any bytes in the place of pkey the answer is defined, and is that of the verification with the matrix

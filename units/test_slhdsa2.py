@@ -42,7 +42,7 @@ POOL = concurrent.futures.ThreadPoolExecutor(max_workers=8)
 
 
 def said(out, expected, what):
-    assert out == (pq.ONE if expected else pq.ZERO), "%s: %s, expected %d" % (what, out, expected)
+    assert out == (pq.ONE if expected else pq.REFUSED), "%s: %s, expected %d" % (what, out, expected)
 
 
 def ladders(name):
@@ -84,7 +84,7 @@ def second_source():
                 said(pq.run(old, pk + sig + m[2:])[0], expected, "SLHDSA128s, " + what)
                 direct = 1
             out = pq.run(theirs, parallax.verify_internal(pk, m, sig))[0]
-            return expected, direct, out == (pq.ONE if expected else pq.ZERO)
+            return expected, direct, out == (pq.ONE if expected else pq.REFUSED)
         results = list(POOL.map(one, cases))
         print("%s: %d cases, %d valid, every answer of SLHDSA128s2I the file's and the reference's; %d also on SLHDSA128s2 and SLHDSA128s; Parallax's runtime differs on %d" % (
             name, len(results), sum(r[0] for r in results), sum(r[1] for r in results), sum(not r[2] for r in results)))
@@ -104,7 +104,7 @@ def limits(count):
         for data in inputs():
             data = data if name.endswith("2") else data[:HEAD] + b"\x00\x00" + data[HEAD:]         # M' for the one that is given it
             out, full = pq.run(code, data)
-            assert out in (pq.ONE, pq.ZERO)
+            assert out in (pq.ONE, pq.REFUSED)
             tried = sorted(set(list(range(full - 60, full)) + [rng.randrange(full) for _ in range(count)] + [1, 20, 100, 400, 1000]))
             answers = list(POOL.map(lambda limit: pq.run(code, data, gas=limit)[0], tried))
             assert all(a is None for a in answers), "%s gives an answer with less gas than it takes: %s" % (name, [(l, a) for l, a in zip(tried, answers) if a is not None][:5])
@@ -140,8 +140,8 @@ def no_precompile():
             accounts = {"0x%040x" % address: callee} if callee is not None else {"0x%040x" % (address + 1): "00"}
             for data in (valid, invalid, made, zeros):
                 out, gas = pq.run(code, data, accounts=accounts)
-                assert out == pq.ZERO, "%s with %s at the address of SHA-256: %s" % (name, what, out)
-        print("%s: with no SHA-256 at the address it calls (%s), 0 on 4 inputs each" % (name, ", ".join(callees)))
+                assert out == pq.REFUSED, "%s with %s at the address of SHA-256: %s" % (name, what, out)
+        print("%s: with no SHA-256 at the address it calls (%s), 4 inputs refused each" % (name, ", ".join(callees)))
 
 
 def main(argv):

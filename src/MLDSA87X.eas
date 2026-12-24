@@ -1,10 +1,10 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; ML-DSA-87 on an expanded public key: the EVM verifier, in geas (github.com/fjl/geas). The input is
-;;; xpk || sig || M, the expanded key (65,600 bytes: ref/mldsa_xpk.py), a signature and the message; the answer is the
+;;; ML-DSA-87 on an expanded public key: the EVM verifier, in geas (github.com/fjl/geas). The input is xpk ||
+;;; sig || M, the expanded key (65,600 bytes: ref/mldsa_xpk.py), a signature and the message; the answer is the
 ;;; word 1 if sig is a signature of M (FIPS 204, ML-DSA.Verify, empty context) for the key that xpk is the
-;;; expansion of, and the word 0 if not. The verification is lib/MLDSAXCore.eas's, which says what is guaranteed
-;;; of an xpk that is not the expansion of a key; the cells of the key are lib/MLDSA87XCells.eas's. This file is
-;;; the parameters of the set.
+;;; expansion of, and a revert with the word 0 if not. The verification is lib/MLDSAXCore.eas's, which says what
+;;; is guaranteed of an xpk that is not the expansion of a key; the cells of the key are
+;;; lib/MLDSA87XCells.eas's. This file is the parameters of the set.
 
 #pragma target "cancun"
 

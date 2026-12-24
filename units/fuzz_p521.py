@@ -13,7 +13,6 @@ sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "ref")]
 import pq, p521 as c
 
 P, N, G = c.P, c.N, c.G
-ONE, ZERO = "0x" + "00" * 31 + "01", "0x" + "00" * 32
 
 
 def b66(v):
@@ -76,7 +75,7 @@ def case(seed):
             v = [int.from_bytes(data[66 * i:66 * i + 66], "big") for i in range(4)]
             want = c.verify((v[0], v[1]), v[2], v[3], int.from_bytes(data[264:], "big"))
     out, gas = pq.run(pq.code_of("P521"), data)
-    return seed, kind, out == (ONE if want else ZERO), want, sorted(seen), gas
+    return seed, kind, out == (pq.ONE if want else pq.REFUSED), want, sorted(seen), gas
 
 
 if __name__ == "__main__":

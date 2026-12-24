@@ -32,8 +32,8 @@
 ;;; ref/fndsa.py says the same in Python, and is compared with the crate.
 ;;;
 ;;; The call. The input is pk || sig || msg, the message being what follows the SIG bytes of the signature; the
-;;; output is one word, 1 if the signature is one and 0 if not. A verifier does not revert, and stops for no input
-;;; but by running out of gas (the gas grows with the message: 136 bytes of it are one more permutation).
+;;; output is one word, 1, if the signature is one; if not, the call reverts, with the word 0. A verifier fails with
+;;; no data only by running out of gas (the gas grows with the message: 136 bytes of it are one more permutation).
 ;;;
 ;;; A verifier is, in this order: %FnDsaVerify, which is the whole verification and returns; %FnDsaRoutines, the
 ;;; two routines that it jumps to; %Keccak1Routine, the permutation (Keccak1x.eas); then data, %FnDsaTableLow, for
@@ -1220,14 +1220,19 @@ word:                                       ; [a, bad, sums, squares]
     push SQBETA + 1                         ; [SQBETA + 1, norm, no flag]
     gt                                      ; [norm <= SQBETA, no flag]
     and                                     ; [ok]
-    push 0                                  ; [0, ok]
-    mstore                                  ; []
-    push 32                                 ; [32]
-    push 0                                  ; [0, 32]
-    return                                  ; []
+    jumpi @Accept                           ; []
 Reject:                                     ; []
     push 0                                  ; [0]
     push 0                                  ; [0, 0]
+    mstore                                  ; []
+    push 32                                 ; [32]
+    push 0                                  ; [0, 32]
+    revert                                  ; []
+
+;;; The call returns the word 1: a signature of the message for this key.
+Accept:                                     ; []
+    push 1                                  ; [1]
+    push 0                                  ; [0, 1]
     mstore                                  ; []
     push 32                                 ; [32]
     push 0                                  ; [0, 32]

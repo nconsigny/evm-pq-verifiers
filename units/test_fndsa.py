@@ -172,9 +172,9 @@ def test_answer(logn):
         cases.append((data, ok))
     accepted = 0
     for (data, ok), out in zip(cases, run_all(program, [data for data, ok in cases])):
-        assert out == (pq.ONE if ok else pq.ZERO), "answer"
+        assert out == (pq.ONE if ok else pq.REFUSED), "answer"
         accepted += ok
-    assert run_all(program, [cases[0][0][:-1], cases[0][0] + b"\0", b""]) == [pq.ZERO] * 3
+    assert run_all(program, [cases[0][0][:-1], cases[0][0] + b"\0", b""]) == [pq.REFUSED] * 3
     return accepted, len(cases)
 
 

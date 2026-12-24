@@ -1,17 +1,18 @@
 ;;; SPDX-License-Identifier: MIT OR Apache-2.0
-;;; ML-DSA-87 on an expanded public key that is in the code of contracts, with the kernels of this repository and a
-;;; hint: the EVM verifier, in geas (github.com/fjl/geas). It is MLDSA87HC.eas but for its kernels and for the key
-;;; that they take, and MLDSA87H2.eas but for where that key is: it is not ZKNoxHQ/ETHDILITHIUM's key, and
-;;; MLDSA87K2.eas says what it is. The input is a1 || a2 || a3 || sig || hint || M: a1, a2, a3 are the addresses (20
-;;; bytes each) of three contracts whose codes are, each after one byte, 0x00, the expanded key of ref/mldsa_k2pk.py
-;;; (67,680 bytes) cut in three, 22,176, 22,176 and 23,328 bytes (lib/MLDSAKeyCode.eas says where the cuts are, and
-;;; tools/keyblob.py makes the contracts); then a signature, the hint of MLDSA87H2.eas (exactly 336 bytes:
-;;; ref/mldsa_hint.py) and the message. The answer is the word 1 or the word 0, as MLDSA87H2.eas answers for the key
-;;; that the codes at those addresses hold the expansion of: 1 if sig is a signature of M (FIPS 204, ML-DSA.Verify,
-;;; empty context) for that key and the hint is the one that ref/mldsa_hint.py computes; 0 otherwise, unless a state
-;;; of Keccak-f is found that is not the one SHAKE256 reaches and has its two fingerprints (lib/MLDSAHCore.eas says
-;;; what is assumed, which FIPS 204's verification does not need). And 0 if a code is not as long as its part of the
-;;; key and one byte (an address that has no code is not a key).
+;;; ML-DSA-87 on an expanded public key that is in the code of contracts, with the kernels of this repository
+;;; and a hint: the EVM verifier, in geas (github.com/fjl/geas). It is MLDSA87HC.eas but for its kernels and for
+;;; the key that they take, and MLDSA87H2.eas but for where that key is: it is not ZKNoxHQ/ETHDILITHIUM's key,
+;;; and MLDSA87K2.eas says what it is. The input is a1 || a2 || a3 || sig || hint || M: a1, a2, a3 are the
+;;; addresses (20 bytes each) of three contracts whose codes are, each after one byte, 0x00, the expanded key of
+;;; ref/mldsa_k2pk.py (67,680 bytes) cut in three, 22,176, 22,176 and 23,328 bytes (lib/MLDSAKeyCode.eas says
+;;; where the cuts are, and tools/keyblob.py makes the contracts); then a signature, the hint of MLDSA87H2.eas
+;;; (exactly 336 bytes: ref/mldsa_hint.py) and the message. The answer is the word 1, or a revert with the word
+;;; 0, as MLDSA87H2.eas answers for the key that the codes at those addresses hold the expansion of: 1 if sig is
+;;; a signature of M (FIPS 204, ML-DSA.Verify, empty context) for that key and the hint is the one that
+;;; ref/mldsa_hint.py computes; a revert with the word 0 otherwise, unless a state of Keccak-f is found that is
+;;; not the one SHAKE256 reaches and has its two fingerprints (lib/MLDSAHCore.eas says what is assumed, which
+;;; FIPS 204's verification does not need). And a revert with the word 0 if a code is not as long as its part of
+;;; the key and one byte (an address that has no code is not a key).
 ;;;
 ;;; The program trusts whatever code is at the addresses that it is given, exactly as MLDSA87H2.eas trusts the bytes
 ;;; of the key that it is given: it cannot tell whether they are the expansion of a key, and for any bytes there the

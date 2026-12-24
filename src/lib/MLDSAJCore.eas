@@ -19,13 +19,13 @@
 ;;; the verifier is then of the mu that it is given).
 ;;;
 ;;; The input is key || sig || junctions || msg, or addresses || sig || junctions || msg for a key in code. The
-;;; junctions are 600 bytes whatever the set. The answer is the word 1 if sig is a signature of msg under the key
-;;; (FIPS 204, ML-DSA.Verify, empty context) and the junctions are those of that key, signature and message; the
-;;; word 0 if not. The junctions are no secret, no proof and no choice: they are a function of the key, the
-;;; signature and the message, which anyone computes (ref/mldsa_junctions.py, `junctions`), and for a signature
-;;; that Verify accepts they are the only 600 bytes that are answered 1. What is said in lib/MLDSAKCore.eas of
-;;; the key (any bytes are one, tr is read in it, whoever calls binds it) and of the kernels (a call that fails,
-;;; no answer) holds here.
+;;; junctions are 600 bytes whatever the set. The answer is the word 1 if sig is a signature of msg under the
+;;; key (FIPS 204, ML-DSA.Verify, empty context) and the junctions are those of that key, signature and message;
+;;; a revert with the word 0 if not. The junctions are no secret, no proof and no choice: they are a function of
+;;; the key, the signature and the message, which anyone computes (ref/mldsa_junctions.py, `junctions`), and for
+;;; a signature that Verify accepts they are the only 600 bytes that are answered 1. What is said in
+;;; lib/MLDSAKCore.eas of the key (any bytes are one, tr is read in it, whoever calls binds it) and of the
+;;; kernels (a call that fails, no answer) holds here.
 ;;;
 ;;; What a junction is. The last hash of Verify is c~' = SHAKE256(mu || w1Encode(w1'), CT bytes). Its input X is
 ;;; 64 + K W1ROW bytes, 832 or 1,088, which SHAKE256 absorbs as n = 7 or 9 blocks of 136 bytes, B_1 to B_n, the
@@ -88,8 +88,8 @@
 ;;; are constants of the plans. A word of four states takes a lane of four blocks, each read where its 8 bytes
 ;;; are the lane that it goes to, and masked.
 ;;;
-;;; The gas, for a message of 32 bytes, when the accounts of the two kernels are cold: about 378,600 for
-;;; ML-DSA-44, 484,700 for ML-DSA-65 and 693,500 for ML-DSA-87 (units/mldsa_2_gas.py: the mean of 100
+;;; The gas, for a message of 32 bytes, when the accounts of the two kernels are cold: about 376,200 for
+;;; ML-DSA-44, 481,900 for ML-DSA-65 and 689,600 for ML-DSA-87 (units/mldsa_2_gas.py: the mean of 100
 ;;; signatures), where MLDSA*K2.eas takes 454,500, 560,400 and 785,200. The nine permutations of ML-DSA-44 and
 ;;; 65, 21,138 each there, are here two of four states, 46,834 each, and one of a state alone, 21,138 or 21,358:
 ;;; 75,400 and 75,200 less. The eleven of ML-DSA-87 are three of four states: 92,000 less. What the junctions

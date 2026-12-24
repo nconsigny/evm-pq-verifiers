@@ -270,7 +270,7 @@ def fuzz(crate, logn, cases):
     for (kind, pk, sig, msg), (answer, used) in zip(made, answers):
         want = crate.verify(pk, sig, msg)
         assert want == fndsa.verify(pk, sig, msg, logn), "ref/fndsa.py and the crate differ"
-        assert answer == (pq.ONE if want else pq.ZERO), "the code and the crate differ"
+        assert answer == (pq.ONE if want else pq.REFUSED), "the code and the crate differ"
         assert want or kind, "a signature of the crate is rejected"
         accepted += want
         if want:

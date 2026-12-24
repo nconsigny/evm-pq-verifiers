@@ -41,22 +41,22 @@
 ;;; another key. The program names its kernels by their addresses, FORWARD and MATRIX.
 ;;;
 ;;; The input is xpk || sig || M. For the ported kernels xpk is the expanded key of ZKNoxHQ/ETHDILITHIUM's
-;;; verifiers, byte for byte (ref/mldsa_kpk.py): for a public key pk = (rho, t1) of K rows and L columns, K L + K
-;;; polynomials of 1,056 bytes, a word that is not read and 32 words of 8 coefficients of 32 bits (the coefficient
-;;; 8 m + j is the bits from 32 j of the word m): A[i][j] = ExpandA(rho)[i][j], which is in the NTT domain, at
-;;; 1056 (L i + j), then NTT(t1[i] 2^13) at 1056 (K L + i); then a word that is not read and tr = H(pk), 64
-;;; bytes. For the other kernels it is ref/mldsa_k2pk.py's key, which is not ZKNox's: the same bytes in number
-;;; and in place, but the 32 words of a polynomial hold its 64 elements, the polynomial modulo each factor
-;;; X^4 - g of X^256 + 1, two in a word, and the last polynomial of a row is the opposite of t1[i] 2^13. The
-;;; answer is the word 1 if sig is a signature of M for the key whose expansion is xpk, as ML-DSA.Verify (FIPS
-;;; 204, Algorithm 3, empty context) defines it, and the word 0 if not: for every pk, the program on
-;;; expand(pk) || sig || M answers as ML-DSA.Verify does on pk, sig and M.
+;;; verifiers, byte for byte (ref/mldsa_kpk.py): for a public key pk = (rho, t1) of K rows and L columns, K L +
+;;; K polynomials of 1,056 bytes, a word that is not read and 32 words of 8 coefficients of 32 bits (the
+;;; coefficient 8 m + j is the bits from 32 j of the word m): A[i][j] = ExpandA(rho)[i][j], which is in the NTT
+;;; domain, at 1056 (L i + j), then NTT(t1[i] 2^13) at 1056 (K L + i); then a word that is not read and tr =
+;;; H(pk), 64 bytes. For the other kernels it is ref/mldsa_k2pk.py's key, which is not ZKNox's: the same bytes
+;;; in number and in place, but the 32 words of a polynomial hold its 64 elements, the polynomial modulo each
+;;; factor X^4 - g of X^256 + 1, two in a word, and the last polynomial of a row is the opposite of t1[i] 2^13.
+;;; The answer is the word 1 if sig is a signature of M for the key whose expansion is xpk, as ML-DSA.Verify
+;;; (FIPS 204, Algorithm 3, empty context) defines it, and a revert with the word 0 if not: for every pk, the
+;;; program on expand(pk) || sig || M answers as ML-DSA.Verify does on pk, sig and M.
 ;;;
 ;;; The program cannot tell whether xpk is the expansion of a key: whoever calls it binds xpk to an account, by
 ;;; its hash. That binding must cover every byte of the key: tr is read in the key, not computed from it as
 ;;; FIPS 204 computes it, so a signature can hold under a key that differs in t1 (in the lowest bit of one
 ;;; coefficient of t1: about one time in five for ML-DSA-44, two in five for the two other sets). For any bytes
-;;; in the place of xpk the answer is defined, the word 1 or the word 0: the code reads of them tr, which it
+;;; in the place of xpk the answer is defined, 1 or a refusal: the code reads of them tr, which it
 ;;; hashes, and the rows, which it hands to the kernel of the rows, a program that does not jump out of its
 ;;; instructions and ends by its `return` whatever its calldata is. What that answer is: with the ported
 ;;; kernels, for coefficients below 2^23, that of the key whose coefficients are those modulo Q
@@ -1758,21 +1758,22 @@ Hashed:                                     ; []
     push 8 * (64 - CT)                      ; [8 * (64 - CT), differ, differ]
     shr                                     ; [differ in CT bytes, differ]
     or                                      ; [differ]
-    iszero                                  ; [valid]
-    push 0                                  ; [0, valid]
+    jumpi @Reject                           ; []
+    push 1                                  ; [1]
+    push 0                                  ; [0, 1]
     mstore                                  ; []
     push 32                                 ; [32]
     push 0                                  ; [0, 32]
     return                                  ; []
 
-;;; 0: not a signature of the message.
+;;; The call reverts, with the word 0: not a signature of the message.
 Reject:                                     ; [..]
     push 0                                  ; [0, ..]
     push 0                                  ; [0, 0, ..]
     mstore                                  ; [..]
     push 32                                 ; [32, ..]
     push 0                                  ; [0, 32, ..]
-    return                                  ; [..]
+    revert                                  ; [..]
 
 ;;; No answer: a kernel did not run to its end (it is not there, or the call had too little gas).
 NoKernel:                                   ; []

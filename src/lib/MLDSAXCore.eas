@@ -11,8 +11,9 @@
 ;;; The input is xpk || sig || M. xpk is the expansion of a public key pk = (rho, t1): what Algorithm 8 of FIPS
 ;;; 204 computes from the key alone, the matrix A = ExpandA(rho) in the NTT domain, NTT(t1 2^d) and tr = H(pk),
 ;;; laid out as ref/mldsa_xpk.py says (`expand`, `layout`). The answer is the word 1 if sig is a signature of M
-;;; for the key whose expansion is xpk, as ML-DSA.Verify (Algorithm 3, empty context) defines it, and the word 0
-;;; if not: for every pk, the program on expand(pk) || sig || M answers as ML-DSA.Verify does on pk, sig and M.
+;;; for the key whose expansion is xpk, as ML-DSA.Verify (Algorithm 3, empty context) defines it, and a revert
+;;; with the word 0 if not: for every pk, the program on expand(pk) || sig || M answers as ML-DSA.Verify does on
+;;; pk, sig and M.
 ;;;
 ;;; The program cannot tell whether xpk is the expansion of a key: nothing here hashes rho or compares A with
 ;;; ExpandA. Whoever calls it binds xpk to an account, by its hash. For any xpk of the right length the answer is
@@ -1472,20 +1473,25 @@ Hashed:                                     ; [ok]
     push Lanes(R)                           ; [Lanes(R), bits, same]
     eq                                      ; [in range, same]
     and                                     ; [valid]
-    push 0                                  ; [0, valid]
-    mstore                                  ; []
-    push 32                                 ; [32]
-    push 0                                  ; [0, 32]
-    return                                  ; []
+    jumpi @Accept                           ; []
 
-;;; 0: not a signature of the message.
+;;; The call reverts, with the word 0: not a signature of the message.
 Reject:                                     ; [..]
     push 0                                  ; [0, ..]
     push 0                                  ; [0, 0, ..]
     mstore                                  ; [..]
     push 32                                 ; [32, ..]
     push 0                                  ; [0, 32, ..]
-    return                                  ; [..]
+    revert                                  ; [..]
+
+;;; The call returns the word 1: a signature of the message for this key.
+Accept:                                     ; []
+    push 1                                  ; [1]
+    push 0                                  ; [0, 1]
+    mstore                                  ; []
+    push 32                                 ; [32]
+    push 0                                  ; [0, 32]
+    return                                  ; []
 }
 
 ;;; What %MLDSAXVerify jumps to.
