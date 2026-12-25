@@ -369,7 +369,7 @@
    "wrong": []
   },
   {
-   "what": "create SLHDSA128s at 0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355 (fixes of 2026-12-23, commit a89c65a)",
+   "what": "create SLHDSA128s at 0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355 (fixes of 2026-12-23, commit 4f7460c)",
    "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
    "tx": "0x116c160ddf01298e8b0e3c84e1b9c697c071bbbd6c52931801b9a7b68fc47451",
    "status": "0x1",
@@ -411,7 +411,7 @@
    "calldataBytes": 7888
   },
   {
-   "what": "create SHRINCS at 0x813636ea32fa45cc86b6eab662ac5b41c7980217 (fixes of 2026-12-23, commit a89c65a)",
+   "what": "create SHRINCS at 0x813636ea32fa45cc86b6eab662ac5b41c7980217 (fixes of 2026-12-23, commit 4f7460c)",
    "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
    "tx": "0x74832a96171506eb6f533d8b5f8fb7d21eedca61c1a2630c514759276ca1db64",
    "status": "0x1",

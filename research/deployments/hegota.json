@@ -369,7 +369,7 @@
    "wrong": []
   },
   {
-   "what": "create SLHDSA128s at 0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355 (fixes of 2026-12-23, commit a89c65a)",
+   "what": "create SLHDSA128s at 0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355 (fixes of 2026-12-23, commit 4f7460c)",
    "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
    "tx": "0x993487e98c5cfa2185da0888cc7a8077007dbfea0a35cd6940d0e7087ac85d7c",
    "status": "0x1",

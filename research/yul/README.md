@@ -4,7 +4,7 @@ For each verifier below and each of its parts, `src/SCHEME/yul/` has a program w
 algorithm as the geas one, compiled by solc 0.8.38 with the best settings found for it. The gas is that of the execution
 of a valid signature, by go-ethereum's `evm run`, as in the rest of the repository.
 
-**In short: on most of these programs geas does not save gas by itself.** At commit 5de9986, Yul took from 7.1% less to
+**In short: on most of these programs geas does not save gas by itself.** At commit 9e48b4e, Yul took from 7.1% less to
 4.4% more, and less on eight verifiers of nine. Geas is ahead where the program needs something that Yul cannot say (a
 computed jump) or where a loop is short, and it is clearly ahead in code size on two programs. The gaps where Yul is ahead
 are mostly choices of arrangement that the geas could copy.
@@ -19,9 +19,9 @@ again ([below](#p-521-the-arrangement-of-the-yul-in-the-geas)). The geas is now 
 
 ## Results
 
-The geas as it was at commit 5de9986, and as it is now; the Yul as it is now. A negative number means that Yul is cheaper.
+The geas as it was at commit 9e48b4e, and as it is now; the Yul as it is now. A negative number means that Yul is cheaper.
 
-| Verifier | geas at 5de9986 (gas) | geas now | Yul now | Yul against geas now | Code now, geas / Yul (bytes) |
+| Verifier | geas at 9e48b4e (gas) | geas now | Yul now | Yul against geas now | Code now, geas / Yul (bytes) |
 |---|---|---|---|---|---|
 | MLDSA44J2 | 387,039 | 384,683 | 381,367 | −0.86% | 24,335 / 23,015 |
 | MLDSA65J2 | 493,488 | 490,672 | 491,560 | +0.18% | 24,259 / 23,857 |
@@ -33,7 +33,7 @@ The geas as it was at commit 5de9986, and as it is now; the Yul as it is now. A 
 | SHRINCS | 111,664 | 111,692 | 106,828 | −4.35% | 1,801 / 10,180 |
 | P521 | 4,078,958 | 3,668,270 | 3,761,479 | **+2.54%** | 22,862 / 24,119 |
 
-At 5de9986 the Yul took 808,137 and 1,591,260 for FN-DSA (it has the lifted Keccak1x, which lost its writes of zeros too)
+At 9e48b4e the Yul took 808,137 and 1,591,260 for FN-DSA (it has the lifted Keccak1x, which lost its writes of zeros too)
 and 3,790,316 for P521 (before the loop that both have now).
 
 Each figure is the mean over the valid vectors of `vectors/`. The ML-DSA programs call their kernels, geas kernels for the
@@ -78,12 +78,12 @@ learn from, so the table alone flatters Yul.
 - **SHRINCS (−4.4%): the arrangement.** The Yul is unrolled and the geas has loops. With the geas's loops, the Yul takes
   3.1% more than the geas on stateless signatures (426,793 against 413,903) and 3.5% more on stateful ones (80,197 against
   77,448): `research/yul/shrincs_loops.py`. Unrolling takes the Yul from 3,153 bytes of code to 10,169.
-- **ML-DSA (−0.9% to +0.2%): about even.** At 5de9986 it was −0.4% to −1.5%; the geas now has the three savings below.
-- **FN-DSA (−1.0% and −1.1%): the order of the instructions.** At 5de9986 it was −2%; with the two savings below in the
+- **ML-DSA (−0.9% to +0.2%): about even.** At 9e48b4e it was −0.4% to −1.5%; the geas now has the three savings below.
+- **FN-DSA (−1.0% and −1.1%): the order of the instructions.** At 9e48b4e it was −2%; with the two savings below in the
   geas, Yul is still 1% cheaper, by an order of the instructions that an automatic search found.
-- **SLHDSA192s (+0.7%): the arrangement of SHA-512.** At 5de9986 the Yul was 2.1% cheaper; with the rounds of the Yul,
+- **SLHDSA192s (+0.7%): the arrangement of SHA-512.** At 9e48b4e the Yul was 2.1% cheaper; with the rounds of the Yul,
   the geas takes 8,349,262, with half the code.
-- **P521 (−7.1% at 5de9986): the arrangement.** The Yul left elements on the stack between two products where the geas
+- **P521 (−7.1% at 9e48b4e): the arrangement.** The Yul left elements on the stack between two products where the geas
   wrote them to memory and read them back: 25,600 MLOAD and 11,100 MSTORE fewer in a verification. Ported to the geas,
   that arrangement put the geas ahead (next section).
 - **The kernels and the permutations (−2.0% to +2.7%): the scheduler.** Their Yul has the operations of the geas in the
@@ -104,7 +104,7 @@ Measured on the vectors, step by step:
 
 | Change | geas (gas) | Yul (gas) | Yul against geas |
 |---|---|---|---|
-| At 5de9986 | 4,078,958 | 3,790,316 | −7.08% |
+| At 9e48b4e | 4,078,958 | 3,790,316 | −7.08% |
 | The routines with the Yul's arrangement (the geas still calls Double, which solc places in the loop) | 3,751,332 | 3,790,316 | +1.04% |
 | R and H on the stack from where they are computed to the end of the addition, not written and read back | 3,730,488 | | |
 | Double in the loop; no test of INF once the sum is a point; the counter | 3,701,335 | | |

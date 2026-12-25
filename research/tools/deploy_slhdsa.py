@@ -7,7 +7,7 @@ ML-DSA. A third argument names the program: SLHDSA128s (if none) or SHRINCS.
     deploy_slhdsa.py NETWORK deploy      creates it if it is not there, and checks the code
     deploy_slhdsa.py NETWORK test        eth_call of the vectors of vectors/PROGRAM.json; and a valid signature
                                          of a 65,536-byte message, given by a contract (a state override) that calls
-                                         with 37,250, 46,075 and 2,000,000 gas, where the code of commit 5de9986
+                                         with 37,250, 46,075 and 2,000,000 gas, where the code of commit 9e48b4e
                                          answered 0 to the first two: on the new address and on the old one
     deploy_slhdsa.py NETWORK send        one verification as a transaction: its receipt
 
@@ -54,7 +54,7 @@ def deploy(net):
         print(NAME, "is there")
         return
     data = "0x" + (kernels.SALT + kernels.creation(runtime())).hex()
-    net.send(DEPLOYER, data, "create %s at %s (fixes of 2026-12-23, commit a89c65a)" % (NAME, address()))
+    net.send(DEPLOYER, data, "create %s at %s (fixes of 2026-12-23, commit 4f7460c)" % (NAME, address()))
     assert net.code(address(), want) == want, "the code is not there"
     print(NAME, "created at", address(), "code checked")
 
@@ -103,7 +103,7 @@ def test(net):
         if got != (ONE if v["valid"] else REFUSED):
             wrong.append((v["name"], got, error))
     entry = {"what": "eth_call of the %d vectors of vectors/%s.json at %s" % (len(vectors), NAME, at), "wrong": len(wrong)}
-    # a contract that calls the verifier with a gas it chooses: the code of commit 5de9986 answered 0 there
+    # a contract that calls the verifier with a gas it chooses: the code of commit 9e48b4e answered 0 there
     data = long_signature()
     for name, to in (("new", at), ("old", OLD.get(net.name))):
         if to is None:

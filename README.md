@@ -461,17 +461,17 @@ which ref/shrincs_vectors.py downloads at a pinned commit).
 
 | Program | Network | Address | Deployment |
 |---|---|---|---|
-| SLHDSA128s | Sepolia (11155111) and hegota-devnet-0 (705632405) | `0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355` | 2026-12-23, the code of commit a89c65a: Sepolia tx `0x116c160ddf01298e8b0e3c84e1b9c697c071bbbd6c52931801b9a7b68fc47451`, Hegota tx `0x993487e98c5cfa2185da0888cc7a8077007dbfea0a35cd6940d0e7087ac85d7c`, 1,933,867 gas each |
+| SLHDSA128s | Sepolia (11155111) and hegota-devnet-0 (705632405) | `0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355` | 2026-12-23, the code of commit 4f7460c: Sepolia tx `0x116c160ddf01298e8b0e3c84e1b9c697c071bbbd6c52931801b9a7b68fc47451`, Hegota tx `0x993487e98c5cfa2185da0888cc7a8077007dbfea0a35cd6940d0e7087ac85d7c`, 1,933,867 gas each |
 | SLHDSA128s, earlier code | Sepolia (11155111) | `0xffca9ce037938dc3081285ac5ec83120f2bdd823` | tx `0x0dd740b6a9e671761537f72dd25a23519b979b3340a93a1d13dfcac2e9032eef`, 1,919,400 gas |
 | SLHDSA128s, earlier code | hegota-devnet-0 (705632405) | `0x6594157f1d690cbebaa93dd13579feb14e81f5c9` | tx `0x415aaf6543fc7199a7f18b2c9d2a41f6ccf80d8826340117b54bc9814aa4818c`, 1,919,400 gas |
-| SHRINCS | Sepolia (11155111) | `0x813636ea32fa45cc86b6eab662ac5b41c7980217` | 2026-12-23, the code of commit a89c65a: tx `0x74832a96171506eb6f533d8b5f8fb7d21eedca61c1a2630c514759276ca1db64`, 2,950,475 gas |
+| SHRINCS | Sepolia (11155111) | `0x813636ea32fa45cc86b6eab662ac5b41c7980217` | 2026-12-23, the code of commit 4f7460c: tx `0x74832a96171506eb6f533d8b5f8fb7d21eedca61c1a2630c514759276ca1db64`, 2,950,475 gas |
 | SHRINCS, earlier code | Sepolia (11155111) | `0xc9bcda853252232da2f52669665d1625274264e5` | tx `0xcb50cc64be5ec31a5dd18843e123736de99ce45a0afe1fe64a1cae0ad2c61b70`, 2,928,036 gas |
 
 All of these are codes from before 2026-12-24: they return the word 0, in a call that succeeds, for what is not a
 signature ("The call", above). A caller must look at the word, and no proof frame of EIP-8141 may name them. The code
 of src/ is not deployed.
 
-**SHRINCS at 0x813636ea32fa45cc86b6eab662ac5b41c7980217** is src/shrincs/geas/SHRINCS.hex as of commit a89c65a, with the fixes of
+**SHRINCS at 0x813636ea32fa45cc86b6eab662ac5b41c7980217** is src/shrincs/geas/SHRINCS.hex as of commit 4f7460c, with the fixes of
 the audit, created by the deterministic deployer (research/tools/deploy_slhdsa.py with the argument SHRINCS). The code
 there is that file, the 176 vectors of vectors/SHRINCS.json are answered as expected (`eth_call`), and the first valid signature
 of the BIP sent as a transaction used 88,135 gas in all (tx
@@ -479,7 +479,7 @@ of the BIP sent as a transaction used 88,135 gas in all (tx
 on a valid stateful signature of a 65,536-byte message gets a failed call; the earlier address answers 0 there
 (its window is 37,525 to 46,300), and both answer 1 with 2,000,000 gas.
 
-The code at SHRINCS's earlier address is src/shrincs/geas/SHRINCS.hex as of commit 5de9986 (the sha256 of its code is e4337913…, read on chain and equal), before the fix of
+The code at SHRINCS's earlier address is src/shrincs/geas/SHRINCS.hex as of commit 9e48b4e (the sha256 of its code is e4337913…, read on chain and equal), before the fix of
 2026-12-23 (its answer did not require 32 bytes from address 2, which is SHA-256 on Sepolia; the gas of a call
 chosen by its caller could still have a valid signature of a long message answered 0). The deployment's record is
 not in this repository. The 176 vectors of vectors/SHRINCS.json are answered there
@@ -487,7 +487,7 @@ as expected (`eth_call`). A stateful verification sent as a transaction, the fir
 (548 bytes, one sibling; 601 bytes of calldata), used 88,124 gas in all
 (tx `0x2c0142d7ff90483b04385ab536a975fd3a5afa42a8e76078c592de55351f5290`).
 
-**SLHDSA128s at 0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355** is src/slhdsa/geas/SLHDSA128s.hex as of commit a89c65a, with the
+**SLHDSA128s at 0x91a0f60b7d6acfc1df1d44ea1b706aca5f37a355** is src/slhdsa/geas/SLHDSA128s.hex as of commit 4f7460c, with the
 fixes of the audit, created on both networks by the deterministic deployer (salt 0), so the address is a function of the code
 (research/tools/deploy_slhdsa.py; research/deployments/*.json). On both, the code there is that file, the 50
 vectors of vectors/SLHDSA128s.json are answered as expected (`eth_call`), and a verification sent as a
@@ -496,7 +496,7 @@ Hegota tx `0x7910f1d14271ae01d21c42d10fc230bdae0f36a6f1a5160df9724d33ef13fcbe`).
 37,250 or 46,075 gas on a valid signature of a 65,536-byte message (an `eth_call` with that contract as a state
 override) gets a failed call; the earlier address answers 0 there, and both answer 1 with 2,000,000 gas.
 
-The code at each earlier address of SLHDSA128s is src/slhdsa/geas/SLHDSA128s.hex as of commit 5de9986 (the sha256 of its code is 11391db1…), before the
+The code at each earlier address of SLHDSA128s is src/slhdsa/geas/SLHDSA128s.hex as of commit 9e48b4e (the sha256 of its code is 11391db1…), before the
 fixes of 2026-12-23 ("The SHA-256 precompile", above): address 2 is SHA-256 on both networks, so the deployed
 code answers as FIPS 205 does, except that a caller who chooses the gas of a call can have a valid signature of a
 long message answered 0 in place of a failed call. The receipts are research/deployments/slhdsa128s-*-receipt.json.

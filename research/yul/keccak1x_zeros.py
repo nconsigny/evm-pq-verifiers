@@ -2,7 +2,7 @@
 
 The helper that the routine is ported from zeroed two ranges of its working memory in the first round, the state being
 at 0. Here they were written at the addresses 88 and 504 wherever KECCAK_A is. This builds units/Keccak1x.eas as it was
-(commit 5de9986) with the state at 0x60, at 0x40 (where FN-DSA has it) and at 0 (where the ML-DSA X programs have it),
+(commit 9e48b4e) with the state at 0x60, at 0x40 (where FN-DSA has it) and at 0 (where the ML-DSA X programs have it),
 the two writes copying bytes of the input in the place of the zeros, and runs it on random states against ref/keccak.py:
 
   - random bytes in the places of the lanes (the low 8 bytes of a word of the state) of those ranges, zeros above
@@ -26,8 +26,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "ref")]
 import keccak, pq
 
-# the routine as it was before the change (at 5de9986), with its two writes
-OLD = subprocess.run(["git", "-C", ROOT, "show", "5de9986:src/lib/Keccak1x.eas"], capture_output=True, text=True, check=True).stdout
+# the routine as it was before the change (at 9e48b4e), with its two writes
+OLD = subprocess.run(["git", "-C", ROOT, "show", "9e48b4e:src/lib/Keccak1x.eas"], capture_output=True, text=True, check=True).stdout
 WRITES = r"    push (192|288) [^\n]*\n    calldatasize[^\n]*\n    push (88|504) [^\n]*\n    calldatacopy[^\n]*\n"
 SOURCE = 32 * 25 + 32 + 864                     # the state, n, the bytes over the working memory, then the two images
 
