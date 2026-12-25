@@ -8,21 +8,26 @@ in the [README](../../README.md) of the repository.
 ## Which program
 
 A verifier needs the public key expanded: a matrix of thousands of coefficients that the standard key only seeds.
-Where that expansion is done, and where its result is kept, is most of the price.
+Where that expansion is done, and where its result is kept, is most of the price. The two main forms:
 
 | The key | Programs | Execution, 44 / 65 / 87 | A transaction pays |
 |---|---|---|---|
-| **expanded once on chain, kept as contract code** | MLDSA\*Register, then MLDSA\*JC2 | 379,856 / 488,593 / 699,370 | 445,867 / 569,966 / 802,989 |
-| the same, hinted hashing (one more assumption) | MLDSA\*HC2 | 320,120 / 430,378 / 615,316 | 382,487 / 507,763 / 714,587 |
-| the same, without junctions | MLDSA\*KC2 | 458,112 / 567,089 / 794,973 | 514,547 / 638,952 / 888,836 |
+| in contract code, expanded once on chain | MLDSA\*Register, then MLDSA\*KC2 | 458,112 / 567,089 / 794,973 | 514,547 / 638,952 / 888,836 |
+| packed in the calldata | MLDSA\*KP | 626,072 / 804,308 / 1,156,031 | 1,011,608 / 1,768,920 / 3,118,936 |
+
+The other forms, each described below:
+
+| Form | Programs | Execution, 44 / 65 / 87 | A transaction pays |
+|---|---|---|---|
+| key in code, with junctions: 600 more bytes of input, the same answer | MLDSA\*JC2 | 379,856 / 488,593 / 699,370 | 445,867 / 569,966 / 802,989 |
+| key in code, hinted hashing: one more assumption, not ML-DSA.Verify exactly | MLDSA\*HC2 | 320,120 / 430,378 / 615,316 | 382,487 / 507,763 / 714,587 |
 | standard key in the calldata | MLDSA44, MLDSA65, MLDSA87 | 3.07M / 4.73M / 7.28M | the execution, and its calldata |
 | expanded key in the calldata | MLDSA\*K2, MLDSA\*J2 | 454,505 / 560,420 / 785,246 (K2) | 1,529,752 / 2,667,992 / 4,644,696 |
-| packed key in the calldata | MLDSA\*KP | 626,072 / 804,308 / 1,156,031 | 1,011,608 / 1,768,920 / 3,118,936 |
+| M' or mu given, for a context or a pre-hash | MLDSA\*J2I, JC2I, J2M, JC2M | as J2 and JC2 | as J2 and JC2 |
 
-The first line is the one to use: it is ML-DSA.Verify exactly, with no assumption of its own, and the key is paid once
-(below, "From a standard public key"). With the expanded key in the calldata the execution is as low, but a
-transaction pays at least 64 gas a byte of calldata, and the key is most of it. The rest of this file says what each
-family is, what it assumes and how it was measured.
+With the expanded key in the calldata the execution is as low as with the key in code, but a transaction pays at
+least 64 gas a byte of calldata, and the key is most of it. The rest of this file says what each family is, what it
+assumes and how it was measured.
 
 ## The standard key: MLDSA44, MLDSA65, MLDSA87
 

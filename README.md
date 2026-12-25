@@ -12,7 +12,7 @@ its programs, their conditions and how they were measured.
 
 | Scheme | Program | Gas | Page |
 |---|---|---|---|
-| ML-DSA-44, 65, 87 (FIPS 204), key registered on chain | MLDSA44JC2, MLDSA65JC2, MLDSA87JC2 | 380k, 489k, 699k | [src/mldsa](src/mldsa/README.md) |
+| ML-DSA-44, 65, 87 (FIPS 204), key in contract code | MLDSA44KC2, MLDSA65KC2, MLDSA87KC2 | 458k, 567k, 795k | [src/mldsa](src/mldsa/README.md) |
 | SLH-DSA-SHA2-128s (FIPS 205) | SLHDSA128s2 | 0.50M to 0.53M | [src/slhdsa](src/slhdsa/README.md) |
 | SLH-DSA-SHA2-192s (FIPS 205) | SLHDSA192s | 8.15M to 8.24M | [src/slhdsa](src/slhdsa/README.md) |
 | FN-DSA-512, 1024 (not a standard yet) | FNDSA512, FNDSA1024 | 0.78M to 0.95M, 1.57M to 1.77M | [src/fndsa](src/fndsa/README.md) |
@@ -22,30 +22,21 @@ its programs, their conditions and how they were measured.
 
 ### ML-DSA
 
-The figures above are those of the key kept in contract code. An account gives its standard public key once to
-`MLDSA44Register` (65, 87), which expands it on chain and creates the contracts that hold it; a verification then gives
-the addresses of those contracts to `MLDSA44JC2`, with the signature, the message and 600 bytes that anyone computes
-from them (the junctions). The answer is that of ML-DSA.Verify, with no assumption of its own.
+A verifier needs the public key expanded, which is most of the work. The two main forms differ in where the
+expanded key is:
 
-| ML-DSA | 44 | 65 | 87 |
+| The key | Programs | Execution (44, 65, 87) | What a transaction pays, in all |
 |---|---|---|---|
-| Execution of a verification | 380k | 489k | 699k |
-| What a transaction pays for it, in all | 446k | 570k | 803k |
-| Registering the key, once (code at 200 gas a byte) | 5.9M | 10.6M | 18.9M |
+| In contract code, registered once | MLDSA44KC2, MLDSA65KC2, MLDSA87KC2 | 458k, 567k, 795k | 515k, 639k, 889k |
+| Packed in the calldata of each call | MLDSA44KP, MLDSA65KP, MLDSA87KP | 626k, 804k, 1.16M | 1.01M, 1.77M, 3.12M |
 
-The other ways to call ML-DSA are in the same folder, and cost more or assume more:
+- **In code.** An account gives its standard public key once to `MLDSA44Register` (65, 87), which expands it on chain
+  and creates the contracts that hold it: 5.9M, 10.6M and 18.9M gas where code costs 200 gas a byte. A verification
+  then gives the addresses of those contracts, the signature and the message.
+- **In the calldata.** Nothing is registered: each call carries the packed key (13,120, 24,064 and 43,840 bytes), and
+  pays for those bytes. The caller binds the key by a hash of it.
 
-| How | Programs | What a transaction pays (44, 65, 87) |
-|---|---|---|
-| The standard key in the calldata: `pk \|\| sig \|\| msg`, nothing registered | MLDSA44, MLDSA65, MLDSA87 | 3.07M, 4.73M, 7.28M of execution |
-| The expanded key in the calldata: as little execution, but calldata costs at least 64 gas a byte | K2, J2 | 1.53M, 2.67M, 4.64M (K2) |
-| The key packed in the calldata | KP | 1.01M, 1.77M, 3.12M |
-| The key in code, without junctions | KC2 | 515k, 639k, 889k |
-| The key in code, hinted hashing: one more assumption, not ML-DSA.Verify exactly | HC2 | 382k, 508k, 715k |
-| A context or a pre-hash: M' or mu given by the caller | J2I, JC2I, J2M, JC2M | as J2 and JC2 |
-
-[src/mldsa/README.md](src/mldsa/README.md) has every family, its figures, and what registering a key costs where code is
-dearer (34.6M, 62.2M and 110.5M on Sepolia and hegota-devnet-0).
+[src/mldsa/README.md](src/mldsa/README.md) has the inputs of both, their conditions, and the other forms.
 
 ## The call
 
@@ -68,9 +59,8 @@ and returns nothing. A caller that is to go on after a bad signature must handle
 the signature is not given: a signature of another length moves the place where the message starts, and the input is
 then read as the signature of the standard length and the rest.
 
-No input makes a verifier return 1 for a signature that the scheme refuses, in any of the tests: for the ML-DSA
-programs on an expanded key, given a key that is the expansion of a public key, and for the hinted ones, under the
-assumption of research/HINTED-SPONGE.md.
+No input makes a verifier return 1 for a signature that the scheme refuses, in any of the tests; the page of each
+scheme has the conditions of its programs.
 
 **The contracts deployed so far are older codes, which return the word 0 in a call that succeeds.** A caller that
 looks at nothing but the success of the call accepts every signature there, and a proof frame of EIP-8141 is such a
