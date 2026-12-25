@@ -8,7 +8,7 @@ For each of the signatures (random keys, digests and nonces; ref/p521.py signs, 
     instruction is given to the part that the run is in (the parts follow each other: the checks of the input, the
     two tables, the two equalities, the recoding, the sum) and, in the sum, to the routine that the instruction is
     in, which the labels of the sources and the JUMPDESTs of the code tell;
-  - what a transaction pays where the rule measured on Sepolia and hegota-devnet-0 holds (README, "What a
+  - what a transaction pays where the rule measured on Sepolia and hegota-devnet-0 holds (src/mldsa/README.md, "What a
     transaction pays"): 15,000 + max(16 per non-zero byte + 4 per zero byte + execution, 64 per byte of calldata),
     with tail 0, with the tail that makes it least (every tail from 0 to 272 is tried by steps of 8, then every
     tail around the best), with tail 65535 (no slope but those of the tables), and for src/p521/geas/P521.eas, which takes

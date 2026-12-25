@@ -8,7 +8,7 @@
 ;;;
 ;;; The input is pk || sig || msg (32 bytes, 7,856 bytes, the rest) and the output the word 1, or a revert with the
 ;;; word 0, as for SLHDSA128s.eas, the first verifier of this repository, which this one has answered as on every
-;;; input of the tests (README.md says which).
+;;; input of the tests (src/slhdsa/README.md says which).
 ;;;
 ;;; Ported from ParallaxProtocol/slh-dsa-sha2-128s-evm (src/SlhDsaSha2_128sVerifier.yul, MIT):
 ;;;

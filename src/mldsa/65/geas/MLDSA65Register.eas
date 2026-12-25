@@ -26,7 +26,7 @@
 ;;; program calls, is that kernel (true wherever 0x4e59b44847b379578588920cA78FbF26c0B4956C is the keyless
 ;;; deterministic deployer and CREATE2 is EIP-1014's: the program checks only that the call succeeds and returns
 ;;; 2,048 bytes), and that this program computes the expansion as FIPS 204 does, which is tested, not proved
-;;; (README.md). The code at those addresses cannot change. The account must keep what R returned to it, in a
+;;; (src/mldsa/README.md). The code at those addresses cannot change. The account must keep what R returned to it, in a
 ;;; call that it made itself, and nothing else. It must not take an address of a key contract from its caller, from
 ;;; an event, or from any other contract than R: those verifiers trust the code at the addresses that they are
 ;;; given, and R is the only thing here that knows what that code is.

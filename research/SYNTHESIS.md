@@ -56,7 +56,7 @@ junction schedule on Keccak4y about 76,000.
 
 1. (Done, C18.) On-chain registration of a key from the standard public key: MLDSA*Register, Expand, ExpandP.
    With it a verifier's answer is FIPS 204's for the registered public key, trusting no other party, on two
-   conditions (README, Register): the code at MLDSAForward2's address is that kernel, and the expansion is right.
+   conditions (src/mldsa/README.md, Register): the code at MLDSAForward2's address is that kernel, and the expansion is right.
    Tested byte for byte and end to end, not proved: a proof (or a second, independent implementation of the
    expansion compared on chain) is what would turn "tested" into more.
 2. (Done, C20.) MLDSA44JC2 and MLDSA65JC2 deployed and tested on both networks: the receipts are the
